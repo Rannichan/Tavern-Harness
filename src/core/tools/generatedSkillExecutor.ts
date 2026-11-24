@@ -7,6 +7,7 @@ import { translate } from '../i18n';
 // ============================================================
 
 const MAX_OUTPUT_CHARS = 20_000;
+const MAX_JAVASCRIPT_CODE_CHARS = 100_000;
 /** 单文件读写字符上限（与沙箱服务 file_read/file_write 对齐） */
 const MAX_READ_CHARS = 100_000;
 /** 会话工作目录由服务端共享数据中的会话 id 确定，因此所有浏览器访问同一目录。 */
@@ -236,7 +237,9 @@ async function execJavaScript(
   workspaceDir?: string | null,
 ): Promise<string> {
   const code = execution.code ?? '';
-  if (code.length > 20_000) return 'ERROR: Code exceeds 20,000 characters';
+  if (code.length > MAX_JAVASCRIPT_CODE_CHARS) {
+    return `ERROR: Code exceeds ${MAX_JAVASCRIPT_CODE_CHARS.toLocaleString('en-US')} characters`;
+  }
   const input = JSON.parse(JSON.stringify(args ?? {}));
 
   return new Promise((resolve) => {
