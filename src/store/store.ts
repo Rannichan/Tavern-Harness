@@ -96,8 +96,8 @@ export interface ActiveDisplay {
   title?: string;
   /** 产生该展示的会话 id（读取文件时按其专属工作目录解析，null = 共享工作区） */
   sessionId: number | null;
-  /** 初始展示方式；文件管理器预览复用其遮罩层，file_display 默认使用小窗 */
-  presentation?: 'pip' | 'modal' | 'workspace';
+  /** 文件管理器预览复用其遮罩层；其余展示均使用画中画 */
+  presentation?: 'workspace';
 }
 
 /** 启动阶段：加载中 / 数据就绪 / 核心数据加载失败（可重试） */
@@ -132,10 +132,14 @@ interface AppState {
   activitySessionIds: Record<number, true>;
   pendingConfirmation: ToolConfirmationRequest | null;
 
-  /** 当前打开的展示弹窗（file_display），null = 无 */
-  activeDisplay: ActiveDisplay | null;
-  /** 打开 / 关闭展示弹窗 */
-  setActiveDisplay: (d: ActiveDisplay | null) => void;
+  /** 当前打开的文件展示窗口 */
+  activeDisplays: ActiveDisplay[];
+  /** 打开文件；已打开的同一文件会移到最上层 */
+  setActiveDisplay: (d: ActiveDisplay) => void;
+  /** 关闭指定文件展示窗口 */
+  closeActiveDisplay: (d: ActiveDisplay) => void;
+  /** 将指定展示窗口置于最上层 */
+  focusActiveDisplay: (d: ActiveDisplay) => void;
 
   /** 群聊实时队列快照（与 DB 同步更新，面板订阅此值实现实时指示） */
   liveQueueBySession: Record<number, {
@@ -340,7 +344,7 @@ export const useStore = create<AppState>((set, get) => ({
   streaming: { sessionId: null, abort: null },
   activitySessionIds: {},
   pendingConfirmation: null,
-  activeDisplay: null,
+  activeDisplays: [],
 
   liveQueueBySession: {},
 
@@ -1234,7 +1238,28 @@ export const useStore = create<AppState>((set, get) => ({
     set({ pendingConfirmation: null });
   },
 
-  setActiveDisplay: (d) => set({ activeDisplay: d }),
+  setActiveDisplay: (d) => set((state) => ({
+    activeDisplays: [
+      ...state.activeDisplays.filter((display) =>
+        display.path !== d.path || display.sessionId !== d.sessionId || display.presentation !== d.presentation,
+      ),
+      d,
+    ],
+  })),
+  closeActiveDisplay: (d) => set((state) => ({
+    activeDisplays: state.activeDisplays.filter((display) =>
+      display.path !== d.path || display.sessionId !== d.sessionId || display.presentation !== d.presentation,
+    ),
+  })),
+  focusActiveDisplay: (d) => set((state) => {
+    const index = state.activeDisplays.findIndex((display) =>
+      display.path === d.path && display.sessionId === d.sessionId && display.presentation === d.presentation,
+    );
+    if (index < 0 || index === state.activeDisplays.length - 1) return state;
+    const activeDisplays = [...state.activeDisplays];
+    activeDisplays.push(...activeDisplays.splice(index, 1));
+    return { activeDisplays };
+  }),
 
   /** 用 DB 最新队列刷新快照（群聊面板的实时数据源） */
   refreshLiveQueue: async (sessionId) => {

@@ -1,13 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, Markdown } from './shared';
-import { useStore } from '../store/store';
+import type { DisplayFileRef } from '../types/models';
+import { useStore, type ActiveDisplay } from '../store/store';
 import { useT } from '../core/i18n';
 import { highlightCode } from '../core/markdown';
 import { readWorkspaceFileText } from '../core/tools/generatedSkillExecutor';
 import { applySessionWorkspace } from '../core/tools/toolExecutor';
 import { fixedViewportBounds, isMobileViewport } from '../core/viewport';
-import type { DisplayFileRef } from '../types/models';
 
 // ============================================================
 // 文件展示弹窗（file_display 内置工具）
@@ -29,7 +29,7 @@ const MD_EXTS = new Set(['md', 'markdown', 'mdx']);
 const PIP_EDGE_GAP = 12;
 const PIP_MIN_WIDTH = 280;
 const PIP_MIN_HEIGHT = 180;
-const PIP_RECT_STORAGE_KEY = 'tav-file-display-pip-rect';
+const PIP_RECT_STORAGE_KEY = 'tav-file-display-pip-rects';
 const PREVIEW_ZOOMS_STORAGE_KEY = 'tav-file-display-preview-zooms';
 const PIP_REFRESH_INTERVAL = 1000;
 
@@ -77,21 +77,26 @@ function createPipRect(): PipRect {
   });
 }
 
-function restorePipRect(): PipRect | null {
+function restorePipRect(path: string): PipRect | null {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(PIP_RECT_STORAGE_KEY) || 'null');
-    if (!saved || typeof saved !== 'object') return null;
-    const { x, y, width, height } = saved as Partial<PipRect>;
-    if (![x, y, width, height].every((value) => typeof value === 'number' && Number.isFinite(value))) return null;
-    return clampPipRect({ x, y, width, height } as PipRect);
+    const saved: unknown = JSON.parse(localStorage.getItem(PIP_RECT_STORAGE_KEY) || '{}');
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
+    const rect = (saved as Record<string, unknown>)[path] as Partial<PipRect> | undefined;
+    if (!rect || ![rect.x, rect.y, rect.width, rect.height].every((value) => typeof value === 'number' && Number.isFinite(value))) return null;
+    return clampPipRect(rect as PipRect);
   } catch {
     return null;
   }
 }
 
-function persistPipRect(rect: PipRect) {
+function persistPipRect(path: string, rect: PipRect) {
   try {
-    localStorage.setItem(PIP_RECT_STORAGE_KEY, JSON.stringify(rect));
+    const saved: unknown = JSON.parse(localStorage.getItem(PIP_RECT_STORAGE_KEY) || '{}');
+    const rects = saved && typeof saved === 'object' && !Array.isArray(saved)
+      ? saved as Record<string, PipRect>
+      : {};
+    rects[path] = rect;
+    localStorage.setItem(PIP_RECT_STORAGE_KEY, JSON.stringify(rects));
   } catch {
     // 私密模式或禁用存储时，画中画仍可正常使用。
   }
@@ -143,10 +148,26 @@ function previewUrl(path: string, workspaceDir: string): string {
   return `/api-v2/preview/${encodeURIComponent(workspaceDir)}/${path.split('/').map(encodeURIComponent).join('/')}`;
 }
 
+function displayKey(display: ActiveDisplay) {
+  return `${display.sessionId ?? 'shared'}:${display.presentation ?? 'pip'}:${display.path}`;
+}
+
 export function FileDisplayModal() {
+  const displays = useStore((s) => s.activeDisplays);
+  return <>{displays.map((display, index) => (
+    <FileDisplayWindow
+      key={displayKey(display)}
+      active={display}
+      isTopmost={index === displays.length - 1}
+      zIndex={950 + index}
+    />
+  ))}</>;
+}
+
+function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDisplay; isTopmost: boolean; zIndex: number }) {
   const t = useT();
-  const active = useStore((s) => s.activeDisplay);
-  const setActiveDisplay = useStore((s) => s.setActiveDisplay);
+  const closeActiveDisplay = useStore((s) => s.closeActiveDisplay);
+  const focusActiveDisplay = useStore((s) => s.focusActiveDisplay);
   const [content, setContent] = useState<string | null>(null);
   const [workspaceDir, setWorkspaceDir] = useState<string | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ok' | 'error'>('loading');
@@ -161,11 +182,10 @@ export function FileDisplayModal() {
   } | null>(null);
   const [htmlPreviewVersion, setHtmlPreviewVersion] = useState(0);
   const [textWrap, setTextWrap] = useState(true);
-  const [isPictureInPicture, setIsPictureInPicture] = useState(true);
   const [pipRect, setPipRect] = useState<PipRect>(createPipRect);
+  const isPictureInPicture = true;
   const contentRef = useRef<string | null>(null);
   const imageViewportRef = useRef<HTMLDivElement | null>(null);
-  const wasDisplayOpenRef = useRef(false);
   const pipGestureRef = useRef<
     | { type: 'move'; pointerX: number; pointerY: number; startX: number; startY: number }
     | {
@@ -180,28 +200,15 @@ export function FileDisplayModal() {
     }
     | null
   >(null);
-  const ref: DisplayFileRef | null = useMemo(() => {
-    if (!active) return null;
-    return { path: active.path, kind: active.kind, title: active.title };
-  }, [active]);
-
   useLayoutEffect(() => {
-    if (!active) {
-      wasDisplayOpenRef.current = false;
-      return;
-    }
-
-    const isNewDisplay = !wasDisplayOpenRef.current;
-    wasDisplayOpenRef.current = true;
+    const isNewDisplay = true;
     setLoadState('loading');
     setWorkspaceDir(null);
     contentRef.current = null;
     setContent(null);
     setTextWrap(true);
     if (isNewDisplay) {
-      const opensInPictureInPicture = active.presentation === 'pip' || active.presentation == null;
-      setPipRect(restorePipRect() ?? createPipRect());
-      setIsPictureInPicture(opensInPictureInPicture);
+      setPipRect(restorePipRect(active.path) ?? createPipRect());
     }
     setHtmlZoom(active.kind === 'html' ? restorePreviewZoom('html', active.path, 1) : 1);
     setImageZoom(active.kind === 'image' ? restorePreviewZoom('image', active.path, 1) : 1);
@@ -250,7 +257,7 @@ export function FileDisplayModal() {
   }, [active, imageLoadVersion, imageZoom, isPictureInPicture, loadState, workspaceDir]);
 
   useEffect(() => {
-    if (!active || active.kind === 'unsupported' || !isPictureInPicture) return;
+    if (!active || active.kind === 'unsupported') return;
     let cancelled = false;
     let reading = false;
     const refresh = async () => {
@@ -261,6 +268,7 @@ export function FileDisplayModal() {
         const workspaceDir = await applySessionWorkspace(active.sessionId);
         const text = await readWorkspaceFileText(active.path, workspaceDir);
         if (cancelled || text === null) return;
+        if (cancelled) return;
         setWorkspaceDir(workspaceDir);
         if (contentRef.current !== text) {
           contentRef.current = text;
@@ -380,19 +388,11 @@ export function FileDisplayModal() {
 
   const title = active?.title?.trim() || (active ? basenameOf(active.path) : '');
   const ext = active ? extensionOf(active.path) : '';
-  const isWorkspacePreview = active?.presentation === 'workspace';
-
-  const close = () => setActiveDisplay(null);
-
-  const enterPictureInPicture = () => {
-    setPipRect(restorePipRect() ?? createPipRect());
-    setIsPictureInPicture(true);
+  const close = () => {
+    persistPipRect(active.path, pipRect);
+    closeActiveDisplay(active);
   };
 
-  const exitPictureInPicture = () => {
-    persistPipRect(pipRect);
-    setIsPictureInPicture(false);
-  };
 
   const openHtmlInNewPage = () => {
     if (!active || !workspaceDir) return;
@@ -413,8 +413,6 @@ export function FileDisplayModal() {
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
   };
-
-  if (!active || !ref) return null;
 
   const updateHtmlZoom = (update: (zoom: number) => number) => {
     setHtmlZoom((zoom) => {
@@ -480,16 +478,7 @@ export function FileDisplayModal() {
               />
             </div>
           </div>
-          <div className="display-html-note display-image-note">
-            <span />
-            {!isPictureInPicture && (
-              <span className="display-html-zoom-group">
-                <button className="icon-btn" title={t('display.htmlZoomOut')} onClick={imageZoomOut}><Icon name="zoom-out" size={15} /></button>
-                <button className="icon-btn" title={t('display.resetHtmlZoom')} onClick={resetImageZoom}>{Math.round(imageZoom * 100)}%</button>
-                <button className="icon-btn" title={t('display.htmlZoomIn')} onClick={imageZoomIn}><Icon name="zoom-in" size={15} /></button>
-              </span>
-            )}
-          </div>
+          <div className="display-html-note display-image-note"><span /></div>
         </div>
       );
     }
@@ -499,6 +488,7 @@ export function FileDisplayModal() {
       return (
         <div className="display-html-wrap">
           <div className="display-html-viewport">
+            {!isTopmost && <button className="display-html-focus-catcher" aria-label={title} onClick={() => focusActiveDisplay(active)} />}
             <iframe
               className="display-iframe ready"
               sandbox="allow-scripts allow-pointer-lock"
@@ -511,16 +501,7 @@ export function FileDisplayModal() {
               }}
             />
           </div>
-          <div className="display-html-note">
-            <span>{t('display.htmlSandboxNote')}</span>
-            {!isPictureInPicture && (
-              <span className="display-html-zoom-group">
-                <button className="icon-btn" title={t('display.htmlZoomOut')} onClick={htmlZoomOut}><Icon name="zoom-out" size={15} /></button>
-                <button className="icon-btn" title={t('display.resetHtmlZoom')} onClick={resetHtmlZoom}>{Math.round(htmlZoom * 100)}%</button>
-                <button className="icon-btn" title={t('display.htmlZoomIn')} onClick={htmlZoomIn}><Icon name="zoom-in" size={15} /></button>
-              </span>
-            )}
-          </div>
+          <div className="display-html-note"><span>{t('display.htmlSandboxNote')}</span></div>
         </div>
       );
     }
@@ -570,12 +551,6 @@ export function FileDisplayModal() {
           <span className="display-title-text">{title}</span>
         </span>
         <div className="display-head-actions">
-          {active.kind === 'html' && isPictureInPicture && (
-            <span className="display-auto-refresh-badge" role="status">
-              <span className="display-auto-refresh-dot" aria-hidden="true" />
-              {t('display.autoRefreshing')}
-            </span>
-          )}
           {active.kind === 'text' && !MD_EXTS.has(ext) && loadState === 'ok' && (
             <button
               className={`icon-btn ${textWrap ? 'active' : ''}`}
@@ -587,6 +562,20 @@ export function FileDisplayModal() {
               <Icon name="text-wrap" size={17} />
             </button>
           )}
+          {active.kind === 'image' && loadState === 'ok' && (
+            <span className="display-html-zoom-group">
+              <button className="icon-btn" title={t('display.htmlZoomOut')} onClick={imageZoomOut}><Icon name="zoom-out" size={15} /></button>
+              <button className="icon-btn" title={t('display.resetHtmlZoom')} onClick={resetImageZoom}>{Math.round(imageZoom * 100)}%</button>
+              <button className="icon-btn" title={t('display.htmlZoomIn')} onClick={imageZoomIn}><Icon name="zoom-in" size={15} /></button>
+            </span>
+          )}
+          {active.kind === 'html' && loadState === 'ok' && (
+            <span className="display-html-zoom-group">
+              <button className="icon-btn" title={t('display.htmlZoomOut')} onClick={htmlZoomOut}><Icon name="zoom-out" size={15} /></button>
+              <button className="icon-btn" title={t('display.resetHtmlZoom')} onClick={resetHtmlZoom}>{Math.round(htmlZoom * 100)}%</button>
+              <button className="icon-btn" title={t('display.htmlZoomIn')} onClick={htmlZoomIn}><Icon name="zoom-in" size={15} /></button>
+            </span>
+          )}
           {active.kind === 'html' && loadState === 'ok' && workspaceDir && (
             <button
               className="icon-btn"
@@ -597,14 +586,6 @@ export function FileDisplayModal() {
               <Icon name="open-in-new" size={17} />
             </button>
           )}
-          <button
-            className="icon-btn"
-            title={t(isPictureInPicture ? 'display.exitPictureInPicture' : 'display.pictureInPicture')}
-            aria-label={t(isPictureInPicture ? 'display.exitPictureInPicture' : 'display.pictureInPicture')}
-            onClick={() => isPictureInPicture ? exitPictureInPicture() : enterPictureInPicture()}
-          >
-            <Icon name="pip" size={17} />
-          </button>
           <button className="icon-btn" title={t('common.close')} onClick={close}><Icon name="x" size={17} /></button>
         </div>
       </div>
@@ -614,16 +595,18 @@ export function FileDisplayModal() {
 
   return createPortal(
     <>
-      {!isPictureInPicture && !isWorkspacePreview && <div key="overlay" className="overlay" />}
       <div
         key="display-container"
-        className={isPictureInPicture ? 'display-pip card' : 'modal-root display-modal-root'}
-        style={isPictureInPicture
-          ? { left: pipRect.x, top: pipRect.y, width: pipRect.width, height: pipRect.height }
-          : undefined}
-        onClick={!isPictureInPicture ? (e) => e.stopPropagation() : undefined}
+        className="display-pip card"
+        onPointerDown={() => focusActiveDisplay(active)}
+        style={{ left: pipRect.x, top: pipRect.y, width: pipRect.width, height: pipRect.height, zIndex }}
       >
-        <div className={isPictureInPicture ? 'display-pip-drag-layer' : 'modal card fade-up display-modal'}>
+        <div
+          className="display-pip-drag-layer"
+          onPointerDown={() => focusActiveDisplay(active)}
+          onMouseDown={() => focusActiveDisplay(active)}
+          onTouchStart={() => focusActiveDisplay(active)}
+        >
           {preview}
         </div>
         {isPictureInPicture && (
