@@ -462,11 +462,13 @@ export function ManualChapterFourGuide() {
     observer.observe(document.body, { childList: true, subtree: true, attributes: true });
     window.addEventListener('resize', update);
     window.addEventListener('scroll', update, true);
+    window.addEventListener('transitionend', update, true);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update, true);
+      window.removeEventListener('transitionend', update, true);
     };
   }, [step]);
 
