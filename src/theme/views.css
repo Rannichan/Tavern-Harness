@@ -1838,15 +1838,28 @@
 .display-loading,
 .display-error {
   flex: 1;
-  display: grid;
-  place-items: center;
-  gap: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--text-secondary);
   font-size: var(--font-size-label);
-  flex-direction: column;
 }
 .display-error {
+  padding: 16px;
+  text-align: center;
   color: var(--text-danger);
+}
+.display-content-ready > * {
+  animation: display-content-in 0.16s ease-out both;
+}
+@keyframes display-content-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .display-content-ready > * {
+    animation: none;
+  }
 }
 
 /* 图片 */
@@ -1857,11 +1870,16 @@
   flex-direction: column;
 }
 .display-image-viewport {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: hidden;
   background: var(--surface);
   user-select: none;
+}
+.display-image-scroll-viewport {
+  width: 100%;
+  height: 100%;
 }
 .display-image-scroll-area {
   min-width: 100%;
@@ -1873,6 +1891,11 @@
   display: block;
   object-fit: contain;
   cursor: default;
+  opacity: 0;
+}
+.display-image.ready {
+  opacity: 1;
+  transition: opacity 0.16s ease-out;
 }
 
 /* HTML 沙箱 */
@@ -1889,26 +1912,23 @@
   overflow: hidden;
   background: var(--surface-2);
 }
-.display-html-loading {
+.display-preview-loading {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
   color: var(--text-secondary);
-  font-size: var(--font-size-label);
   background: var(--surface-2);
   opacity: 1;
   visibility: visible;
-  transition: opacity 0.12s ease, visibility 0s linear 0s;
+  transition: opacity 0.16s ease-out, visibility 0s linear 0s;
 }
-.display-html-loading.hidden {
+.display-preview-loading.hidden {
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.12s ease, visibility 0s linear 0.12s;
+  transition: opacity 0.16s ease-out, visibility 0s linear 0.16s;
 }
 .display-html-focus-catcher {
   position: absolute;

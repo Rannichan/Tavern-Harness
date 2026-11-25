@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon, Markdown } from './shared';
 import type { DisplayFileRef } from '../types/models';
 import { useStore, type ActiveDisplay } from '../store/store';
+import { activeDisplayIdentity } from '../core/displayIdentity';
 import { useT } from '../core/i18n';
 import { highlightCode } from '../core/markdown';
 import { readWorkspaceFileText } from '../core/tools/generatedSkillExecutor';
@@ -77,11 +78,12 @@ function createPipRect(): PipRect {
   });
 }
 
-function restorePipRect(path: string): PipRect | null {
+function restorePipRect(key: string, legacyPath: string): PipRect | null {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(PIP_RECT_STORAGE_KEY) || '{}');
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
-    const rect = (saved as Record<string, unknown>)[path] as Partial<PipRect> | undefined;
+    const rects = saved as Record<string, unknown>;
+    const rect = (rects[key] ?? rects[legacyPath]) as Partial<PipRect> | undefined;
     if (!rect || ![rect.x, rect.y, rect.width, rect.height].every((value) => typeof value === 'number' && Number.isFinite(value))) return null;
     return clampPipRect(rect as PipRect);
   } catch {
@@ -89,21 +91,21 @@ function restorePipRect(path: string): PipRect | null {
   }
 }
 
-function persistPipRect(path: string, rect: PipRect) {
+function persistPipRect(key: string, rect: PipRect) {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(PIP_RECT_STORAGE_KEY) || '{}');
     const rects = saved && typeof saved === 'object' && !Array.isArray(saved)
       ? saved as Record<string, PipRect>
       : {};
-    rects[path] = rect;
+    rects[key] = rect;
     localStorage.setItem(PIP_RECT_STORAGE_KEY, JSON.stringify(rects));
   } catch {
     // 私密模式或禁用存储时，画中画仍可正常使用。
   }
 }
 
-function previewZoomKey(kind: PreviewZoomKind, path: string) {
-  return `${kind}:${path}`;
+function previewZoomKey(kind: PreviewZoomKind, key: string) {
+  return `${kind}:${key}`;
 }
 
 function readPreviewZooms(): Record<string, number> {
@@ -120,8 +122,11 @@ function readPreviewZooms(): Record<string, number> {
   }
 }
 
-function restorePreviewZoom(kind: PreviewZoomKind, path: string, fallback: number) {
-  return readPreviewZooms()[previewZoomKey(kind, path)] ?? fallback;
+function restorePreviewZoom(kind: PreviewZoomKind, key: string, fallback: number, legacyPath?: string) {
+  const zooms = readPreviewZooms();
+  return zooms[previewZoomKey(kind, key)]
+    ?? (legacyPath ? zooms[previewZoomKey(kind, legacyPath)] : undefined)
+    ?? fallback;
 }
 
 function persistPreviewZoom(kind: PreviewZoomKind, path: string, zoom: number) {
@@ -149,7 +154,7 @@ function previewUrl(path: string, workspaceDir: string): string {
 }
 
 function displayKey(display: ActiveDisplay) {
-  return `${display.sessionId ?? 'shared'}:${display.path}`;
+  return activeDisplayIdentity(display);
 }
 
 export function FileDisplayModal() {
@@ -173,6 +178,8 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
   const [loadState, setLoadState] = useState<'loading' | 'ok' | 'error'>('loading');
   const [htmlZoom, setHtmlZoom] = useState(1);
   const [imageZoom, setImageZoom] = useState(1);
+  const [htmlReady, setHtmlReady] = useState(false);
+  const [imageReady, setImageReady] = useState(false);
   const [imageLoadVersion, setImageLoadVersion] = useState(0);
   const [imageLayout, setImageLayout] = useState<{
     width: number;
@@ -183,6 +190,7 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
   const [htmlPreviewVersion, setHtmlPreviewVersion] = useState(0);
   const [textWrap, setTextWrap] = useState(true);
   const [pipRect, setPipRect] = useState<PipRect>(createPipRect);
+  const activeIdentity = activeDisplayIdentity(active);
   const contentRef = useRef<string | null>(null);
   const imageViewportRef = useRef<HTMLDivElement | null>(null);
   const pipGestureRef = useRef<
@@ -205,12 +213,14 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
     contentRef.current = null;
     setContent(null);
     setTextWrap(true);
-    setPipRect(restorePipRect(active.path) ?? createPipRect());
-    setHtmlZoom(active.kind === 'html' ? restorePreviewZoom('html', active.path, 1) : 1);
-    setImageZoom(active.kind === 'image' ? restorePreviewZoom('image', active.path, 1) : 1);
+    setPipRect(restorePipRect(activeIdentity, active.path) ?? createPipRect());
+    setHtmlZoom(active.kind === 'html' ? restorePreviewZoom('html', activeIdentity, 1, active.path) : 1);
+    setImageZoom(active.kind === 'image' ? restorePreviewZoom('image', activeIdentity, 1, active.path) : 1);
+    setHtmlReady(false);
+    setImageReady(false);
     setImageLoadVersion(0);
     setImageLayout(null);
-  }, [active]);
+  }, [activeIdentity, active.kind, active.path]);
 
   useLayoutEffect(() => {
     if (active.kind !== 'image' || loadState !== 'ok' || !workspaceDir) return;
@@ -242,6 +252,7 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
       requestAnimationFrame(() => {
         viewport.scrollLeft = Math.max(0, (width - viewport.clientWidth) / 2);
         viewport.scrollTop = Math.max(0, (height - viewport.clientHeight) / 2);
+        setImageReady(true);
       });
     };
 
@@ -268,7 +279,10 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
         if (contentRef.current !== text) {
           contentRef.current = text;
           setContent(text);
-          if (active.kind === 'html') setHtmlPreviewVersion((version) => version + 1);
+          if (active.kind === 'html') {
+            setHtmlReady(false);
+            setHtmlPreviewVersion((version) => version + 1);
+          }
         }
         setLoadState('ok');
       } finally {
@@ -383,7 +397,7 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
   const title = active.title?.trim() || basenameOf(active.path);
   const ext = extensionOf(active.path);
   const close = () => {
-    persistPipRect(active.path, pipRect);
+    persistPipRect(activeIdentity, pipRect);
     closeActiveDisplay(active);
   };
 
@@ -411,7 +425,7 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
   const updateHtmlZoom = (update: (zoom: number) => number) => {
     setHtmlZoom((zoom) => {
       const nextZoom = update(zoom);
-      persistPreviewZoom('html', active.path, nextZoom);
+      persistPreviewZoom('html', activeIdentity, nextZoom);
       return nextZoom;
     });
   };
@@ -421,7 +435,7 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
   const updateImageZoom = (update: (zoom: number) => number) => {
     setImageZoom((zoom) => {
       const nextZoom = update(zoom);
-      persistPreviewZoom('image', active.path, nextZoom);
+      persistPreviewZoom('image', activeIdentity, nextZoom);
       return nextZoom;
     });
   };
@@ -435,9 +449,8 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
     }
     if (loadState === 'loading') {
       return (
-        <div className="display-loading">
-          <span className="spinner" style={{ width: 22, height: 22 }} />
-          <span>{t('display.loading')}</span>
+        <div className="display-loading" role="status" aria-label={t('display.loading')}>
+          <span className="spinner" style={{ width: 22, height: 22 }} aria-hidden="true" />
         </div>
       );
     }
@@ -451,25 +464,41 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
         <div className="display-image-wrap">
           <div
             ref={imageViewportRef}
-            className="display-image-viewport"
-            style={{
-              overflowX: imageLayout?.overflowX ? 'auto' : 'hidden',
-              overflowY: imageLayout?.overflowY ? 'auto' : 'hidden',
-            }}
-          >
+            className="display-image-viewport">
             <div
-              className="display-image-scroll-area"
-              style={imageLayout ? { width: imageLayout.width, height: imageLayout.height } : undefined}
+              className={`display-preview-loading ${imageReady ? 'hidden' : ''}`}
+              role="status"
+              aria-label={t('display.loading')}
             >
-              <img
-                className="display-image"
-                src={previewUrl(active.path, workspaceDir)}
-                alt={title}
-                style={imageLayout
-                  ? { width: imageLayout.width, height: imageLayout.height, visibility: 'visible' }
-                  : { visibility: 'hidden' }}
-                onLoad={() => setImageLoadVersion((version) => version + 1)}
-              />
+              <span className="spinner" style={{ width: 22, height: 22 }} aria-hidden="true" />
+            </div>
+            <div
+              className="display-image-scroll-viewport"
+              style={{
+                overflowX: imageLayout?.overflowX ? 'auto' : 'hidden',
+                overflowY: imageLayout?.overflowY ? 'auto' : 'hidden',
+              }}
+            >
+              <div
+                className="display-image-scroll-area"
+                style={imageLayout ? { width: imageLayout.width, height: imageLayout.height } : undefined}
+              >
+                <img
+                  className={`display-image ${imageReady ? 'ready' : ''}`}
+                  src={previewUrl(active.path, workspaceDir)}
+                  alt={title}
+                  style={imageLayout
+                    ? { width: imageLayout.width, height: imageLayout.height }
+                    : undefined}
+                  onLoad={(event) => {
+                    setImageReady(false);
+                    const image = event.currentTarget;
+                    void image.decode().catch(() => undefined).finally(() => {
+                      setImageLoadVersion((version) => version + 1);
+                    });
+                  }}
+                />
+              </div>
             </div>
           </div>
           <div className="display-html-note display-image-note"><span /></div>
@@ -482,12 +511,20 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
       return (
         <div className="display-html-wrap">
           <div className="display-html-viewport">
+            <div
+              className={`display-preview-loading ${htmlReady ? 'hidden' : ''}`}
+              role="status"
+              aria-label={t('display.loading')}
+            >
+              <span className="spinner" style={{ width: 22, height: 22 }} aria-hidden="true" />
+            </div>
             {!isTopmost && <button className="display-html-focus-catcher" aria-label={title} onClick={() => focusActiveDisplay(active)} />}
             <iframe
-              className="display-iframe ready"
+              className={`display-iframe ${htmlReady ? 'ready' : ''}`}
               sandbox="allow-scripts allow-pointer-lock"
               title={title}
               src={`${previewUrl(active.path, workspaceDir)}?v=${htmlPreviewVersion}`}
+              onLoad={() => requestAnimationFrame(() => setHtmlReady(true))}
               style={{
                 width: `calc(${100 / htmlZoom}% + ${2 / htmlZoom}px)`,
                 height: `calc(${100 / htmlZoom}% + ${2 / htmlZoom}px)`,
@@ -583,7 +620,9 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
           <button className="icon-btn" title={t('common.close')} onClick={close}><Icon name="x" size={17} /></button>
         </div>
       </div>
-      <div className="modal-body display-modal-body">{renderBody()}</div>
+      <div className={`modal-body display-modal-body ${loadState === 'loading' ? '' : 'display-content-ready'}`}>
+        {renderBody()}
+      </div>
     </>
   );
 

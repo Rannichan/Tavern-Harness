@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { db, DEFAULT_SETTINGS, initDatabase, isWriteLocked, loadStartupSnapshot, takeOverWriteLock } from '../db/database';
+import { activeDisplayIdentity } from '../core/displayIdentity';
 import {
   type ApiProvider,
   type AppSettings,
@@ -1236,23 +1237,24 @@ export const useStore = create<AppState>((set, get) => ({
     set({ pendingConfirmation: null });
   },
 
-  setActiveDisplay: (d) => set((state) => ({
-    activeDisplays: [
-      ...state.activeDisplays.filter((display) =>
-        display.path !== d.path || display.sessionId !== d.sessionId,
-      ),
-      d,
-    ],
-  })),
+  setActiveDisplay: (d) => set((state) => {
+    const identity = activeDisplayIdentity(d);
+    const existing = state.activeDisplays.find((display) => activeDisplayIdentity(display) === identity);
+    return {
+      activeDisplays: [
+        ...state.activeDisplays.filter((display) => activeDisplayIdentity(display) !== identity),
+        existing ?? d,
+      ],
+    };
+  }),
   closeActiveDisplay: (d) => set((state) => ({
     activeDisplays: state.activeDisplays.filter((display) =>
-      display.path !== d.path || display.sessionId !== d.sessionId,
+      activeDisplayIdentity(display) !== activeDisplayIdentity(d),
     ),
   })),
   focusActiveDisplay: (d) => set((state) => {
-    const index = state.activeDisplays.findIndex((display) =>
-      display.path === d.path && display.sessionId === d.sessionId,
-    );
+    const identity = activeDisplayIdentity(d);
+    const index = state.activeDisplays.findIndex((display) => activeDisplayIdentity(display) === identity);
     if (index < 0 || index === state.activeDisplays.length - 1) return state;
     const activeDisplays = [...state.activeDisplays];
     activeDisplays.push(...activeDisplays.splice(index, 1));
