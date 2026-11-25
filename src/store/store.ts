@@ -96,8 +96,6 @@ export interface ActiveDisplay {
   title?: string;
   /** 产生该展示的会话 id（读取文件时按其专属工作目录解析，null = 共享工作区） */
   sessionId: number | null;
-  /** 文件管理器预览复用其遮罩层；其余展示均使用画中画 */
-  presentation?: 'workspace';
 }
 
 /** 启动阶段：加载中 / 数据就绪 / 核心数据加载失败（可重试） */
@@ -1241,19 +1239,19 @@ export const useStore = create<AppState>((set, get) => ({
   setActiveDisplay: (d) => set((state) => ({
     activeDisplays: [
       ...state.activeDisplays.filter((display) =>
-        display.path !== d.path || display.sessionId !== d.sessionId || display.presentation !== d.presentation,
+        display.path !== d.path || display.sessionId !== d.sessionId,
       ),
       d,
     ],
   })),
   closeActiveDisplay: (d) => set((state) => ({
     activeDisplays: state.activeDisplays.filter((display) =>
-      display.path !== d.path || display.sessionId !== d.sessionId || display.presentation !== d.presentation,
+      display.path !== d.path || display.sessionId !== d.sessionId,
     ),
   })),
   focusActiveDisplay: (d) => set((state) => {
     const index = state.activeDisplays.findIndex((display) =>
-      display.path === d.path && display.sessionId === d.sessionId && display.presentation === d.presentation,
+      display.path === d.path && display.sessionId === d.sessionId,
     );
     if (index < 0 || index === state.activeDisplays.length - 1) return state;
     const activeDisplays = [...state.activeDisplays];

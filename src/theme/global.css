@@ -324,12 +324,12 @@ body {
 .th-scrollbar-layer {
   position: fixed;
   inset: 0;
-  z-index: 9500;
+  z-index: 949;
   overflow: hidden;
   pointer-events: none;
 }
 .th-scrollbar-thumb {
-  position: absolute;
+  position: fixed;
   border-radius: 999px;
   background: color-mix(in srgb, var(--text-muted) 62%, transparent);
   opacity: 0;

@@ -149,7 +149,7 @@ function previewUrl(path: string, workspaceDir: string): string {
 }
 
 function displayKey(display: ActiveDisplay) {
-  return `${display.sessionId ?? 'shared'}:${display.presentation ?? 'pip'}:${display.path}`;
+  return `${display.sessionId ?? 'shared'}:${display.path}`;
 }
 
 export function FileDisplayModal() {
@@ -183,7 +183,6 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
   const [htmlPreviewVersion, setHtmlPreviewVersion] = useState(0);
   const [textWrap, setTextWrap] = useState(true);
   const [pipRect, setPipRect] = useState<PipRect>(createPipRect);
-  const isPictureInPicture = true;
   const contentRef = useRef<string | null>(null);
   const imageViewportRef = useRef<HTMLDivElement | null>(null);
   const pipGestureRef = useRef<
@@ -201,15 +200,12 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
     | null
   >(null);
   useLayoutEffect(() => {
-    const isNewDisplay = true;
     setLoadState('loading');
     setWorkspaceDir(null);
     contentRef.current = null;
     setContent(null);
     setTextWrap(true);
-    if (isNewDisplay) {
-      setPipRect(restorePipRect(active.path) ?? createPipRect());
-    }
+    setPipRect(restorePipRect(active.path) ?? createPipRect());
     setHtmlZoom(active.kind === 'html' ? restorePreviewZoom('html', active.path, 1) : 1);
     setImageZoom(active.kind === 'image' ? restorePreviewZoom('image', active.path, 1) : 1);
     setImageLoadVersion(0);
@@ -217,7 +213,7 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
   }, [active]);
 
   useLayoutEffect(() => {
-    if (!active || active.kind !== 'image' || loadState !== 'ok' || !workspaceDir) return;
+    if (active.kind !== 'image' || loadState !== 'ok' || !workspaceDir) return;
     const viewport = imageViewportRef.current;
     const image = viewport?.querySelector('img');
     if (!viewport || !image || !image.complete) return;
@@ -254,10 +250,10 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
     resizeObserver.observe(viewport);
     resizeObserver.observe(image);
     return () => resizeObserver.disconnect();
-  }, [active, imageLoadVersion, imageZoom, isPictureInPicture, loadState, workspaceDir]);
+  }, [active, imageLoadVersion, imageZoom, loadState, workspaceDir]);
 
   useEffect(() => {
-    if (!active || active.kind === 'unsupported') return;
+    if (active.kind === 'unsupported') return;
     let cancelled = false;
     let reading = false;
     const refresh = async () => {
@@ -268,7 +264,6 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
         const workspaceDir = await applySessionWorkspace(active.sessionId);
         const text = await readWorkspaceFileText(active.path, workspaceDir);
         if (cancelled || text === null) return;
-        if (cancelled) return;
         setWorkspaceDir(workspaceDir);
         if (contentRef.current !== text) {
           contentRef.current = text;
@@ -285,10 +280,10 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [active, isPictureInPicture]);
+  }, [active]);
 
   useEffect(() => {
-    if (!active || active.kind === 'unsupported') return;
+    if (active.kind === 'unsupported') return;
     let cancelled = false;
     // 按产生该展示的会话设置工作目录：普通弹窗（active.sessionId = 当前会话）读当前会话工作区；
     // 回看历史消息（sessionId 持久化）读该会话自己的工作区
@@ -318,7 +313,6 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
   }, [active]);
 
   useEffect(() => {
-    if (!isPictureInPicture) return;
     const handlePointerMove = (e: PointerEvent) => {
       const gesture = pipGestureRef.current;
       if (!gesture) return;
@@ -384,10 +378,10 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
       window.removeEventListener('pointercancel', stopGesture);
       window.removeEventListener('blur', stopGesture);
     };
-  }, [isPictureInPicture]);
+  }, []);
 
-  const title = active?.title?.trim() || (active ? basenameOf(active.path) : '');
-  const ext = active ? extensionOf(active.path) : '';
+  const title = active.title?.trim() || basenameOf(active.path);
+  const ext = extensionOf(active.path);
   const close = () => {
     persistPipRect(active.path, pipRect);
     closeActiveDisplay(active);
@@ -395,7 +389,7 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
 
 
   const openHtmlInNewPage = () => {
-    if (!active || !workspaceDir) return;
+    if (!workspaceDir) return;
     window.open(previewUrl(active.path, workspaceDir), '_blank', 'noopener,noreferrer');
   };
 
@@ -539,7 +533,7 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
       <div
         className="modal-head display-modal-head"
         onPointerDown={(e) => {
-          if (!isPictureInPicture || (e.target as HTMLElement).closest('button')) return;
+          if ((e.target as HTMLElement).closest('button')) return;
           pipGestureRef.current = { type: 'move', pointerX: e.clientX, pointerY: e.clientY, startX: pipRect.x, startY: pipRect.y };
           e.currentTarget.setPointerCapture(e.pointerId);
           e.preventDefault();
@@ -609,20 +603,16 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
         >
           {preview}
         </div>
-        {isPictureInPicture && (
-          <>
-            {(['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).map((edge) => (
-              <button
-                key={edge}
-                className={`display-pip-resize display-pip-resize-${edge}`}
-                title={t('display.resizePictureInPicture')}
-                aria-label={t('display.resizePictureInPicture')}
-                onPointerDown={startResize(edge)}
-                onLostPointerCapture={() => (pipGestureRef.current = null)}
-              />
-            ))}
-          </>
-        )}
+        {(['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).map((edge) => (
+          <button
+            key={edge}
+            className={`display-pip-resize display-pip-resize-${edge}`}
+            title={t('display.resizePictureInPicture')}
+            aria-label={t('display.resizePictureInPicture')}
+            onPointerDown={startResize(edge)}
+            onLostPointerCapture={() => (pipGestureRef.current = null)}
+          />
+        ))}
       </div>
     </>,
     document.body,

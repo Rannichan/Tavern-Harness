@@ -184,6 +184,14 @@ function hideForTransition(event: Event): void {
   }
 }
 
+function scrollbarZIndex(el: Element): string {
+  if (!(el instanceof HTMLElement)) return '949';
+  const displayWindow = el.closest<HTMLElement>('.display-pip');
+  if (!displayWindow) return '949';
+  const windowZIndex = Number.parseInt(displayWindow.style.zIndex, 10);
+  return Number.isFinite(windowZIndex) ? String(windowZIndex) : '949';
+}
+
 function update(el: Element): void {
   const metrics = measure(el);
   if (!metrics || !isRenderable(el)) {
@@ -193,6 +201,9 @@ function update(el: Element): void {
   const pair = getPair(el);
   const vertical = getThumb(pair, 'vertical');
   const horizontal = getThumb(pair, 'horizontal');
+  const zIndex = scrollbarZIndex(el);
+  vertical.style.zIndex = zIndex;
+  horizontal.style.zIndex = zIndex;
   const hasVertical = positionVertical(vertical, metrics);
   const hasHorizontal = positionHorizontal(horizontal, metrics);
 
