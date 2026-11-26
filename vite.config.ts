@@ -10,6 +10,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { injectTavernDisplayBridge } from './src/core/displayBridgeScript';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 
@@ -361,13 +362,17 @@ function workspacePreviewPlugin(): Plugin {
           res.end('Preview file not found');
           return;
         }
+        const responseContent = /\.html?$/i.test(path)
+          ? Buffer.from(injectTavernDisplayBridge(content.toString('utf8')), 'utf8')
+          : content;
         res.writeHead(200, {
           'Content-Type': previewMimeType(path),
+          'Content-Length': responseContent.byteLength,
           'Cache-Control': 'no-store',
           'Access-Control-Allow-Origin': '*',
           'X-Content-Type-Options': 'nosniff',
         });
-        res.end(content);
+        res.end(responseContent);
       }).catch(() => {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Preview file not found');

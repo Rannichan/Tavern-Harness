@@ -4,6 +4,7 @@ import { useT } from '../core/i18n';
 import { applySessionWorkspace } from '../core/tools/toolExecutor';
 import { deleteWorkspaceFile, listSessionWorkspaceFiles, openSessionWorkspace } from '../core/tools/generatedSkillExecutor';
 import { useStore } from '../store/store';
+import { createDisplayInstanceId } from '../core/displaySubmission';
 
 // ============================================================
 // 会话工作区文件管理器
@@ -114,6 +115,9 @@ export function WorkspaceFileManagerModal({ sessionId, onClose }: { sessionId: n
       kind: kindFromPath(node.path),
       title: node.name,
       sessionId,
+      instanceId: createDisplayInstanceId(),
+      submissionAccess: 'unavailable',
+      postSubmitBehavior: 'keep-open',
     });
   };
 

@@ -1,4 +1,10 @@
 import { builtinTavernHandbookName, db, isBuiltinTavernHandbook } from '../../db/database';
+import {
+  normalizeDisplaySubmissionAccess,
+  normalizePostSubmitBehavior,
+  type DisplaySubmissionAccess,
+  type PostSubmitBehavior,
+} from '../displaySubmission';
 import { createSession } from '../../store/store';
 import type {
   ChatCompletionTool,
@@ -304,6 +310,8 @@ interface DisplayPayload {
   path: string;
   kind: 'text' | 'html' | 'image' | 'unsupported';
   title?: string;
+  submissionAccess: DisplaySubmissionAccess;
+  postSubmitBehavior: PostSubmitBehavior;
 }
 
 /** 解析工具结果中的展示引用（无标记返回 null） */
@@ -314,7 +322,13 @@ export function parseDisplayRef(result: string): DisplayPayload | null {
   try {
     const obj = JSON.parse(firstLine) as DisplayPayload;
     if (!obj || typeof obj.path !== 'string' || !['text', 'html', 'image', 'unsupported'].includes(obj.kind)) return null;
-    return { path: obj.path, kind: obj.kind, title: typeof obj.title === 'string' ? obj.title : undefined };
+    return {
+      path: obj.path,
+      kind: obj.kind,
+      title: typeof obj.title === 'string' ? obj.title : undefined,
+      submissionAccess: normalizeDisplaySubmissionAccess(obj.kind, obj.submissionAccess),
+      postSubmitBehavior: normalizePostSubmitBehavior(obj.kind, obj.postSubmitBehavior),
+    };
   } catch {
     return null;
   }
@@ -342,7 +356,13 @@ async function handleFileDisplay(args: Record<string, unknown>, ctx: ToolExecuti
     if (content === null) {
       return `ERROR: File not found: ${rawPath}`;
     }
-    const payload: DisplayPayload = { path: rawPath, kind, title };
+    const payload: DisplayPayload = {
+      path: rawPath,
+      kind,
+      title,
+      submissionAccess: 'unavailable',
+      postSubmitBehavior: 'keep-open',
+    };
     // 第一行携带展示引用（store 解析并写入 displayRef / 自动弹窗）。
     // 不做内容摘要：完整内容在展示弹窗里，模型如需阅读应改用 file_read。
     return `${DISPLAY_REF_PREFIX}${JSON.stringify(payload)}\nOK: Displayed ${rawPath} in a popup (kind=${kind})`;

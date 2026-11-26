@@ -1,3 +1,8 @@
+import type {
+  DisplaySubmissionAccess,
+  PostSubmitBehavior,
+} from '../core/displaySubmission';
+
 // ============================================================
 // 领域模型 — 与 MyAgent-Android 的 Room 实体一一对应
 // ============================================================
@@ -26,6 +31,12 @@ export interface DisplayFileRef {
   title?: string;
   /** 产生该展示的会话 id（回看时按其专属工作目录解析；null = 共享工作区） */
   sessionId?: number | null;
+  /** 历史展示仅持久化窗口行为；重开时不会恢复一次性提交资格。 */
+  postSubmitBehavior?: PostSubmitBehavior;
+  /** 仅用于当前窗口实例，不应持久化为可恢复资格。 */
+  submissionAccess?: DisplaySubmissionAccess;
+  /** 当前窗口实例标识；历史记录重开时必须生成新标识。 */
+  instanceId?: string;
   /** 提示附带的展示结果文本（工具结果的持久化，回看时无需重读文件） */
   cachedContent?: string;
 }

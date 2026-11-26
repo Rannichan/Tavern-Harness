@@ -4,6 +4,11 @@ import { Icon, Markdown } from './shared';
 import type { DisplayFileRef } from '../types/models';
 import { useStore, type ActiveDisplay } from '../store/store';
 import { activeDisplayIdentity } from '../core/displayIdentity';
+import {
+  createDisplayInstanceId,
+  parseDisplaySubmitRequest,
+  postDisplaySubmitAccepted,
+} from '../core/displaySubmission';
 import { useT } from '../core/i18n';
 import { highlightCode } from '../core/markdown';
 import { readWorkspaceFileText } from '../core/tools/generatedSkillExecutor';
@@ -173,6 +178,8 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
   const t = useT();
   const closeActiveDisplay = useStore((s) => s.closeActiveDisplay);
   const focusActiveDisplay = useStore((s) => s.focusActiveDisplay);
+  const consumeDisplaySubmissionAccess = useStore((s) => s.consumeDisplaySubmissionAccess);
+  const submitDisplayMessage = useStore((s) => s.submitDisplayMessage);
   const [content, setContent] = useState<string | null>(null);
   const [workspaceDir, setWorkspaceDir] = useState<string | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ok' | 'error'>('loading');
@@ -193,6 +200,8 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
   const activeIdentity = activeDisplayIdentity(active);
   const contentRef = useRef<string | null>(null);
   const imageViewportRef = useRef<HTMLDivElement | null>(null);
+  const htmlIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const submissionPendingRef = useRef(false);
   const pipGestureRef = useRef<
     | { type: 'move'; pointerX: number; pointerY: number; startX: number; startY: number }
     | {
@@ -262,6 +271,26 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
     resizeObserver.observe(image);
     return () => resizeObserver.disconnect();
   }, [active, imageLoadVersion, imageZoom, loadState, workspaceDir]);
+
+  useEffect(() => {
+    if (active.kind !== 'html') return;
+    const handleMessage = (event: MessageEvent) => {
+      if (event.source !== htmlIframeRef.current?.contentWindow || submissionPendingRef.current) return;
+      const request = parseDisplaySubmitRequest(event.data);
+      if (!request || active.sessionId == null || active.submissionAccess !== 'available') return;
+
+      submissionPendingRef.current = true;
+      void submitDisplayMessage(active.sessionId, request.message).then((accepted) => {
+        if (!accepted || !consumeDisplaySubmissionAccess(active.instanceId)) return;
+        postDisplaySubmitAccepted(htmlIframeRef.current?.contentWindow ?? null, request.requestId);
+        if (active.postSubmitBehavior === 'close') closeActiveDisplay(active);
+      }).finally(() => {
+        submissionPendingRef.current = false;
+      });
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [active, closeActiveDisplay, consumeDisplaySubmissionAccess, submitDisplayMessage]);
 
   useEffect(() => {
     if (active.kind === 'unsupported') return;
@@ -520,6 +549,7 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
             </div>
             {!isTopmost && <button className="display-html-focus-catcher" aria-label={title} onClick={() => focusActiveDisplay(active)} />}
             <iframe
+              ref={htmlIframeRef}
               className={`display-iframe ${htmlReady ? 'ready' : ''}`}
               sandbox="allow-scripts allow-pointer-lock"
               title={title}
@@ -669,6 +699,7 @@ export function parseStoredDisplayRef(json: string | null): DisplayFileRef | nul
       kind: obj.kind as DisplayFileRef['kind'],
       title: obj.title,
       sessionId: typeof obj.sessionId === 'number' ? obj.sessionId : null,
+      postSubmitBehavior: obj.kind === 'html' && obj.postSubmitBehavior === 'close' ? 'close' : 'keep-open',
     };
   } catch {
     return null;
@@ -686,7 +717,15 @@ export function FileDisplayViewButton({ displayRef }: { displayRef: string | nul
       onClick={() => {
         const ref = parseStoredDisplayRef(displayRef);
         if (ref) {
-          setActiveDisplay({ path: ref.path, kind: ref.kind, title: ref.title, sessionId: ref.sessionId ?? null });
+          setActiveDisplay({
+            path: ref.path,
+            kind: ref.kind,
+            title: ref.title,
+            sessionId: ref.sessionId ?? null,
+            instanceId: createDisplayInstanceId(),
+            submissionAccess: 'unavailable',
+            postSubmitBehavior: ref.kind === 'html' && ref.postSubmitBehavior === 'close' ? 'close' : 'keep-open',
+          });
         }
       }}
     >

@@ -2,6 +2,11 @@ import { create } from 'zustand';
 import { db, DEFAULT_SETTINGS, initDatabase, isWriteLocked, loadStartupSnapshot, takeOverWriteLock } from '../db/database';
 import { activeDisplayIdentity } from '../core/displayIdentity';
 import {
+  createDisplayInstanceId,
+  type DisplaySubmissionAccess,
+  type PostSubmitBehavior,
+} from '../core/displaySubmission';
+import {
   type ApiProvider,
   type AppSettings,
   type ProviderModelOption,
@@ -97,6 +102,10 @@ export interface ActiveDisplay {
   title?: string;
   /** 产生该展示的会话 id（读取文件时按其专属工作目录解析，null = 共享工作区） */
   sessionId: number | null;
+  /** 每次打开均唯一；提交资格只绑定这个窗口实例。 */
+  instanceId: string;
+  submissionAccess: DisplaySubmissionAccess;
+  postSubmitBehavior: PostSubmitBehavior;
 }
 
 /** 启动阶段：加载中 / 数据就绪 / 核心数据加载失败（可重试） */
@@ -135,6 +144,8 @@ interface AppState {
   activeDisplays: ActiveDisplay[];
   /** 打开文件；已打开的同一文件会移到最上层 */
   setActiveDisplay: (d: ActiveDisplay) => void;
+  /** 原子消耗指定窗口的一次性提交资格。 */
+  consumeDisplaySubmissionAccess: (instanceId: string) => boolean;
   /** 关闭指定文件展示窗口 */
   closeActiveDisplay: (d: ActiveDisplay) => void;
   /** 将指定展示窗口置于最上层 */
@@ -162,6 +173,8 @@ interface AppState {
   setActiveView: (v: ActiveView) => void;
 
   sendMessage: (text: string, attachments?: string[], attachmentNames?: string[]) => Promise<void>;
+  /** 展示窗口提交：绑定指定会话、拒绝忙碌状态且不解析魔法命令。 */
+  submitDisplayMessage: (sessionId: number, text: string) => Promise<boolean>;
   /** 重新生成指定消息（右键菜单：右键哪条就重生成哪条）。删除该消息及之后的 tool 消息后重跑 */
   regenerateMessage: (messageId: number) => Promise<void>;
   editMessage: (messageId: number, newContent: string, sessionId: number, newAttachments?: string[], newAttachmentNames?: string[]) => Promise<void>;
@@ -755,6 +768,66 @@ export const useStore = create<AppState>((set, get) => ({
     await runConversationLoop(session, forcePerformanceGuidance);
   },
 
+  submitDisplayMessage: async (sessionId, text) => {
+    const message = text.trim();
+    if (!message || get().streaming.sessionId != null) return false;
+    const session = await db.sessions.get(sessionId);
+    if (!session || get().streaming.sessionId != null) return false;
+
+    if (session.mode === 'GROUP' && session.mentionOnlyMode) {
+      const participants = await db.participants.where('sessionId').equals(sessionId).toArray();
+      if (mentionedParticipantIds(message, participants, -1).length === 0) return false;
+    }
+
+    const userMsg: ChatMessage = {
+      sessionId,
+      role: 'user',
+      speakerParticipantId: null,
+      speakerName: null,
+      content: message,
+      toolCallsJson: '[]',
+      toolCallId: null,
+      thinkingContent: null,
+      loopIndex: session.mode === 'GROUP' ? currentLoopIndexOf(session) : null,
+      timestamp: Date.now(),
+      latencyMs: null,
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      tokensPerSec: null,
+      modelUsed: null,
+      attachments: [],
+      attachmentInfos: [],
+      displayRef: null,
+      rawRequestBody: null,
+      rawResponseBody: null,
+    };
+    await db.messages.add(userMsg);
+    await db.sessions.update(sessionId, {
+      updatedAt: Date.now(),
+      lastMessage: sessionPreviewText(message),
+    });
+    await get().loadMessages(sessionId);
+    await get().refreshSessions();
+
+    if (session.mode === 'GROUP') {
+      const participants = await db.participants.where('sessionId').equals(sessionId).toArray();
+      const fresh = (await db.sessions.get(sessionId)) ?? session;
+      const { queue, loopIndex, loopStarted } = refreshQueue(fresh, participants);
+      const player = participants.find((p) => p.kind === 'PLAYER') ?? { participantId: -1 } as ChatParticipant;
+      const playerId = player.participantId.toString();
+      const next = queue.includes(playerId)
+        ? completeTurn(queue, player.participantId, mentionedParticipantIds(message, participants, player.participantId))
+        : queue;
+      await persistQueue(sessionId, next, loopIndex, loopStarted);
+      await get().refreshLiveQueue(sessionId);
+      void continueGroupConversation(sessionId);
+    } else {
+      void runConversationLoop(session);
+    }
+    return true;
+  },
+
   regenerateMessage: async (messageId) => {
     const message = await db.messages.get(messageId);
     if (!message) return;
@@ -1239,14 +1312,24 @@ export const useStore = create<AppState>((set, get) => ({
 
   setActiveDisplay: (d) => set((state) => {
     const identity = activeDisplayIdentity(d);
-    const existing = state.activeDisplays.find((display) => activeDisplayIdentity(display) === identity);
     return {
       activeDisplays: [
         ...state.activeDisplays.filter((display) => activeDisplayIdentity(display) !== identity),
-        existing ?? d,
+        d,
       ],
     };
   }),
+  consumeDisplaySubmissionAccess: (instanceId) => {
+    let consumed = false;
+    set((state) => ({
+      activeDisplays: state.activeDisplays.map((display) => {
+        if (display.instanceId !== instanceId || display.submissionAccess !== 'available') return display;
+        consumed = true;
+        return { ...display, submissionAccess: 'unavailable' };
+      }),
+    }));
+    return consumed;
+  },
   closeActiveDisplay: (d) => set((state) => ({
     activeDisplays: state.activeDisplays.filter((display) =>
       activeDisplayIdentity(display) !== activeDisplayIdentity(d),
@@ -2533,7 +2616,13 @@ async function performAssistantTurn(
 
         // 展示工具与 JavaScript 的 $display：执行成功后自动打开展示弹窗
         const displayPayload = imageResult
-          ? { path: imageResult.path, kind: 'image' as const, title: imageResult.name }
+          ? {
+              path: imageResult.path,
+              kind: 'image' as const,
+              title: imageResult.name,
+              submissionAccess: 'unavailable' as const,
+              postSubmitBehavior: 'keep-open' as const,
+            }
           : parseDisplayRef(result);
         if (displayPayload) {
           useStore.getState().setActiveDisplay({
@@ -2541,6 +2630,9 @@ async function performAssistantTurn(
             kind: displayPayload.kind,
             title: displayPayload.title,
             sessionId,
+            instanceId: createDisplayInstanceId(),
+            submissionAccess: displayPayload.submissionAccess,
+            postSubmitBehavior: displayPayload.postSubmitBehavior,
           });
         }
 
@@ -2927,5 +3019,6 @@ function displayRefForResult(result: string, sessionId: number): string | null {
     kind: payload.kind,
     title: payload.title,
     sessionId,
+    postSubmitBehavior: payload.postSubmitBehavior,
   });
 }
