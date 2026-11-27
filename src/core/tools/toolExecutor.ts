@@ -1,6 +1,7 @@
 import { builtinTavernHandbookName, db, isBuiltinTavernHandbook } from '../../db/database';
 import {
   normalizeDisplaySubmissionAccess,
+  normalizeDisplaySubmissionOptions,
   normalizePostSubmitBehavior,
   type DisplaySubmissionAccess,
   type PostSubmitBehavior,
@@ -322,12 +323,13 @@ export function parseDisplayRef(result: string): DisplayPayload | null {
   try {
     const obj = JSON.parse(firstLine) as DisplayPayload;
     if (!obj || typeof obj.path !== 'string' || !['text', 'html', 'image', 'unsupported'].includes(obj.kind)) return null;
+    const submissionAccess = normalizeDisplaySubmissionAccess(obj.kind, obj.submissionAccess);
     return {
       path: obj.path,
       kind: obj.kind,
       title: typeof obj.title === 'string' ? obj.title : undefined,
-      submissionAccess: normalizeDisplaySubmissionAccess(obj.kind, obj.submissionAccess),
-      postSubmitBehavior: normalizePostSubmitBehavior(obj.kind, obj.postSubmitBehavior),
+      submissionAccess,
+      postSubmitBehavior: normalizePostSubmitBehavior(obj.kind, obj.postSubmitBehavior, submissionAccess),
     };
   } catch {
     return null;
@@ -356,12 +358,16 @@ async function handleFileDisplay(args: Record<string, unknown>, ctx: ToolExecuti
     if (content === null) {
       return `ERROR: File not found: ${rawPath}`;
     }
+    const submissionOptions = normalizeDisplaySubmissionOptions(
+      kind,
+      args.allowMessageSubmission,
+      args.postSubmitBehavior,
+    );
     const payload: DisplayPayload = {
       path: rawPath,
       kind,
       title,
-      submissionAccess: 'unavailable',
-      postSubmitBehavior: 'keep-open',
+      ...submissionOptions,
     };
     // 第一行携带展示引用（store 解析并写入 displayRef / 自动弹窗）。
     // 不做内容摘要：完整内容在展示弹窗里，模型如需阅读应改用 file_read。

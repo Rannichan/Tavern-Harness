@@ -1,8 +1,8 @@
 export type DisplaySubmissionAccess = 'available' | 'unavailable';
 export type PostSubmitBehavior = 'keep-open' | 'close';
 
-export const DISPLAY_SUBMIT_MESSAGE_TYPE = 'tavern-harness:submit-player-message';
-export const DISPLAY_SUBMIT_RESULT_TYPE = 'tavern-harness:submit-player-message-result';
+export const DISPLAY_SUBMIT_MESSAGE_TYPE = 'tavern-harness:submit-user-message';
+export const DISPLAY_SUBMIT_RESULT_TYPE = 'tavern-harness:submit-user-message-result';
 
 export interface DisplaySubmitRequest {
   type: typeof DISPLAY_SUBMIT_MESSAGE_TYPE;
@@ -26,8 +26,29 @@ export function normalizeDisplaySubmissionAccess(
 export function normalizePostSubmitBehavior(
   kind: string,
   value: unknown,
+  submissionAccess: DisplaySubmissionAccess,
 ): PostSubmitBehavior {
-  return kind === 'html' && value === 'close' ? 'close' : 'keep-open';
+  return kind === 'html' && submissionAccess === 'available' && value === 'close'
+    ? 'close'
+    : 'keep-open';
+}
+
+export function normalizeDisplaySubmissionOptions(
+  kind: string,
+  allowMessageSubmission: unknown,
+  postSubmitBehavior: unknown,
+): {
+  submissionAccess: DisplaySubmissionAccess;
+  postSubmitBehavior: PostSubmitBehavior;
+} {
+  const submissionAccess = normalizeDisplaySubmissionAccess(
+    kind,
+    allowMessageSubmission === true ? 'available' : 'unavailable',
+  );
+  return {
+    submissionAccess,
+    postSubmitBehavior: normalizePostSubmitBehavior(kind, postSubmitBehavior, submissionAccess),
+  };
 }
 
 export function postDisplaySubmitAccepted(

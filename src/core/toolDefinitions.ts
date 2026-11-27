@@ -165,6 +165,17 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
           type: 'string',
           description: 'Optional popup title. Defaults to the file name.',
         },
+        allowMessageSubmission: {
+          type: 'boolean',
+          default: false,
+          description: 'Allow an HTML popup to submit one user message to the bound conversation. Defaults to false and has no effect for non-HTML files.',
+        },
+        postSubmitBehavior: {
+          type: 'string',
+          enum: ['keep-open', 'close'],
+          default: 'keep-open',
+          description: 'What the HTML popup does after its user message is accepted. Only applies when allowMessageSubmission is true.',
+        },
       },
       required: ['path'],
       additionalProperties: false,
@@ -421,7 +432,7 @@ function executionProperties(): Record<string, unknown> {
     type: { type: 'string', enum: ['template', 'http_get', 'javascript', 'shell'] },
     template: { type: 'string', description: 'template type: result template with {{param}} placeholders' },
     url: { type: 'string', description: "http_get type: public https URL with {{param}} placeholders" },
-    code: { type: 'string', maxLength: 100000, description: "javascript type: JS code. Reads 'input' (args object), assigns JSON-safe 'result'. Supports async/await. Injected helpers: await $read(path)->string, $write(path, content), $append(path, content), $list()->[paths], and $display(path, { title?, postSubmitBehavior? }) to open a workspace file in a popup. postSubmitBehavior is 'keep-open' or 'close' (HTML only). Interactive HTML may submit one player message to its bound conversation with `const accepted = await window.tavern.submitPlayerMessage(text)`; accepted is false when submission is unavailable or rejected. Disable controls after accepted resolves true. Helper paths must be relative to the current session workspace; absolute paths and parent traversal (..) are rejected. Only one file may be displayed per execution." },
+    code: { type: 'string', maxLength: 100000, description: "javascript type: JS code. Reads 'input' (args object), assigns JSON-safe 'result'. Supports async/await. Injected helpers: await $read(path)->string, $write(path, content), $append(path, content), $list()->[paths], and $display(path, { title?, allowMessageSubmission?, postSubmitBehavior? }) to open a workspace file in a popup. allowMessageSubmission defaults to false and explicitly grants an HTML popup permission to submit one user message. postSubmitBehavior is 'keep-open' or 'close' and only applies when that permission is granted. Interactive HTML submits with `const accepted = await window.tavern.submitUserMessage(text)`; accepted is false when submission is unavailable or rejected. Disable controls after accepted resolves true. Helper paths must be relative to the current session workspace; absolute paths and parent traversal (..) are rejected. Only one file may be displayed per execution." },
     script: { type: 'string', maxLength: 8000, description: 'shell: local command script (max 20 commands) executed in the current session workspace. Unsupported: shell expansion, command substitution, heredocs, background execution, arbitrary file-descriptor operations, and interactive commands.' },
   };
 }
@@ -431,7 +442,7 @@ function getExecutionDescription(): string {
     'Declarative implementation of the skill. One of:',
     '- template: `{template: "As of {{date}}, the price is {{price}}"}`, placeholders interpolated from args',
     '- http_get: `{url: "https://public.example.com/api?q={{q}}"}`, public HTTPS hostname required',
-    '- javascript: `{code: "await $display(\'dashboard.html\', { title: \'Dashboard\', postSubmitBehavior: \'keep-open\' }); result = { ok: true };"}`, reads `input`, assigns JSON-safe `result`; supports async/await and can access the workspace through `await $read/$write/$append/$list/$display`. `$display` opens one existing text, image, or HTML file in a popup; HTML can choose `postSubmitBehavior` as `keep-open` or `close`. Interactive HTML submits one player message with `const accepted = await window.tavern.submitPlayerMessage(text)` and should disable submission controls when accepted is true. Helpers only accept relative paths in the current session workspace; absolute paths and `..` are rejected',
+    '- javascript: `{code: "await $display(\'dashboard.html\', { title: \'Dashboard\', allowMessageSubmission: true, postSubmitBehavior: \'keep-open\' }); result = { ok: true };"}`, reads `input`, assigns JSON-safe `result`; supports async/await and can access the workspace through `await $read/$write/$append/$list/$display`. `$display` opens one existing text, image, or HTML file in a popup. `allowMessageSubmission: true` explicitly lets HTML submit one user message; only then does `postSubmitBehavior` (`keep-open` or `close`) apply. Interactive HTML submits with `const accepted = await window.tavern.submitUserMessage(text)` and should disable submission controls when accepted is true. Helpers only accept relative paths in the current session workspace; absolute paths and `..` are rejected',
     '- shell: `{script: "..."}` — execute a local command script in the current session workspace (max 20 commands). Unsupported: shell expansion, command substitution, heredocs, background execution, arbitrary file-descriptor operations, and interactive commands.',
   ].join(' ');
 }

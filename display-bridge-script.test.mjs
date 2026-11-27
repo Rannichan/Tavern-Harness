@@ -6,7 +6,8 @@ test('injects the stable Tavern API before the closing head tag', () => {
   const html = '<!doctype html><html><head><title>Choice</title></head><body></body></html>';
   const injected = injectTavernDisplayBridge(html);
   assert.match(injected, /window, 'tavern'/);
-  assert.match(injected, /submitPlayerMessage/);
+  assert.match(injected, /submitUserMessage/);
+  assert.doesNotMatch(injected, /submitPlayerMessage/);
   assert.ok(injected.indexOf('data-tavern-display-bridge') < injected.indexOf('</head>'));
 });
 

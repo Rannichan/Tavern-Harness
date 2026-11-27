@@ -1,7 +1,7 @@
 export const TAVERN_DISPLAY_BRIDGE_SCRIPT = `<script data-tavern-display-bridge>
 (() => {
-  const REQUEST_TYPE = 'tavern-harness:submit-player-message';
-  const RESULT_TYPE = 'tavern-harness:submit-player-message-result';
+  const REQUEST_TYPE = 'tavern-harness:submit-user-message';
+  const RESULT_TYPE = 'tavern-harness:submit-user-message-result';
   const pending = new Map();
   let sequence = 0;
 
@@ -15,7 +15,7 @@ export const TAVERN_DISPLAY_BRIDGE_SCRIPT = `<script data-tavern-display-bridge>
   });
 
   const api = Object.freeze({
-    submitPlayerMessage(message) {
+    submitUserMessage(message) {
       const text = typeof message === 'string' ? message.trim() : '';
       if (!text) return Promise.resolve(false);
       const requestId = 'display-' + Date.now() + '-' + (++sequence);

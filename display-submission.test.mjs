@@ -3,16 +3,21 @@ import { test } from 'node:test';
 import {
   DISPLAY_SUBMIT_MESSAGE_TYPE,
   normalizeDisplaySubmissionAccess,
+  normalizeDisplaySubmissionOptions,
   normalizePostSubmitBehavior,
   parseDisplaySubmitRequest,
   postDisplaySubmitAccepted,
 } from './src/core/displaySubmission.ts';
 import { BUILTIN_TOOLS } from './src/core/toolDefinitions.ts';
 
-test('native file_display exposes no submission behavior parameter', () => {
+test('native file_display exposes explicit submission options', () => {
   const tool = BUILTIN_TOOLS.find((candidate) => candidate.function.name === 'file_display');
   assert.ok(tool);
-  assert.equal(Object.hasOwn(tool.function.parameters.properties, 'postSubmitBehavior'), false);
+  const properties = tool.function.parameters.properties;
+  assert.equal(properties.allowMessageSubmission.type, 'boolean');
+  assert.equal(properties.allowMessageSubmission.default, false);
+  assert.deepEqual(properties.postSubmitBehavior.enum, ['keep-open', 'close']);
+  assert.equal(properties.postSubmitBehavior.default, 'keep-open');
 });
 
 test('only HTML with an explicit grant receives submission access', () => {
@@ -21,23 +26,43 @@ test('only HTML with an explicit grant receives submission access', () => {
   assert.equal(normalizeDisplaySubmissionAccess('text', 'available'), 'unavailable');
 });
 
-test('post-submit close is available only for HTML', () => {
-  assert.equal(normalizePostSubmitBehavior('html', 'close'), 'close');
-  assert.equal(normalizePostSubmitBehavior('text', 'close'), 'keep-open');
-  assert.equal(normalizePostSubmitBehavior('html', undefined), 'keep-open');
+test('display submission requires an explicit HTML grant', () => {
+  assert.deepEqual(normalizeDisplaySubmissionOptions('html', true, 'close'), {
+    submissionAccess: 'available',
+    postSubmitBehavior: 'close',
+  });
+  assert.deepEqual(normalizeDisplaySubmissionOptions('html', false, 'close'), {
+    submissionAccess: 'unavailable',
+    postSubmitBehavior: 'keep-open',
+  });
+  assert.deepEqual(normalizeDisplaySubmissionOptions('html', undefined, 'close'), {
+    submissionAccess: 'unavailable',
+    postSubmitBehavior: 'keep-open',
+  });
+  assert.deepEqual(normalizeDisplaySubmissionOptions('text', true, 'close'), {
+    submissionAccess: 'unavailable',
+    postSubmitBehavior: 'keep-open',
+  });
+});
+
+test('post-submit behavior is ignored without submission access', () => {
+  assert.equal(normalizePostSubmitBehavior('html', 'close', 'available'), 'close');
+  assert.equal(normalizePostSubmitBehavior('html', 'close', 'unavailable'), 'keep-open');
+  assert.equal(normalizePostSubmitBehavior('text', 'close', 'available'), 'keep-open');
+  assert.equal(normalizePostSubmitBehavior('html', undefined, 'available'), 'keep-open');
 });
 
 test('submission acknowledgement supports sandboxed iframe opaque origins', () => {
   const calls = [];
   postDisplaySubmitAccepted({ postMessage: (...args) => calls.push(args) }, 'request-1');
   assert.deepEqual(calls, [[{
-    type: 'tavern-harness:submit-player-message-result',
+    type: 'tavern-harness:submit-user-message-result',
     requestId: 'request-1',
     accepted: true,
   }, '*']]);
 });
 
-test('display submission accepts one non-empty player text shape', () => {
+test('display submission accepts one non-empty user message shape', () => {
   assert.deepEqual(
     parseDisplaySubmitRequest({ type: DISPLAY_SUBMIT_MESSAGE_TYPE, requestId: 'request-1', message: '  choose north  ' }),
     { type: DISPLAY_SUBMIT_MESSAGE_TYPE, requestId: 'request-1', message: 'choose north' },

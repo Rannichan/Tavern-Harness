@@ -1,7 +1,7 @@
 import type { GeneratedSkillExecution, ToolConfirmationRequest } from '../../types/models';
 import { sanitizeRelativePath } from './generatedWorkspace';
 import { translate } from '../i18n';
-import { normalizePostSubmitBehavior, type PostSubmitBehavior } from '../displaySubmission';
+import { normalizeDisplaySubmissionOptions, type PostSubmitBehavior } from '../displaySubmission';
 
 // ============================================================
 // 生成式技能执行引擎（JavaScript 沙箱为 Web Worker + CSP）
@@ -358,12 +358,16 @@ async function handleBridgeCall(
         : /^(png|jpe?g|gif|webp|svg|bmp|ico)$/.test(extension)
           ? 'image'
           : 'text';
+      const submissionOptions = normalizeDisplaySubmissionOptions(
+        kind,
+        options.allowMessageSubmission,
+        options.postSubmitBehavior,
+      );
       const displayPayload: DisplayPayload = {
         path,
         kind,
         title,
-        submissionAccess: kind === 'html' ? 'available' : 'unavailable',
-        postSubmitBehavior: normalizePostSubmitBehavior(kind, options.postSubmitBehavior),
+        ...submissionOptions,
       };
       return { ok: true, result: `Displayed ${path} in a popup`, payload: displayPayload };
     }
