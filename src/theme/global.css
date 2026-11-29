@@ -324,7 +324,7 @@ body {
 .th-scrollbar-layer {
   position: fixed;
   inset: 0;
-  z-index: 949;
+  /* 层级由 autoHideScrollbars.ts 按「背景 / 弹窗 / 浮窗」写入，避免背景滚动条浮在模糊遮罩之上 */
   overflow: hidden;
   pointer-events: none;
 }

@@ -15,6 +15,13 @@ const THICKNESS = 6;
 const EDGE_INSET = 3;
 const MIN_THUMB = 28;
 
+/** 普通内容上的滚动条层级：高于应用界面，低于各类弹窗。 */
+export const BASE_SCROLLBAR_LAYER = 949;
+/** 全屏遮罩：出现后背景不可交互，背景的滚动条也不应浮在模糊遮罩之上。 */
+const COVERING_SELECTOR = '.modal-root, .display-modal-root, .ach-overlay, .init-error, .readonly-overlay';
+/** 悬浮小窗只覆盖部分屏幕，不遮挡背景，不应影响背景滚动条。 */
+const FLOATING_SELECTOR = '.display-pip';
+
 interface ThumbPair {
   vertical: HTMLDivElement | null;
   horizontal: HTMLDivElement | null;
@@ -33,21 +40,44 @@ interface ScrollMetrics {
 }
 
 const pairs = new WeakMap<Element, ThumbPair>();
+/** 曾经创建过滚动条节点的容器：容器被移除后据此回收节点与空浮层。 */
+const tracked = new Set<Element>();
 const dirty = new Set<Element>();
 const active = new Set<Element>();
-let layer: HTMLDivElement | null = null;
+/** 每个绘制层级一个浮层：同一层级的滚动条共用，跨层级时移动节点。 */
+const layers = new Map<number, HTMLDivElement>();
 let frame = 0;
 let reconcileFrame = 0;
 let installed = false;
 let resizeObserver: ResizeObserver | null = null;
 
-function getLayer(): HTMLDivElement {
-  if (layer?.isConnected) return layer;
-  layer = document.createElement('div');
-  layer.className = 'th-scrollbar-layer';
-  layer.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(layer);
-  return layer;
+function layerFor(zIndex: number): HTMLDivElement {
+  const existing = layers.get(zIndex);
+  if (existing?.isConnected) return existing;
+  const el = document.createElement('div');
+  el.className = 'th-scrollbar-layer';
+  el.style.zIndex = String(zIndex);
+  el.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(el);
+  layers.set(zIndex, el);
+  return el;
+}
+
+function isScrollbarNode(node: Node | null): boolean {
+  return node instanceof Element && Boolean(node.closest('.th-scrollbar-layer'));
+}
+
+function pruneLayers(): void {
+  for (const [zIndex, el] of layers) {
+    if (!el.isConnected) {
+      layers.delete(zIndex);
+      continue;
+    }
+    if (el.childElementCount === 0) {
+      el.remove();
+      layers.delete(zIndex);
+    }
+  }
 }
 
 function getPair(el: Element): ThumbPair {
@@ -55,25 +85,37 @@ function getPair(el: Element): ThumbPair {
   if (!pair) {
     pair = { vertical: null, horizontal: null, timer: 0 };
     pairs.set(el, pair);
+    tracked.add(el);
   }
   return pair;
 }
 
+/** 回收已被移除容器的滚动条节点，避免弹窗关闭后浮层一直留着。 */
+function dropDetachedThumbs(): void {
+  for (const el of tracked) {
+    if (el.isConnected) continue;
+    const pair = pairs.get(el);
+    pair?.vertical?.remove();
+    pair?.horizontal?.remove();
+    pairs.delete(el);
+    tracked.delete(el);
+  }
+  pruneLayers();
+}
+
 function getThumb(pair: ThumbPair, axis: 'vertical' | 'horizontal'): HTMLDivElement {
   if (axis === 'vertical') {
-    if (!pair.vertical) {
-      pair.vertical = document.createElement('div');
-      pair.vertical.className = 'th-scrollbar-thumb th-scrollbar-thumb--v';
-      getLayer().appendChild(pair.vertical);
-    }
+    pair.vertical ??= createThumb('th-scrollbar-thumb--v');
     return pair.vertical;
   }
-  if (!pair.horizontal) {
-    pair.horizontal = document.createElement('div');
-    pair.horizontal.className = 'th-scrollbar-thumb th-scrollbar-thumb--h';
-    getLayer().appendChild(pair.horizontal);
-  }
+  pair.horizontal ??= createThumb('th-scrollbar-thumb--h');
   return pair.horizontal;
+}
+
+function createThumb(axisClass: string): HTMLDivElement {
+  const node = document.createElement('div');
+  node.className = `th-scrollbar-thumb ${axisClass}`;
+  return node;
 }
 
 function measure(el: Element): ScrollMetrics | null {
@@ -153,6 +195,8 @@ function deactivate(el: Element, remove = false, immediate = true): void {
     pair.vertical?.remove();
     pair.horizontal?.remove();
     pairs.delete(el);
+    tracked.delete(el);
+    pruneLayers();
   }
 }
 
@@ -184,12 +228,50 @@ function hideForTransition(event: Event): void {
   }
 }
 
-function scrollbarZIndex(el: Element): string {
-  if (!(el instanceof HTMLElement)) return '949';
-  const displayWindow = el.closest<HTMLElement>('.display-pip');
-  if (!displayWindow) return '949';
-  const windowZIndex = Number.parseInt(displayWindow.style.zIndex, 10);
-  return Number.isFinite(windowZIndex) ? String(windowZIndex) : '949';
+function zIndexOf(el: Element): number | null {
+  const value = Number.parseInt(window.getComputedStyle(el).zIndex, 10);
+  return Number.isFinite(value) ? value : null;
+}
+
+/** 当前最上层的全屏遮罩（按 z-index，同层级时取文档顺序靠后的）。 */
+function topmostCoveringOverlay(): Element | null {
+  let top: Element | null = null;
+  let topZ = Number.NEGATIVE_INFINITY;
+  for (const candidate of document.querySelectorAll(COVERING_SELECTOR)) {
+    if (!isRenderable(candidate)) continue;
+    const zIndex = zIndexOf(candidate) ?? 0;
+    if (zIndex >= topZ) {
+      top = candidate;
+      topZ = zIndex;
+    }
+  }
+  return top;
+}
+
+/**
+ * 滚动条应该画在哪一层：
+ * - 浮窗内：浮窗之上，保证自己的滚动条可见；
+ * - 被全屏遮罩覆盖的背景内容：null，不绘制，避免细条糊在模糊背景之上；
+ * - 其余情况：应用内容之上、弹窗之下。
+ */
+export function resolveScrollbarLayer(input: {
+  floatingZIndex: number | null;
+  coveringZIndex: number | null;
+  insideCovering: boolean;
+}): number | null {
+  if (input.floatingZIndex != null) return input.floatingZIndex + 1;
+  if (input.coveringZIndex == null) return BASE_SCROLLBAR_LAYER;
+  return input.insideCovering ? input.coveringZIndex + 1 : null;
+}
+
+function scrollbarLayer(el: Element): number | null {
+  const floating = el.closest(FLOATING_SELECTOR);
+  const covering = topmostCoveringOverlay();
+  return resolveScrollbarLayer({
+    floatingZIndex: floating ? zIndexOf(floating) : null,
+    coveringZIndex: covering ? zIndexOf(covering) : null,
+    insideCovering: covering != null && covering.contains(el),
+  });
 }
 
 function update(el: Element): void {
@@ -198,12 +280,17 @@ function update(el: Element): void {
     deactivate(el, !el.isConnected);
     return;
   }
+  const zIndex = scrollbarLayer(el);
+  if (zIndex == null) {
+    deactivate(el);
+    return;
+  }
   const pair = getPair(el);
+  const layer = layerFor(zIndex);
   const vertical = getThumb(pair, 'vertical');
   const horizontal = getThumb(pair, 'horizontal');
-  const zIndex = scrollbarZIndex(el);
-  vertical.style.zIndex = zIndex;
-  horizontal.style.zIndex = zIndex;
+  if (vertical.parentElement !== layer) layer.appendChild(vertical);
+  if (horizontal.parentElement !== layer) layer.appendChild(horizontal);
   const hasVertical = positionVertical(vertical, metrics);
   const hasHorizontal = positionHorizontal(horizontal, metrics);
 
@@ -258,9 +345,10 @@ export function installAutoHideScrollbars(): void {
 
   resizeObserver = new ResizeObserver(scheduleReconcile);
   const mutationObserver = new MutationObserver((records) => {
-    const relevant = records.filter((record) => !layer?.contains(record.target));
+    const relevant = records.filter((record) => !isScrollbarNode(record.target));
     if (relevant.length === 0) return;
 
+    dropDetachedThumbs();
     for (const el of [...active]) {
       if (!el.isConnected) {
         deactivate(el, true);
@@ -270,6 +358,7 @@ export function installAutoHideScrollbars(): void {
         deactivate(el);
       }
     }
+    // 弹窗挂载 / 卸载会改变滚动条层级：重新计算仍在显示的滚动条。
     scheduleReconcile();
   });
   mutationObserver.observe(document.documentElement, {

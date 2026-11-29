@@ -158,6 +158,7 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-label={t('control.dialogLabel')}
+          className="readonly-overlay"
           style={{ position: 'fixed', inset: 0, zIndex: 10000, display: 'grid', placeItems: 'center', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)' }}
         >
           <main style={{ textAlign: 'center' }}>
