@@ -3,13 +3,13 @@ import { useStore } from '../store/store';
 import { db, DEFAULT_GENERATION_SETTINGS } from '../db/database';
 import { type ThemeMode, type ThemePaletteId } from '../theme/theme';
 import { type ApiProvider, type AppLanguage, type ImageProvider, type ImageProviderKind, type ReasoningEffort, type VoiceProvider, type VoiceProviderKind, type VoiceId, enabledModelIds, modelAliases } from '../types/models';
-import { VOICE_PROVIDER_OPTIONS, previewVoice } from '../core/voice';
+import { VOICE_PROVIDER_OPTIONS, availableVoiceProviderKinds, previewVoice } from '../core/voice';
 import { Icon, Modal } from './shared';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import { isNetworkLikeError, toProxyUrl } from '../core/proxy';
 import { useT } from '../core/i18n';
 import { APP_VERSION, useHasUnseenVersion } from '../core/version';
-import { IMAGE_MODELS, imageProviderModels } from '../core/imageGeneration';
+import { IMAGE_MODELS, availableImageProviderKinds, imageProviderModels } from '../core/imageGeneration';
 import { VersionHistoryModal } from './VersionHistoryModal';
 
 const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
@@ -554,10 +554,18 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
   const [editing, setEditing] = useState<ImageProvider | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ImageProvider | null>(null);
   const providerName = (kind: ImageProviderKind) => t(`settings.imageProviderKind.${kind === 'bailian-token-plan' ? 'bailianTokenPlan' : kind === 'comfyui-cloud' ? 'comfyuiCloud' : 'comfyui'}`);
+  const availableKinds = availableImageProviderKinds(providers);
 
   const saveProvider = async (provider: ImageProvider) => {
     if (provider.id != null) await db.imageProviders.update(provider.id, provider);
-    else await db.imageProviders.add(provider);
+    else {
+      const existingProvider = await db.imageProviders.where('kind').equals(provider.kind).first();
+      if (existingProvider) {
+        addToast(t('toast.imageProviderKindExists'));
+        return;
+      }
+      await db.imageProviders.add(provider);
+    }
     if (provider.id === settings.activeImageProviderId && !imageProviderModels(provider).includes(settings.defaultImageModel)) {
       await setSettings({ activeImageProviderId: null, defaultImageModel: '' });
     }
@@ -570,7 +578,11 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
     <div className="set-section">
       <div className="settings-section-head">
         <h3>{t('settings.imageProviderTitle')}</h3>
-        <button className="btn btn-sm settings-gen-reset" onClick={() => setEditing({ kind: 'bailian-token-plan', apiKey: '', isEnabled: true, createdAt: Date.now() })}>
+        <button
+          className="btn btn-sm settings-gen-reset"
+          disabled={availableKinds.length === 0}
+          onClick={() => setEditing({ kind: availableKinds[0], apiKey: '', isEnabled: true, createdAt: Date.now() })}
+        >
           <Icon name="plus" size={13} /> {t('settings.addProvider')}
         </button>
       </div>
@@ -627,7 +639,7 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
           <span className="typo-dialog-title">{editing.id != null ? t('settings.editImageProvider') : t('settings.addImageProvider')}</span>
           <button className="icon-btn" onClick={() => setEditing(null)}><Icon name="x" /></button>
         </div>
-        <ImageProviderForm initial={editing} onSave={saveProvider} />
+        <ImageProviderForm initial={editing} availableKinds={availableKinds} onSave={saveProvider} />
       </Modal>}
       {pendingDelete && <DeleteConfirmDialog title={t('settings.deleteImageProvider')} itemName={providerName(pendingDelete.kind)} onCancel={() => setPendingDelete(null)} onConfirm={async () => {
         await db.imageProviders.delete(pendingDelete.id!);
@@ -639,7 +651,7 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
   );
 }
 
-function ImageProviderForm({ initial, onSave }: { initial: ImageProvider; onSave: (provider: ImageProvider) => void }) {
+function ImageProviderForm({ initial, availableKinds, onSave }: { initial: ImageProvider; availableKinds: ImageProviderKind[]; onSave: (provider: ImageProvider) => void }) {
   const t = useT();
   const [kind, setKind] = useState<ImageProviderKind>(initial.kind);
   const [apiKey, setApiKey] = useState(initial.apiKey);
@@ -669,9 +681,11 @@ function ImageProviderForm({ initial, onSave }: { initial: ImageProvider; onSave
       <div className="field">
         <label>{t('settings.imageProvider')}</label>
         <select className="select" value={kind} disabled={initial.id != null} onChange={(event) => setKind(event.target.value as ImageProviderKind)}>
-          <option value="bailian-token-plan">{t('settings.imageProviderKind.bailianTokenPlan')}</option>
-          <option value="comfyui-cloud">{t('settings.imageProviderKind.comfyuiCloud')}</option>
-          <option value="comfyui">{t('settings.imageProviderKind.comfyui')}</option>
+          {(initial.id != null ? [initial.kind] : availableKinds).map((providerKind) => (
+            <option key={providerKind} value={providerKind}>
+              {t(`settings.imageProviderKind.${providerKind === 'bailian-token-plan' ? 'bailianTokenPlan' : providerKind === 'comfyui-cloud' ? 'comfyuiCloud' : 'comfyui'}`)}
+            </option>
+          ))}
         </select>
       </div>
       {isComfyUi ? <>
@@ -731,10 +745,18 @@ function VoiceProviderManager({ providers, onChanged }: { providers: VoiceProvid
 
   const providerName = (kind: VoiceProviderKind) => t(`settings.voiceProviderKind.${kind}`);
   const voiceLabel = (voiceId: VoiceId) => t(`settings.voiceLabel.${voiceId}`);
+  const availableKinds = availableVoiceProviderKinds(providers);
 
   const saveProvider = async (provider: VoiceProvider) => {
     if (provider.id != null) await db.voiceProviders.update(provider.id, provider);
-    else await db.voiceProviders.add(provider);
+    else {
+      const existingProvider = await db.voiceProviders.where('kind').equals(provider.kind).first();
+      if (existingProvider) {
+        addToast(t('toast.voiceProviderKindExists'));
+        return;
+      }
+      await db.voiceProviders.add(provider);
+    }
     setEditing(null);
     await onChanged();
     addToast(t(provider.id != null ? 'toast.voiceProviderUpdated' : 'toast.voiceProviderAdded'));
@@ -744,7 +766,11 @@ function VoiceProviderManager({ providers, onChanged }: { providers: VoiceProvid
     <div className="set-section">
       <div className="settings-section-head">
         <h3>{t('settings.voiceProviderTitle')}</h3>
-        <button className="btn btn-sm settings-gen-reset" onClick={() => setEditing({ kind: 'deepseek', apiKey: '', isEnabled: true, createdAt: Date.now() })}>
+        <button
+          className="btn btn-sm settings-gen-reset"
+          disabled={availableKinds.length === 0}
+          onClick={() => setEditing({ kind: availableKinds[0], apiKey: '', isEnabled: true, createdAt: Date.now() })}
+        >
           <Icon name="plus" size={13} /> {t('settings.addProvider')}
         </button>
       </div>
@@ -799,7 +825,7 @@ function VoiceProviderManager({ providers, onChanged }: { providers: VoiceProvid
           <span className="typo-dialog-title">{editing.id != null ? t('settings.editVoiceProvider') : t('settings.addVoiceProvider')}</span>
           <button className="icon-btn" onClick={() => setEditing(null)}><Icon name="x" /></button>
         </div>
-        <VoiceProviderForm initial={editing} onSave={saveProvider} />
+        <VoiceProviderForm initial={editing} availableKinds={availableKinds} onSave={saveProvider} />
       </Modal>}
       {pendingDelete && <DeleteConfirmDialog title={t('settings.deleteVoiceProvider')} itemName={providerName(pendingDelete.kind)} onCancel={() => setPendingDelete(null)} onConfirm={async () => {
         await db.voiceProviders.delete(pendingDelete.id!);
@@ -811,7 +837,7 @@ function VoiceProviderManager({ providers, onChanged }: { providers: VoiceProvid
   );
 }
 
-function VoiceProviderForm({ initial, onSave }: { initial: VoiceProvider; onSave: (provider: VoiceProvider) => void }) {
+function VoiceProviderForm({ initial, availableKinds, onSave }: { initial: VoiceProvider; availableKinds: VoiceProviderKind[]; onSave: (provider: VoiceProvider) => void }) {
   const addToast = useStore((s) => s.addToast);
   const t = useT();
   const [kind, setKind] = useState<VoiceProviderKind>(initial.kind);
@@ -833,7 +859,14 @@ function VoiceProviderForm({ initial, onSave }: { initial: VoiceProvider; onSave
 
   return <>
     <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div className="field"><label>{t('settings.voiceProvider')}</label><select className="select" value={kind} disabled={initial.id != null} onChange={(event) => setKind(event.target.value as VoiceProviderKind)}><option value="deepseek">{t('settings.voiceProviderKind.deepseek')}</option><option value="bailian">{t('settings.voiceProviderKind.bailian')}</option></select></div>
+      <div className="field">
+        <label>{t('settings.voiceProvider')}</label>
+        <select className="select" value={kind} disabled={initial.id != null} onChange={(event) => setKind(event.target.value as VoiceProviderKind)}>
+          {(initial.id != null ? [initial.kind] : availableKinds).map((providerKind) => (
+            <option key={providerKind} value={providerKind}>{t(`settings.voiceProviderKind.${providerKind}`)}</option>
+          ))}
+        </select>
+      </div>
       <ApiKeyField value={apiKey} onChange={setApiKey} required />
       <div className="field"><label>{t('settings.voices')}</label><div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{voices.map((voice) => <div key={voice.id} className="provider-voice-option"><span><b>{voice.id}</b><br /><span className="text-muted">{t(`settings.voiceLabel.${voice.id}`)}</span></span><button type="button" className="icon-btn provider-voice-preview" disabled={!apiKey.trim() || previewingVoiceId != null} title={t('settings.previewVoice')} aria-label={`${t('settings.previewVoice')}: ${t(`settings.voiceLabel.${voice.id}`)}`} onClick={() => void preview(voice.id)}>{previewingVoiceId === voice.id ? <span className="spinner" /> : <Icon name="speaker" size={17} />}</button></div>)}</div></div>
     </div>

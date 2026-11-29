@@ -1,5 +1,12 @@
 import type { VoiceProvider, VoiceProviderKind, VoiceId } from '../types/models';
 
+export const VOICE_PROVIDER_KINDS: VoiceProviderKind[] = ['deepseek', 'bailian'];
+
+export function availableVoiceProviderKinds(providers: VoiceProvider[]): VoiceProviderKind[] {
+  const configuredKinds = new Set(providers.map((provider) => provider.kind));
+  return VOICE_PROVIDER_KINDS.filter((kind) => !configuredKinds.has(kind));
+}
+
 export const VOICE_PROVIDER_OPTIONS: Record<VoiceProviderKind, {
   name: string;
   voices: ReadonlyArray<{ id: VoiceId; label: string }>;

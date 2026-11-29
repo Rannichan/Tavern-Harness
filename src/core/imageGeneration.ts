@@ -1,4 +1,11 @@
-import type { ImageProvider } from '../types/models';
+import type { ImageProvider, ImageProviderKind } from '../types/models';
+
+export const IMAGE_PROVIDER_KINDS: ImageProviderKind[] = ['bailian-token-plan', 'comfyui-cloud', 'comfyui'];
+
+export function availableImageProviderKinds(providers: ImageProvider[]): ImageProviderKind[] {
+  const configuredKinds = new Set(providers.map((provider) => provider.kind));
+  return IMAGE_PROVIDER_KINDS.filter((kind) => !configuredKinds.has(kind));
+}
 
 export const IMAGE_MODELS = [
   'qwen-image-3.0-pro',

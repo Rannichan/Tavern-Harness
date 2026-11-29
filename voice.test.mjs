@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activeVoiceProvider, isVoiceAllowed, previewVoice, speakText, stopVoicePlayback, VOICE_PROVIDER_OPTIONS } from './src/core/voice.ts';
+import { activeVoiceProvider, availableVoiceProviderKinds, isVoiceAllowed, previewVoice, speakText, stopVoicePlayback, VOICE_PROVIDER_KINDS, VOICE_PROVIDER_OPTIONS } from './src/core/voice.ts';
+
+test('voice provider types can each be added at most once', () => {
+  const providers = [{ id: 1, kind: 'deepseek', apiKey: 'secret', isEnabled: true, createdAt: 1 }];
+
+  assert.deepEqual(VOICE_PROVIDER_KINDS, ['deepseek', 'bailian']);
+  assert.deepEqual(availableVoiceProviderKinds(providers), ['bailian']);
+  assert.deepEqual(availableVoiceProviderKinds([...providers, { ...providers[0], id: 2 }]), ['bailian']);
+  assert.deepEqual(availableVoiceProviderKinds([]), VOICE_PROVIDER_KINDS);
+});
 
 test('voice providers expose only approved voices', () => {
   assert.deepEqual(VOICE_PROVIDER_OPTIONS.deepseek.voices.map((voice) => voice.id), ['stella', 'tide']);
