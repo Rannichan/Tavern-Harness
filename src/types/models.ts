@@ -94,8 +94,10 @@ export interface ImageProvider {
   kind: ImageProviderKind;
   apiKey: string;
   baseUrl?: string;
+  /** ComfyUI API Format workflow JSON. Supports {{prompt}}, {{width}}, {{height}}, and {{seed}} placeholders. */
+  workflow?: string;
+  /** Legacy Comfy UI model configuration. */
   models?: string[];
-  /** Legacy single-model Comfy UI configuration. */
   checkpoint?: string;
   isEnabled: boolean;
   createdAt: number;

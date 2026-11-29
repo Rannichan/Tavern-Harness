@@ -194,6 +194,11 @@
 .character-book-editor .cm-activeLineGutter {
   background: color-mix(in srgb, var(--primary) 8%, transparent);
 }
+.comfy-workflow-editor.character-book-editor {
+  flex: none;
+  height: min(45dvh, 420px);
+  min-height: 240px;
+}
 .modal-editor .prompt-field .character-book-textarea {
   flex: 1;
   min-height: 0;

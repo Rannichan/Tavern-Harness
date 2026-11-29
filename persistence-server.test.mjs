@@ -25,10 +25,7 @@ const comfyRequests = [];
 const comfyServer = createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${comfyPort}`);
   comfyRequests.push({ method: req.method, pathname: url.pathname, search: url.search, apiKey: req.headers['x-api-key'] });
-  if (url.pathname === '/object_info/CheckpointLoaderSimple') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [['test.safetensors', 'anime.safetensors']] } } } }));
-  } else if (url.pathname === '/prompt') {
+  if (url.pathname === '/prompt') {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     comfyRequests.at(-1).body = JSON.parse(raw);
@@ -132,36 +129,34 @@ try {
   assert.equal((await request('/voice/preview', { kind: 'deepseek', apiKey: 'secret', voiceId: 'longanlingxin', text: 'hello' })).status, 400);
   assert.equal((await request('/voice/preview', { kind: 'bailian', apiKey: '', voiceId: 'longanlingxin', text: 'hello' })).status, 400);
 
-  const comfyModels = await request('/image/comfyui/models', { baseUrl: `http://127.0.0.1:${comfyPort}` });
-  assert.equal(comfyModels.status, 200);
-  assert.deepEqual(comfyModels.body.models, ['test.safetensors', 'anime.safetensors']);
-  assert.equal(comfyRequests.at(-1).pathname, '/object_info/CheckpointLoaderSimple');
-  assert.equal((await request('/image/comfyui/models', { baseUrl: '' })).status, 400);
-  assert.equal((await request('/image/comfyui/models', { baseUrl: `http://127.0.0.1:${comfyPort}`, apiKey: '', cloud: true })).status, 400);
-  const cloudModels = await request('/image/comfyui/models', { baseUrl: `http://127.0.0.1:${comfyPort}`, apiKey: 'cloud-secret', cloud: true });
-  assert.equal(cloudModels.status, 200);
-  assert.equal(comfyRequests.at(-1).apiKey, 'cloud-secret');
-
-  const imageProvider = { id: 1, kind: 'comfyui', apiKey: '', baseUrl: `http://127.0.0.1:${comfyPort}`, models: comfyModels.body.models, isEnabled: true, createdAt: Date.now() };
+  const workflow = JSON.stringify({
+    '3': { class_type: 'KSampler', inputs: { seed: 20261129, positive: ['6', 0] } },
+    '5': { class_type: 'EmptyLatentImage', inputs: { width: 832, height: 1216, batch_size: 1 } },
+    '5-sd3': { class_type: 'EmptySD3LatentImage', inputs: { width: 1024, height: 1024, batch_size: 1 } },
+    '6': { class_type: 'CLIPTextEncode', inputs: { text: 'exported prompt' }, _meta: { title: 'Positive Prompt' } },
+    '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'TavernHarness' } },
+  });
+  const imageProvider = { id: 1, kind: 'comfyui', apiKey: '', baseUrl: `http://127.0.0.1:${comfyPort}`, workflow, isEnabled: true, createdAt: Date.now() };
   assert.equal((await request('/records/put', { clientId: clientB, collection: 'imageProviders', key: '1', value: imageProvider })).status, 200);
-  const comfyImage = await request('/image/generate', { providerId: 1, prompt: 'a tavern', model: 'test.safetensors', size: '512*768' });
+  const comfyImage = await request('/image/generate', { providerId: 1, prompt: 'a tavern', model: 'workflow', size: '512*768' });
   assert.equal(comfyImage.status, 200);
   assert.equal(comfyImage.body.mimeType, 'image/png');
   assert.deepEqual([comfyImage.body.width, comfyImage.body.height], [512, 768]);
   assert.match(comfyImage.body.dataUrl, /^data:image\/png;base64,/);
   const promptRequest = comfyRequests.find((entry) => entry.pathname === '/prompt');
-  assert.equal(promptRequest.body.prompt['4'].inputs.ckpt_name, 'test.safetensors');
   assert.equal(promptRequest.body.prompt['6'].inputs.text, 'a tavern');
   assert.deepEqual(promptRequest.body.prompt['5'].inputs, { width: 512, height: 768, batch_size: 1 });
+  assert.deepEqual(promptRequest.body.prompt['5-sd3'].inputs, { width: 512, height: 768, batch_size: 1 });
+  assert.equal(typeof promptRequest.body.prompt['3'].inputs.seed, 'number');
   assert.match(comfyRequests.at(-1).search, /filename=result\.png/);
-  const secondModelImage = await request('/image/generate', { providerId: 1, prompt: 'anime tavern', model: 'anime.safetensors', size: '512*512' });
-  assert.equal(secondModelImage.status, 200);
-  assert.equal(comfyRequests.filter((entry) => entry.pathname === '/prompt').at(-1).body.prompt['4'].inputs.ckpt_name, 'anime.safetensors');
-  assert.equal((await request('/image/generate', { providerId: 1, prompt: 'test', model: 'other.safetensors', size: '512*512' })).status, 400);
+  assert.equal((await request('/image/generate', { providerId: 1, prompt: 'test', model: 'other', size: '512*512' })).status, 400);
+  const invalidWorkflowProvider = { ...imageProvider, id: 3, workflow: JSON.stringify({ '6': { class_type: 'SaveImage', inputs: {} } }) };
+  assert.equal((await request('/records/put', { clientId: clientB, collection: 'imageProviders', key: '3', value: invalidWorkflowProvider })).status, 200);
+  assert.equal((await request('/image/generate', { providerId: 3, prompt: 'test', model: 'workflow', size: '512*512' })).status, 502);
 
-  const cloudProvider = { id: 2, kind: 'comfyui-cloud', apiKey: 'cloud-secret', baseUrl: 'https://cloud.comfy.org', models: cloudModels.body.models, isEnabled: true, createdAt: Date.now() };
+  const cloudProvider = { id: 2, kind: 'comfyui-cloud', apiKey: 'cloud-secret', baseUrl: 'https://cloud.comfy.org', workflow, isEnabled: true, createdAt: Date.now() };
   assert.equal((await request('/records/put', { clientId: clientB, collection: 'imageProviders', key: '2', value: cloudProvider })).status, 200);
-  const cloudImage = await request('/image/generate', { providerId: 2, prompt: 'cloud tavern', model: 'test.safetensors', size: '512*512' });
+  const cloudImage = await request('/image/generate', { providerId: 2, prompt: 'cloud tavern', model: 'workflow', size: '512*512' });
   assert.equal(cloudImage.status, 200);
   const cloudRequests = comfyRequests.slice(-3);
   assert.deepEqual(cloudRequests.map((entry) => entry.apiKey), ['cloud-secret', 'cloud-secret', 'cloud-secret']);

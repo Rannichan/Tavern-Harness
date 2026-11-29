@@ -263,24 +263,60 @@ function comfyUrl(baseUrl, pathname, search = undefined) {
   return url;
 }
 
-function comfyWorkflow(prompt, checkpoint, width, height) {
-  return {
-    '3': { class_type: 'KSampler', inputs: { seed: Math.floor(Math.random() * Number.MAX_SAFE_INTEGER), steps: 20, cfg: 7, sampler_name: 'euler', scheduler: 'normal', denoise: 1, model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
-    '4': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: checkpoint } },
-    '5': { class_type: 'EmptyLatentImage', inputs: { width, height, batch_size: 1 } },
-    '6': { class_type: 'CLIPTextEncode', inputs: { text: prompt, clip: ['4', 1] } },
-    '7': { class_type: 'CLIPTextEncode', inputs: { text: '', clip: ['4', 1] } },
-    '8': { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['4', 2] } },
-    '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'TavernHarness', images: ['8', 0] } },
-  };
+function renderComfyWorkflow(workflowJson, prompt, width, height) {
+  const seed = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
+  let workflow;
+  try {
+    workflow = JSON.parse(workflowJson);
+  } catch {
+    throw new Error('Comfy UI workflow is not valid JSON');
+  }
+  if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow)) {
+    throw new Error('Comfy UI workflow must be an API Format workflow object');
+  }
+  let promptNodeFound = false;
+  const rendered = Object.fromEntries(Object.entries(workflow).map(([nodeId, node]) => {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return [nodeId, node];
+    const inputs = { ...(node.inputs ?? {}) };
+    const title = typeof node._meta?.title === 'string' ? node._meta.title.toLowerCase() : '';
+    const classType = typeof node.class_type === 'string' ? node.class_type : '';
+    if (classType === 'CLIPTextEncode' && typeof inputs.text === 'string') {
+      if (inputs.text.includes('{{prompt}}')) {
+        inputs.text = inputs.text.replaceAll('{{prompt}}', prompt);
+        promptNodeFound = true;
+      } else if (!title.includes('negative')) {
+        inputs.text = prompt;
+        promptNodeFound = true;
+      }
+    }
+    if (/^Empty.*LatentImage$/.test(classType)
+      && Object.hasOwn(inputs, 'width')
+      && Object.hasOwn(inputs, 'height')) {
+      inputs.width = width;
+      inputs.height = height;
+    }
+    if (classType === 'KSampler') inputs.seed = seed;
+    const replace = (value) => {
+      if (typeof value !== 'string') return value;
+      const exact = value.match(/^\{\{(width|height|seed)\}\}$/);
+      if (exact) return { width, height, seed }[exact[1]];
+      return value.replaceAll('{{prompt}}', prompt)
+        .replaceAll('{{width}}', String(width))
+        .replaceAll('{{height}}', String(height))
+        .replaceAll('{{seed}}', String(seed));
+    };
+    return [nodeId, { ...node, inputs: JSON.parse(JSON.stringify(inputs, (_, value) => replace(value))) }];
+  }));
+  if (!promptNodeFound) throw new Error('Comfy UI workflow must contain a positive CLIPTextEncode prompt node');
+  return rendered;
 }
 
-async function generateComfyImage(baseUrl, checkpoint, prompt, size, apiKey = '') {
+async function generateComfyImage(baseUrl, workflowJson, prompt, size, apiKey = '') {
   const [width, height] = size.split('*').map(Number);
   const queued = await fetch(comfyUrl(baseUrl, '/prompt'), {
     method: 'POST',
     headers: comfyHeaders(apiKey, true),
-    body: JSON.stringify({ prompt: comfyWorkflow(prompt, checkpoint, width, height) }),
+    body: JSON.stringify({ prompt: renderComfyWorkflow(workflowJson, prompt, width, height) }),
     signal: AbortSignal.timeout(30_000),
   });
   const queuedPayload = await queued.json().catch(() => null);
@@ -391,35 +427,6 @@ const server = createServer(async (req, res) => {
       json(res, 200, { ok: true, lock: lockState(clientId), collections });
       return;
     }
-    if (pathname === '/image/comfyui/models') {
-      const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : '';
-      const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-      const cloud = body.cloud === true;
-      if (!baseUrl || (cloud && !apiKey)) {
-        json(res, 400, { ok: false, message: baseUrl ? 'A Comfy Cloud API key is required' : 'A Comfy UI URL is required' });
-        return;
-      }
-      try {
-        const upstream = await fetch(comfyUrl(baseUrl, '/object_info/CheckpointLoaderSimple'), {
-          headers: comfyHeaders(apiKey),
-          signal: AbortSignal.timeout(15_000),
-        });
-        const payload = await upstream.json().catch(() => null);
-        if (!upstream.ok) {
-          json(res, 502, { ok: false, message: `Unable to load Comfy UI models (HTTP ${upstream.status})` });
-          return;
-        }
-        const models = payload?.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0];
-        if (!Array.isArray(models)) {
-          json(res, 502, { ok: false, message: 'Comfy UI returned an invalid checkpoint list' });
-          return;
-        }
-        json(res, 200, { ok: true, models: models.filter((model) => typeof model === 'string' && model.trim()).map((model) => model.trim()) });
-      } catch (error) {
-        json(res, 502, { ok: false, message: error instanceof Error ? error.message : 'Unable to load Comfy UI models' });
-      }
-      return;
-    }
     if (pathname === '/image/generate') {
       const providerId = Number(body.providerId);
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
@@ -444,15 +451,13 @@ const server = createServer(async (req, res) => {
         const baseUrl = provider.kind === 'comfyui-cloud'
           ? COMFY_CLOUD_BASE_URL
           : (typeof provider.baseUrl === 'string' ? provider.baseUrl.trim() : '');
-        const models = Array.isArray(provider.models)
-          ? provider.models.filter((value) => typeof value === 'string' && value.trim()).map((value) => value.trim())
-          : (typeof provider.checkpoint === 'string' && provider.checkpoint.trim() ? [provider.checkpoint.trim()] : []);
-        if (!baseUrl || (provider.kind === 'comfyui-cloud' && !apiKey) || !models.includes(model)) {
-          json(res, 400, { ok: false, message: 'Comfy UI provider is unavailable or the selected model no longer exists' });
+        const workflow = typeof provider.workflow === 'string' ? provider.workflow.trim() : '';
+        if (!baseUrl || (provider.kind === 'comfyui-cloud' && !apiKey) || !workflow || model !== 'workflow') {
+          json(res, 400, { ok: false, message: 'Comfy UI provider is unavailable or its workflow is not configured' });
           return;
         }
         try {
-          json(res, 200, { ok: true, ...await generateComfyImage(baseUrl, model, prompt, size, provider.kind === 'comfyui-cloud' ? apiKey : '') });
+          json(res, 200, { ok: true, ...await generateComfyImage(baseUrl, workflow, prompt, size, provider.kind === 'comfyui-cloud' ? apiKey : '') });
         } catch (error) {
           json(res, 502, { ok: false, message: error instanceof Error ? error.message : 'Comfy UI image generation failed' });
         }

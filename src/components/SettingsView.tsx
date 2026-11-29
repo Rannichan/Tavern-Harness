@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useStore } from '../store/store';
 import { db, DEFAULT_GENERATION_SETTINGS } from '../db/database';
 import { type ThemeMode, type ThemePaletteId } from '../theme/theme';
@@ -9,8 +9,10 @@ import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import { isNetworkLikeError, toProxyUrl } from '../core/proxy';
 import { useT } from '../core/i18n';
 import { APP_VERSION, useHasUnseenVersion } from '../core/version';
-import { fetchComfyUiModels, imageProviderModels } from '../core/imageGeneration';
+import { IMAGE_MODELS, imageProviderModels } from '../core/imageGeneration';
 import { VersionHistoryModal } from './VersionHistoryModal';
+
+const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
 
 // ============================================================
 // 设置视图（模型服务 / 超参数 / 主题）
@@ -588,14 +590,19 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
                 <button className="btn btn-sm btn-danger" onClick={() => setPendingDelete(provider)}><Icon name="trash" size={12} /></button>
               </div>
             </div>
-            <div className="provider-inline-detail"><b>{t('settings.comfyuiAvailableModels')}</b> {imageProviderModels(provider).join(', ')}</div>
+            <div className="provider-inline-detail">
+              <b>{provider.kind === 'comfyui' || provider.kind === 'comfyui-cloud' ? t('settings.comfyuiWorkflow') : t('settings.comfyuiAvailableModels')}</b>{' '}
+              {provider.kind === 'comfyui' || provider.kind === 'comfyui-cloud'
+                ? (provider.workflow?.trim() ? t('settings.comfyuiWorkflowConfigured') : t('settings.comfyuiWorkflowMissing'))
+                : imageProviderModels(provider).join(', ')}
+            </div>
           </div>
         ))}
       </div>
       <div className="voice-default-card">
         <div>
-          <div className="s-label">{t('settings.defaultImageModel')}</div>
-          <div className="s-desc">{t('settings.defaultImageModelDesc')}</div>
+          <div className="s-label">{t('settings.defaultImageProvider')}</div>
+          <div className="s-desc">{t('settings.defaultImageProviderDesc')}</div>
         </div>
         <select
           className="select voice-default-select"
@@ -609,7 +616,9 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
         >
           <option value="">{t('settings.noDefaultImageProvider')}</option>
           {providers.filter((provider) => provider.isEnabled).flatMap((provider) => imageProviderModels(provider).map((model) => (
-            <option key={`${provider.id}:${model}`} value={`${provider.id}:${model}`}>{providerName(provider.kind)} · {model}</option>
+            <option key={`${provider.id}:${model}`} value={`${provider.id}:${model}`}>
+              {providerName(provider.kind)}{model === 'workflow' ? '' : ` · ${model}`}
+            </option>
           )))}
         </select>
       </div>
@@ -635,30 +644,26 @@ function ImageProviderForm({ initial, onSave }: { initial: ImageProvider; onSave
   const [kind, setKind] = useState<ImageProviderKind>(initial.kind);
   const [apiKey, setApiKey] = useState(initial.apiKey);
   const [baseUrl, setBaseUrl] = useState(initial.baseUrl ?? 'http://127.0.0.1:8188');
-  const [comfyModels, setComfyModels] = useState<string[]>(initial.models ?? (initial.checkpoint ? [initial.checkpoint] : []));
-  const [loadingModels, setLoadingModels] = useState(false);
-  const [modelError, setModelError] = useState('');
+  const [workflow, setWorkflow] = useState(initial.workflow ?? '');
   const isComfyUi = kind === 'comfyui' || kind === 'comfyui-cloud';
   const effectiveBaseUrl = kind === 'comfyui-cloud' ? COMFY_CLOUD_BASE_URL : baseUrl.trim();
-  const draft = { ...initial, kind, apiKey, baseUrl: effectiveBaseUrl, models: comfyModels };
-  const canSave = isComfyUi
-    ? Boolean(effectiveBaseUrl && comfyModels.length > 0 && (kind !== 'comfyui-cloud' || apiKey.trim()))
-    : Boolean(apiKey.trim());
-  const loadComfyModels = async () => {
-    if (!effectiveBaseUrl || (kind === 'comfyui-cloud' && !apiKey.trim())) return;
-    setLoadingModels(true);
-    setModelError('');
+  let workflowError = '';
+  if (isComfyUi && workflow.trim()) {
     try {
-      const models = await fetchComfyUiModels(effectiveBaseUrl, kind === 'comfyui-cloud' ? apiKey.trim() : '', kind === 'comfyui-cloud');
-      setComfyModels(models);
-      if (models.length === 0) setModelError(t('settings.comfyuiNoModels'));
-    } catch (error) {
-      setComfyModels([]);
-      setModelError(error instanceof Error ? error.message : t('settings.comfyuiModelsFailed'));
-    } finally {
-      setLoadingModels(false);
+      const parsed = JSON.parse(workflow) as Record<string, { class_type?: unknown; inputs?: { text?: unknown }; _meta?: { title?: unknown } }>;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) workflowError = t('settings.comfyuiWorkflowObjectRequired');
+      else if (!Object.values(parsed).some((node) => node?.class_type === 'CLIPTextEncode'
+        && typeof node.inputs?.text === 'string'
+        && !(typeof node._meta?.title === 'string' && node._meta.title.toLowerCase().includes('negative')))) {
+        workflowError = t('settings.comfyuiWorkflowPromptNodeRequired');
+      }
+    } catch {
+      workflowError = t('settings.comfyuiWorkflowInvalid');
     }
-  };
+  }
+  const canSave = isComfyUi
+    ? Boolean(effectiveBaseUrl && workflow.trim() && !workflowError && (kind !== 'comfyui-cloud' || apiKey.trim()))
+    : Boolean(apiKey.trim());
   return <>
     <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="field">
@@ -682,28 +687,33 @@ function ImageProviderForm({ initial, onSave }: { initial: ImageProvider; onSave
         </div>}
         {kind === 'comfyui-cloud' && <ApiKeyField value={apiKey} onChange={setApiKey} required />}
         <div className="field">
-          <label>{t('settings.comfyuiAvailableModels')}</label>
-          <div className="provider-inline-detail">{comfyModels.join(', ') || t('settings.comfyuiModelsNotLoaded')}</div>
-          {modelError && <div className="field-hint" style={{ color: 'var(--text-danger)' }}>{modelError}</div>}
+          <label>{t('settings.comfyuiWorkflow')}</label>
+          <Suspense fallback={<div className="character-book-editor-loading comfy-workflow-editor" />}>
+            <CharacterBookEditor
+              value={workflow}
+              onChange={setWorkflow}
+              placeholder={t('settings.comfyuiWorkflowPlaceholder')}
+              lineWrapping={false}
+              className="comfy-workflow-editor"
+            />
+          </Suspense>
+          <div className="field-hint">{t('settings.comfyuiWorkflowHint')}</div>
+          {workflowError && <div className="field-hint" style={{ color: 'var(--text-danger)' }}>{workflowError}</div>}
         </div>
       </> : <ApiKeyField value={apiKey} onChange={setApiKey} required />}
       {!isComfyUi && <div className="field">
         <label>{t('settings.comfyuiAvailableModels')}</label>
-        <div className="provider-inline-detail">{imageProviderModels(draft).join(', ') || '—'}</div>
+        <div className="provider-inline-detail">{IMAGE_MODELS.join(', ')}</div>
       </div>}
     </div>
     <div className="modal-foot">
-      {isComfyUi && <button className="btn" disabled={!effectiveBaseUrl || loadingModels || (kind === 'comfyui-cloud' && !apiKey.trim())} onClick={() => void loadComfyModels()}>
-        {loadingModels
-          ? t('settings.comfyuiLoadingModels')
-          : t(comfyModels.length > 0 ? 'settings.comfyuiRefreshModels' : 'settings.comfyuiLoadModels')}
-      </button>}
       <button className="btn btn-primary" disabled={!canSave} onClick={() => onSave({
         ...initial,
         kind,
         apiKey: kind === 'comfyui' ? '' : apiKey.trim(),
         baseUrl: isComfyUi ? effectiveBaseUrl.replace(/\/+$/, '') : undefined,
-        models: isComfyUi ? comfyModels : undefined,
+        workflow: isComfyUi ? workflow.trim() : undefined,
+        models: undefined,
         checkpoint: undefined,
         isEnabled: true,
       })}>{t('common.save')}</button>
