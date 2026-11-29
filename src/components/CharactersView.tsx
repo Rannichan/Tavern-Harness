@@ -50,8 +50,8 @@ function invalidJsonLine(value: string): number | null {
 const ALL_DEFAULT_SKILLS = [...ALL_BUILTIN_TOOL_NAMES];
 
 // ============================================================
-// 角色工坊（NPC 管理 / Lorebook / 技能表 / PNG 导入）
-// 说明：PNG 导入只解析不落库，打开「新建角色」表单预填，
+// 角色工坊（NPC 管理 / Lorebook / 技能表 / PNG/JSON 导入）
+// 说明：角色卡导入只解析不落库，打开「新建角色」表单预填，
 //       由用户手动点保存
 // ============================================================
 
@@ -127,7 +127,7 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
               setEditing(n);
               setIsNew(isNew);
             }}
-            onImportPng={openFilePicker}
+            onImportCard={openFilePicker}
           />
         </div>
         <div className="workshop-tab-panel" data-active={tab === 'worldbooks' ? 'true' : 'false'}>
@@ -140,7 +140,7 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
       <input
         ref={fileRef}
         type="file"
-        accept="image/png"
+        accept="image/png,application/json,.json"
         hidden
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -168,7 +168,7 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
 
 // ---------------- 角色网格 ----------------
 
-function CharacterGrid({ npcs, onEdit, onImportPng }: { npcs: NpcCharacter[]; onEdit: (n: NpcCharacter, isNew: boolean) => void; onImportPng: () => void }) {
+function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; onEdit: (n: NpcCharacter, isNew: boolean) => void; onImportCard: () => void }) {
   const addToast = useStore((s) => s.addToast);
   const t = useT();
   const [pendingDelete, setPendingDelete] = useState<NpcCharacter | null>(null);
@@ -184,7 +184,7 @@ function CharacterGrid({ npcs, onEdit, onImportPng }: { npcs: NpcCharacter[]; on
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <span className="group-label" style={{ margin: 0 }}>{t('workshop.charCount', { n: npcs.length })}</span>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button data-manual-two-target="png-import" className="btn btn-sm" onClick={onImportPng} title={t('workshop.pngImportTip')}>
+          <button data-manual-two-target="png-import" className="btn btn-sm" onClick={onImportCard} title={t('workshop.pngImportTip')}>
             <img className="btn-logo-icon" src="/sillytavern-logo.png" alt="" /> {t('workshop.pngImport')}
           </button>
           <button

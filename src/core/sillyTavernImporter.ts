@@ -1,7 +1,7 @@
 import type { NpcCharacter } from '../types/models';
 
 // ============================================================
-// SillyTavern PNG 角色卡导入（chara v2 / ccv3 tEXt 块）
+// SillyTavern PNG / JSON 角色卡导入（chara v2 / ccv3）
 // ============================================================
 // 依据官方规范实现：
 // - v2: https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md
@@ -79,7 +79,7 @@ interface StLorebook {
   }>;
 }
 
-const MAX_PNG_SIZE = 20 * 1024 * 1024;
+const MAX_CARD_SIZE = 20 * 1024 * 1024;
 
 /** 尝试把字节解码为 UTF-8 文本 */
 function utf8Decode(bytes: Uint8Array): string {
@@ -117,7 +117,7 @@ function safeBase64Decode(text: string): string | null {
  * 返回归一化后的卡片数据：v2 卡会把 data 字段展开到顶层，与 v3 字段结构对齐。
  */
 function parsePngChara(buffer: ArrayBuffer): { key: 'ccv3' | 'chara'; data: StEnvelope } | null {
-  if (buffer.byteLength > MAX_PNG_SIZE) throw new Error('PNG 文件超过 8MB');
+  if (buffer.byteLength > MAX_CARD_SIZE) throw new Error('角色卡文件超过 20MB');
   const bytes = new Uint8Array(buffer);
   const dv = new DataView(buffer);
 
@@ -300,28 +300,49 @@ export interface ParsedSillyTavernCard {
   character: NpcCharacter;
 }
 
-/** 解析 PNG 角色卡为表单草稿，不写入数据库（PNG 图片本身作为头像） */
+function buildCardDraft(data: StEnvelope, fallbackAvatar: string | null, detectedVersion?: string): ParsedSillyTavernCard {
+  const name = data.name?.trim() || '未命名角色';
+  const { greeting, alternateGreetings } = buildGreetings(data, name);
+  const version = detectedVersion ?? (data.spec === 'chara_card_v3' || data.spec_version?.startsWith('3') ? 'v3' : 'v2');
+
+  return {
+    version,
+    character: {
+      name,
+      prompt: buildPromptFromStructured(data, name),
+      greeting,
+      characterBook: serializeCharacterBook(data.character_book),
+      alternateGreetings,
+      avatarColorOrdinal: Math.floor(Math.random() * 6),
+      avatarDataUrl: resolveAvatar(data, fallbackAvatar),
+      enabledToolNames: [],
+      isBuiltIn: false,
+      createdAt: Date.now(),
+    },
+  };
+}
+
+/** 解析 JSON 角色卡为表单草稿，字段处理与 PNG 角色卡一致。 */
+export function parseSillyTavernCardJson(text: string): ParsedSillyTavernCard {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error('不是合法的 JSON 文件');
+  }
+  const data = normalizeCard(json);
+  if (!data) throw new Error('未找到角色卡数据');
+  return buildCardDraft(data, null);
+}
+
+/** 解析 PNG 或 JSON 角色卡为表单草稿，不写入数据库。 */
 export async function parseSillyTavernCardFile(file: File): Promise<ParsedSillyTavernCard> {
+  if (file.size > MAX_CARD_SIZE) throw new Error('角色卡文件超过 20MB');
+  const isJson = file.type === 'application/json' || file.name.toLowerCase().endsWith('.json');
+  if (isJson) return parseSillyTavernCardJson(await file.text());
+
   const buffer = await file.arrayBuffer();
   const parsed = parsePngChara(buffer);
   if (!parsed) throw new Error('未找到角色卡数据（ccv3 / chara）');
-
-  const { key, data } = parsed;
-  const name = data.name?.trim() || '未命名角色';
-  const { greeting, alternateGreetings } = buildGreetings(data, name);
-
-  const character: NpcCharacter = {
-    name,
-    prompt: buildPromptFromStructured(data, name),
-    greeting,
-    characterBook: serializeCharacterBook(data.character_book),
-    alternateGreetings,
-    avatarColorOrdinal: Math.floor(Math.random() * 6),
-    avatarDataUrl: resolveAvatar(data, pngToDataUrl(buffer)),
-    enabledToolNames: [],
-    isBuiltIn: false,
-    createdAt: Date.now(),
-  };
-
-  return { version: key === 'ccv3' ? 'v3' : 'v2', character };
+  return buildCardDraft(parsed.data, pngToDataUrl(buffer), parsed.key === 'ccv3' ? 'v3' : 'v2');
 }
