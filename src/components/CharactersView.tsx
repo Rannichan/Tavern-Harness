@@ -14,6 +14,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { useSortableSensors } from '../core/sortableSensors';
 import { useStore } from '../store/store';
 import {
+  BUILTIN_NPC_AVATAR_URL,
   db,
   isBuiltinTavernHandbook,
 } from '../db/database';
@@ -46,8 +47,8 @@ function invalidJsonLine(value: string): number | null {
   }
 }
 
-// 内置角色「酒馆老板」默认启用所有技能
-const ALL_DEFAULT_SKILLS = [...ALL_BUILTIN_TOOL_NAMES];
+// 内置角色「酒馆老板」恒为启用的内置技能
+const ALL_DEFAULT_SKILLS: string[] = [...ALL_BUILTIN_TOOL_NAMES];
 
 // ============================================================
 // 角色工坊（NPC 管理 / Lorebook / 技能表 / PNG/JSON 导入）
@@ -170,8 +171,15 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
 
 function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; onEdit: (n: NpcCharacter, isNew: boolean) => void; onImportCard: () => void }) {
   const addToast = useStore((s) => s.addToast);
+  const tools = useStore((s) => s.tools);
   const t = useT();
   const [pendingDelete, setPendingDelete] = useState<NpcCharacter | null>(null);
+
+  /** 启用的技能数量：只统计仍然存在的技能，避免已删除技能留下计数。 */
+  const enabledSkillCount = (npc: NpcCharacter) => {
+    const existing = new Set(tools.map((tool) => tool.name));
+    return (npc.enabledToolNames ?? []).filter((name) => existing.has(name)).length;
+  };
 
   const deleteNpc = async (n: NpcCharacter) => {
     await db.npcs.delete(n.id!);
@@ -220,11 +228,9 @@ function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; o
               {n.isBuiltIn && <span className="tag">{t('common.builtin')}</span>}
             </div>
             <div className="cgreet">{textPreview(n.greeting) || t('workshop.noGreeting')}</div>
-            {/* 技能区固定渲染（哪怕无技能），保证所有卡片高度一致 */}
+            {/* 技能区固定渲染（哪怕无技能），保证所有卡片高度一致：只显示启用数量 */}
             <div className="cskil">
-              {n.enabledToolNames.map((s) => (
-                <span key={s} className="skill-tag">{s}</span>
-              ))}
+              <span className="skill-tag">{t('workshop.charSkillCount', { n: enabledSkillCount(n) })}</span>
             </div>
             <div className="cactions">
               <button className="btn btn-sm" onClick={() => onEdit(n, false)}><Icon name="settings" size={12} /> {t('workshop.browseEdit')}</button>
@@ -255,16 +261,18 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
   const [prompt, setPrompt] = useState(npc.prompt);
   const [characterBook, setCharacterBook] = useState(npc.characterBook ?? '');
   const [editorTab, setEditorTab] = useState<'character' | 'knowledge'>('character');
-  const [renderMarkdown, setRenderMarkdown] = useState(false);
+  const [renderMarkdown, setRenderMarkdown] = useState(npc.isBuiltIn);
   // 多个开场白：第一个保存在 greeting，其余保存在 alternateGreetings
   const [greetings, setGreetings] = useState<string[]>([npc.greeting, ...(npc.alternateGreetings ?? [])]);
-  const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(npc.avatarDataUrl ?? null);
-  // 技能启用状态（内置角色「酒馆老板」默认启用所有内置技能，同时保留已有自定义技能）
+  // 内置角色「酒馆老板」的头像锁定为内置图标
+  const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(
+    npc.isBuiltIn ? BUILTIN_NPC_AVATAR_URL : npc.avatarDataUrl ?? null,
+  );
+  // 技能启用状态：内置角色「酒馆老板」的内置技能恒为启用（不可取消），自定义技能可自由开关。
   const [enabledToolNames, setEnabledToolNames] = useState<string[]>(() => {
-    if (!npc.isBuiltIn) return npc.enabledToolNames;
-    const set = new Set(npc.enabledToolNames);
-    for (const s of ALL_DEFAULT_SKILLS) set.add(s);
-    return [...set];
+    const current = Array.isArray(npc.enabledToolNames) ? npc.enabledToolNames : [];
+    if (!npc.isBuiltIn) return current;
+    return [...new Set([...current, ...ALL_DEFAULT_SKILLS])];
   });
   const [tools, setTools] = useState<McpTool[]>([]);
   const addToast = useStore((s) => s.addToast);
@@ -276,8 +284,10 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
 
   const resetToDefault = () => {
     setName(npc.name);
-    setPrompt(t('builtinNpc.prompt'));
-    setGreetings([t('builtinNpc.greeting')]);
+    if (!npc.isBuiltIn) {
+      setPrompt(t('builtinNpc.prompt'));
+      setGreetings([t('builtinNpc.greeting')]);
+    }
     setEnabledToolNames([...ALL_DEFAULT_SKILLS]);
   };
 
@@ -293,15 +303,21 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
     }
     // 清理空白/重复项：第一项作为主开场白，其余作为备用
     const cleaned = greetings.map((g) => g.trim()).filter((g, i, arr) => g && arr.indexOf(g) === i);
-    const npcData = {
-      name: npc.isBuiltIn ? npc.name : name.trim(),
-      prompt,
-      characterBook: characterBook.trim() || undefined,
-      greeting: cleaned[0] ?? '',
-      alternateGreetings: cleaned.slice(1),
-      avatarDataUrl,
-      enabledToolNames,
-    };
+    // 内置角色只有技能可调，其余字段保持内置内容不变；内置技能恒为启用。
+    const finalToolNames = npc.isBuiltIn
+      ? [...new Set([...enabledToolNames, ...ALL_DEFAULT_SKILLS])]
+      : enabledToolNames;
+    const npcData = npc.isBuiltIn
+      ? { enabledToolNames: finalToolNames }
+      : {
+          name: name.trim(),
+          prompt,
+          characterBook: characterBook.trim() || undefined,
+          greeting: cleaned[0] ?? '',
+          alternateGreetings: cleaned.slice(1),
+          avatarDataUrl,
+          enabledToolNames: finalToolNames,
+        };
     if (isNew) {
       await db.npcs.add({
         ...npc,
@@ -316,7 +332,15 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
     onSaved();
   };
 
+  // 技能分组：自定义（含导入）与内置。内置角色的内置技能锁定。
+  const skillGroups = [
+    { key: 'custom', labelKey: 'workshop.skillGroupCustom', items: tools.filter((tool) => !tool.isBuiltIn) },
+    { key: 'builtin', labelKey: 'workshop.skillGroupBuiltin', items: tools.filter((tool) => tool.isBuiltIn) },
+  ];
+
   const toggleSkill = (skill: string) => {
+    // 内置角色的内置技能锁定为启用，只有自定义技能可开关。
+    if (npc.isBuiltIn && ALL_DEFAULT_SKILLS.includes(skill)) return;
     setEnabledToolNames((prev) =>
       prev.includes(skill) ? prev.filter((s) => s !== skill) : [...prev, skill]
     );
@@ -339,8 +363,13 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
             <div className="modal-head-actions">
               <div className="raw-wrap-toggle">
                 <span className="raw-wrap-label">{t('workshop.wbMarkdownRender')}</span>
-                <label className="switch">
-                  <input type="checkbox" checked={renderMarkdown} onChange={(e) => setRenderMarkdown(e.target.checked)} />
+                <label className={`switch${npc.isBuiltIn ? ' disabled' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={renderMarkdown}
+                    disabled={npc.isBuiltIn}
+                    onChange={(e) => setRenderMarkdown(e.target.checked)}
+                  />
                   <span className="switch-slider" />
                 </label>
               </div>
@@ -352,21 +381,27 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
             <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
               <Avatar name={name || t('chat.speakerChar')} colorOrdinal={npc.avatarColorOrdinal} imageUrl={avatarDataUrl} size="sm" />
               <div style={{ display: 'flex', gap: 8 }}>
-                <label data-manual-two-target="avatar" className="btn btn-sm" style={{ cursor: 'pointer', position: 'relative' }}>
-                  {t('workshop.uploadAvatar')}
-                  <input type="file" accept="image/*" hidden onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) {
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        const raw = reader.result as string;
-                        void shrinkAvatarDataUrl(raw, AVATAR_STORAGE_SIZE).then((url) => setAvatarDataUrl(url));
-                      };
-                      reader.readAsDataURL(f);
-                    }
-                  }} />
-                </label>
-                {avatarDataUrl && <button className="btn btn-sm btn-ghost" onClick={() => setAvatarDataUrl(null)}>{t('common.clear')}</button>}
+                {npc.isBuiltIn ? (
+                  <span className="typo-label text-muted">{t('workshop.protectedTip')}</span>
+                ) : (
+                  <>
+                    <label data-manual-two-target="avatar" className="btn btn-sm" style={{ cursor: 'pointer', position: 'relative' }}>
+                      {t('workshop.uploadAvatar')}
+                      <input type="file" accept="image/*" hidden onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) {
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const raw = reader.result as string;
+                            void shrinkAvatarDataUrl(raw, AVATAR_STORAGE_SIZE).then((url) => setAvatarDataUrl(url));
+                          };
+                          reader.readAsDataURL(f);
+                        }
+                      }} />
+                    </label>
+                    {avatarDataUrl && <button className="btn btn-sm btn-ghost" onClick={() => setAvatarDataUrl(null)}>{t('common.clear')}</button>}
+                  </>
+                )}
               </div>
             </div>
             <div data-manual-two-target="name" className="field">
@@ -377,7 +412,7 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
             </div>
             <div data-manual-two-target="prompt" className="field prompt-field">
               <label>{t('workshop.promptLabel')}</label>
-              {!renderMarkdown ? (
+              {!renderMarkdown && !npc.isBuiltIn ? (
                 <textarea className="textarea grow-textarea" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={t('workshop.promptPh')} />
               ) : (
                 <div className="bubble preview-scroll wb-render-pane char-prompt-render-pane">
@@ -388,11 +423,11 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
             <div data-manual-two-target="greeting" className="field" style={{ flexShrink: 0 }}>
               <label>
                 {t('workshop.greetingLabel')}
-                <span> {t('workshop.greetingRandomHint')}</span>
+                {!npc.isBuiltIn && <span> {t('workshop.greetingRandomHint')}</span>}
               </label>
               {greetings.map((g, i) => (
                 <div key={i} className="greeting-input">
-                  {!renderMarkdown ? (
+                  {!renderMarkdown && !npc.isBuiltIn ? (
                     <textarea
                       className="textarea grow-textarea greeting-grow"
                       value={g}
@@ -404,7 +439,7 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
                       {g ? <Markdown text={g} /> : <span className="typo-label text-muted">{t('workshop.greetingPh')}</span>}
                     </div>
                   )}
-                  {!renderMarkdown && (
+                  {!renderMarkdown && !npc.isBuiltIn && (
                     <button
                       className="icon-btn greeting-del"
                       title={t('common.delete')}
@@ -415,24 +450,52 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
                   )}
                 </div>
               ))}
-              {!renderMarkdown && (
+              {!renderMarkdown && !npc.isBuiltIn && (
                 <button data-manual-two-target="add-greeting" className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setGreetings((prev) => [...prev, ''])}>
                   <Icon name="plus" size={12} /> {t('workshop.addAltGreeting')}
                 </button>
               )}
             </div>
-            {/* 启用技能：从卡片移入编辑页 */}
+            {/* 启用技能：从卡片移入编辑页，按「自定义技能 / 内置技能」分组 */}
             <div data-manual-two-target="skills" className="field" style={{ flexShrink: 0 }}>
               <label>{t('workshop.enableSkills', { a: enabledToolNames.filter((s) => tools.some((t) => t.name === s)).length, b: tools.length })}</label>
               {tools.length === 0 ? (
                 <div className="typo-label text-muted">{t('workshop.noSkills')}</div>
               ) : (
                 <div className="skill-list-scroll">
-                  {tools.map((t) => (
-                    <label key={t.name} className={`skill-tag ${enabledToolNames.includes(t.name) ? '' : 'locked'}`} style={{ cursor: 'pointer', display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-                      <input type="checkbox" checked={enabledToolNames.includes(t.name)} onChange={() => toggleSkill(t.name)} style={{ accentColor: 'var(--primary)' }} />
-                      {t.name}
-                    </label>
+                  {skillGroups.map((g) => (
+                    <div key={g.key} className="skill-group-block">
+                      <span className="group-label" style={{ margin: '0 0 6px' }}>{t(g.labelKey, { n: g.items.length })}</span>
+                      {g.items.length === 0 ? (
+                        <span className="typo-label text-muted">{t('workshop.noSkills')}</span>
+                      ) : g.items.map((tool) => {
+                        // 内置角色的内置技能锁定为勾选且不可操作
+                        const locked = npc.isBuiltIn && tool.isBuiltIn;
+                        const checked = enabledToolNames.includes(tool.name);
+                        return (
+                          <label
+                            key={tool.name}
+                            className={`skill-tag ${checked ? '' : 'locked'}`}
+                            style={{
+                              cursor: locked ? 'not-allowed' : 'pointer',
+                              opacity: locked ? 0.6 : 1,
+                              display: 'inline-flex',
+                              gap: 4,
+                              alignItems: 'center',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={locked}
+                              onChange={() => toggleSkill(tool.name)}
+                              style={{ accentColor: 'var(--primary)' }}
+                            />
+                            {tool.name}
+                          </label>
+                        );
+                      })}
+                    </div>
                   ))}
                 </div>
               )}
@@ -444,8 +507,9 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
                 <Suspense fallback={<div className="character-book-editor-loading" />}>
                   <CharacterBookEditor
                     value={characterBook}
-                    onChange={setCharacterBook}
+                    onChange={npc.isBuiltIn ? undefined : setCharacterBook}
                     placeholder={t('workshop.characterBookPh')}
+                    readOnly={npc.isBuiltIn}
                   />
                 </Suspense>
               </div>
@@ -828,19 +892,12 @@ function SkillList() {
   const [detail, setDetail] = useState<McpTool | null>(null);
 
   const [custom, setCustom] = useState<McpTool[]>([]);
-  const [imported, setImported] = useState<McpTool[]>([]);
   const [builtin, setBuiltin] = useState<McpTool[]>([]);
 
-  // 从 store 同步分组（store 中 tools 已按 displayOrder 排序）
+  // 从 store 同步分组：自定义与导入合并为一组（导入来源用 tag 区分），内置单独一组。
   useEffect(() => {
-    const groups: Record<'custom' | 'imported' | 'builtin', McpTool[]> = { custom: [], imported: [], builtin: [] };
-    for (const tt of tools) {
-      const g = toolOrigin(tt);
-      if (groups[g]) groups[g].push(tt);
-    }
-    setCustom(groups.custom);
-    setImported(groups.imported);
-    setBuiltin(groups.builtin);
+    setCustom(tools.filter((tt) => toolOrigin(tt) !== 'builtin'));
+    setBuiltin(tools.filter((tt) => toolOrigin(tt) === 'builtin'));
   }, [tools]);
 
   useEffect(() => {
@@ -895,14 +952,12 @@ function SkillList() {
 
     void (async () => {
       if (await apply(custom, setCustom)) return;
-      if (await apply(imported, setImported)) return;
       if (builtin.some((x) => x.name === fromId)) await apply(builtin, setBuiltin);
     })();
   };
 
-  const groupConfig: { key: 'builtin' | 'custom' | 'imported'; labelKey: string; items: McpTool[]; setter: React.Dispatch<React.SetStateAction<McpTool[]>> }[] = [
+  const groupConfig: { key: 'builtin' | 'custom'; labelKey: string; items: McpTool[]; setter: React.Dispatch<React.SetStateAction<McpTool[]>> }[] = [
     { key: 'custom', labelKey: 'workshop.skillGroupCustom', items: custom, setter: setCustom },
-    { key: 'imported', labelKey: 'workshop.skillGroupImported', items: imported, setter: setImported },
     { key: 'builtin', labelKey: 'workshop.skillGroupBuiltin', items: builtin, setter: setBuiltin },
   ];
 
@@ -986,7 +1041,9 @@ function SkillSortItem({
       <div className="l-main">
         <div className="l-title">
           <span className="skill-card-name">{tool.name}</span>
-          {tool.isBuiltIn && <span className="tag">{t('common.builtin')}</span>}
+          {tool.isBuiltIn
+            ? <span className="tag">{t('common.builtin')}</span>
+            : toolOrigin(tool) === 'imported' && <span className="tag">{t('common.imported')}</span>}
         </div>
         <div className="l-sub">{desc}</div>
         {tool.isBuiltIn && impl !== 'native' && <div className="tool-implementation-type">{t('workshop.implType', { t: impl })}</div>}

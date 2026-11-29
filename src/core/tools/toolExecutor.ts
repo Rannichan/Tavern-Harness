@@ -15,6 +15,7 @@ import type {
   ToolConfirmationRequest,
 } from '../../types/models';
 import {
+  ALL_BUILTIN_TOOL_NAMES,
   BUILTIN_TOOL_NAMES,
   PERFORMANCE_GUIDANCE_TOOL_NAME,
 } from '../toolDefinitions';
@@ -658,9 +659,20 @@ async function handleUpdateCharacter(args: Record<string, unknown>, ctx: ToolExe
   const name = String(args.name ?? '');
   const npc = await db.npcs.where('name').equals(name).first();
   if (!npc) return `ERROR: Character ${name} does not exist`;
+  if (npc.isBuiltIn) {
+    // 内置角色只有技能可调：名称、人设、开场白、头像都锁定为内置内容。
+    const locked: string[] = [];
+    if (args.new_name) locked.push('new_name');
+    if (args.prompt != null) locked.push('prompt');
+    if (args.greeting != null) locked.push('greeting');
+    if (Array.isArray(args.alternate_greetings)) locked.push('alternate_greetings');
+    if (Object.prototype.hasOwnProperty.call(args, 'avatar_path')) locked.push('avatar_path');
+    if (locked.length > 0) {
+      return `ERROR: Built-in character ${name} is read-only except for skills; cannot modify: ${locked.join(', ')}`;
+    }
+  }
   const updates: Partial<import('../../types/models').NpcCharacter> = {};
   if (args.new_name) {
-    if (npc.isBuiltIn) return `ERROR: Built-in character ${name} cannot be renamed`;
     const n = String(args.new_name);
     if (await db.npcs.where('name').equals(n).first()) return `ERROR: Character ${n} already exists`;
     updates.name = n;
@@ -685,6 +697,7 @@ async function handleUpdateCharacter(args: Record<string, unknown>, ctx: ToolExe
       }
     }
   }
+  let lockedBuiltinSkills = false;
   if (Array.isArray(args.enable_skills) || Array.isArray(args.disable_skills)) {
     const allTools = new Set((await db.tools.toArray()).map((t) => t.name));
     const enabled = new Set(npc.enabledToolNames);
@@ -696,13 +709,21 @@ async function handleUpdateCharacter(args: Record<string, unknown>, ctx: ToolExe
     }
     if (Array.isArray(args.disable_skills)) {
       for (const s of args.disable_skills) {
+        if (npc.isBuiltIn && ALL_BUILTIN_TOOL_NAMES.includes(s)) {
+          lockedBuiltinSkills = true;
+          continue;
+        }
         enabled.delete(s);
       }
     }
+    // 内置角色的内置技能恒为启用，只允许开关自定义技能。
+    if (npc.isBuiltIn) for (const s of ALL_BUILTIN_TOOL_NAMES) enabled.add(s);
     updates.enabledToolNames = [...enabled];
   }
   if (Object.keys(updates).length > 0) await db.npcs.update(npc.id!, updates);
-  return `OK: Updated character ${name}`;
+  return lockedBuiltinSkills
+    ? `OK: Updated character ${name} (built-in skills are always enabled)`
+    : `OK: Updated character ${name}`;
 }
 
 async function handleDeleteCharacter(args: Record<string, unknown>): Promise<string> {
@@ -815,11 +836,11 @@ async function handleUpdateLorebook(args: Record<string, unknown>): Promise<stri
   const name = String(args.name ?? '');
   const book = await db.worldBooks.where('name').equals(name).first();
   if (!book) return `ERROR: Lorebook ${name} does not exist`;
-  const updates: Partial<import('../../types/models').WorldBook> = {};
-  if (args.new_name) {
-    if (isBuiltinTavernHandbook(book)) return `ERROR: Built-in Lorebook ${builtinTavernHandbookName()} cannot be renamed`;
-    updates.name = String(args.new_name).slice(0, 60);
+  if (isBuiltinTavernHandbook(book)) {
+    return `ERROR: Built-in Lorebook ${book.name} is read-only and cannot be modified`;
   }
+  const updates: Partial<import('../../types/models').WorldBook> = {};
+  if (args.new_name) updates.name = String(args.new_name).slice(0, 60);
   if (args.content != null) updates.content = String(args.content).slice(0, 10_000);
   await db.worldBooks.update(book.id!, updates);
   return `OK: Updated Lorebook ${name}`;

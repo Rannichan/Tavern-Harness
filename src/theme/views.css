@@ -274,9 +274,22 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  max-height: 108px;
+  max-height: 150px;
   overflow-y: auto;
   align-content: flex-start;
+}
+/* 启用技能按「自定义 / 内置」分组：每组独占一行并自行换行 */
+.modal-editor .skill-list-scroll .skill-group-block {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.modal-editor .skill-list-scroll .skill-group-block .group-label {
+  flex: 1 0 100%;
+  margin: 4px 0 0;
+  font-size: var(--font-size-sm);
 }
 .confirm-args {
   background: var(--code-bg);

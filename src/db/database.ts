@@ -14,7 +14,6 @@ import type {
   McpTool,
   NpcCharacter,
   WorldBook,
-  AppLanguage,
 } from '../types/models';
 import { BUILTIN_TOOLS, ALL_BUILTIN_TOOL_NAMES } from '../core/toolDefinitions';
 import { currentLanguage, translate } from '../core/i18n';
@@ -525,10 +524,94 @@ class RemoteOrderedQuery<T extends object> {
   }
 }
 
+/** 内置世界书只读：仅内置内容同步与旧数据迁移期间允许写入。 */
+let builtinWorldBookWriteDepth = 0;
+
+/** 内置角色只读（仅技能启用列表可调）：内部同步/迁移期间临时放行。 */
+let builtinNpcWriteDepth = 0;
+
+/** 在内部同步/迁移期间临时放行内置角色写入；其余所有路径一律拒绝。 */
+async function withBuiltinNpcWritable<T>(work: () => Promise<T>): Promise<T> {
+  builtinNpcWriteDepth += 1;
+  try {
+    return await work();
+  } finally {
+    builtinNpcWriteDepth -= 1;
+  }
+}
+
+const BUILTIN_NPC_READ_ONLY = 'Built-in character is read-only';
+
+/** 内置角色唯一可调的字段：装备/取消技能。 */
+const BUILTIN_NPC_MUTABLE_FIELDS = new Set<string>(['enabledToolNames']);
+
+function isBuiltinNpcRow(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && (value as { isBuiltIn?: unknown }).isBuiltIn === true;
+}
+
+function isSameFieldValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** 逐字段比较两行的差异（缺失字段视为删除，与 undefined 区分）。 */
+function changedFields(existing: Row, next: Row): string[] {
+  const changed: string[] = [];
+  for (const key of new Set([...Object.keys(existing), ...Object.keys(next)])) {
+    const hadExisting = Object.prototype.hasOwnProperty.call(existing, key);
+    const hasNext = Object.prototype.hasOwnProperty.call(next, key);
+    if (hadExisting !== hasNext || !isSameFieldValue(existing[key], next[key])) changed.push(key);
+  }
+  return changed;
+}
+
+/** 在内部同步/迁移期间临时放行内置世界书写入；其余所有路径一律拒绝。 */
+async function withBuiltinWorldBookWritable<T>(work: () => Promise<T>): Promise<T> {
+  builtinWorldBookWriteDepth += 1;
+  try {
+    return await work();
+  } finally {
+    builtinWorldBookWriteDepth -= 1;
+  }
+}
+
+const BUILTIN_WORLD_BOOK_READ_ONLY = 'Built-in Lorebook is read-only and cannot be modified';
+
+function isBuiltinWorldBookRow(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && (value as { isBuiltIn?: unknown }).isBuiltIn === true;
+}
+
 class RemoteTable<T extends object> {
   queryField = '';
   constructor(private readonly collection: CollectionName) {}
   keyFor(value: T): string { return primaryKey(this.collection, value as Row); }
+  /** 内置世界书只读：仅放行内部同步/迁移（builtinWorldBookWriteDepth > 0）期间的写入。 */
+  private assertWorldBookValueWritable(value: unknown): void {
+    if (this.collection !== 'worldBooks' || builtinWorldBookWriteDepth > 0) return;
+    if (isBuiltinWorldBookRow(value)) throw new Error(BUILTIN_WORLD_BOOK_READ_ONLY);
+  }
+  /** 按主键校验：即使写入内容抹掉了 isBuiltIn 标记，也要拦住对内置世界书的改动。 */
+  private async assertWorldBookKeyWritable(key: unknown): Promise<void> {
+    if (this.collection !== 'worldBooks' || builtinWorldBookWriteDepth > 0) return;
+    this.assertWorldBookValueWritable(await this.get(key));
+  }
+  /** 内置角色只读：仅放行 enabledToolNames（且内置技能恒为启用）；新增内置角色与删除同样拒绝。 */
+  private assertNpcWritable(existing: unknown, next: unknown, action: 'write' | 'delete'): void {
+    if (this.collection !== 'npcs' || builtinNpcWriteDepth > 0) return;
+    if (!isBuiltinNpcRow(existing) && !isBuiltinNpcRow(next)) return;
+    if (action === 'delete') throw new Error(`${BUILTIN_NPC_READ_ONLY} and cannot be deleted`);
+    if (!isBuiltinNpcRow(existing)) throw new Error(`${BUILTIN_NPC_READ_ONLY}: creating a built-in character is not allowed`);
+    const changed = changedFields(existing as Row, next as Row);
+    const locked = changed.filter((field) => !BUILTIN_NPC_MUTABLE_FIELDS.has(field));
+    if (locked.length > 0) throw new Error(`${BUILTIN_NPC_READ_ONLY}; locked fields: ${locked.join(', ')}`);
+    if (!changed.includes('enabledToolNames')) return;
+    // 内置技能对内置角色恒为启用：允许增删自定义技能，但不能停用任何内置技能。
+    const nextNames = (next as { enabledToolNames?: unknown }).enabledToolNames;
+    const names = new Set(Array.isArray(nextNames) ? nextNames : []);
+    const missing = ALL_BUILTIN_TOOL_NAMES.filter((name) => !names.has(name));
+    if (missing.length > 0) throw new Error(`${BUILTIN_NPC_READ_ONLY}: built-in skills cannot be disabled`);
+  }
   async toArray(): Promise<T[]> {
     const result = await persistenceRequest<{ records: Array<{ value: T }> }>('/records/list', { collection: this.collection });
     return result.records.map((record) => record.value);
@@ -555,6 +638,14 @@ class RemoteTable<T extends object> {
   }
   async count(): Promise<number> { return (await this.toArray()).length; }
   async add(value: T): Promise<number> {
+    this.assertWorldBookValueWritable(value);
+    const existingKey = (value as { id?: unknown }).id;
+    if (existingKey != null) {
+      await this.assertWorldBookKeyWritable(existingKey);
+      if (this.collection === 'npcs') this.assertNpcWritable(await this.get(existingKey), value, 'write');
+    } else if (this.collection === 'npcs') {
+      this.assertNpcWritable(undefined, value, 'write');
+    }
     await requireWriteLock();
     const record = { ...value } as T & { id?: number };
     if (['providers', 'voiceProviders', 'imageProviders', 'npcs', 'sessions', 'messages', 'contextCompressions', 'tools', 'worldBooks', 'achievementUnlocks'].includes(this.collection) && record.id == null) {
@@ -569,6 +660,15 @@ class RemoteTable<T extends object> {
   async bulkUpdate(updates: Array<{ key: unknown; changes: Partial<T> }>): Promise<void> {
     if (updates.length === 0) return;
     await requireWriteLock();
+    if (this.collection === 'worldBooks') {
+      for (const { key } of updates) await this.assertWorldBookKeyWritable(key);
+    }
+    if (this.collection === 'npcs') {
+      for (const { key, changes } of updates) {
+        const existing = await this.get(key);
+        if (existing) this.assertNpcWritable(existing, { ...existing, ...changes }, 'write');
+      }
+    }
     await persistenceRequest('/records/bulk-update', {
       collection: this.collection,
       updates: updates.map(({ key, changes }) => ({
@@ -582,15 +682,20 @@ class RemoteTable<T extends object> {
     await requireWriteLock();
     const existing = await this.get(key);
     if (!existing) return 0;
+    this.assertWorldBookValueWritable(existing);
+    this.assertNpcWritable(existing, { ...existing, ...changes }, 'write');
     const value = { ...existing, ...changes } as T;
     await persistenceRequest('/records/put', { collection: this.collection, key: this.keyFor(value), value });
     return 1;
   }
   async delete(key: unknown): Promise<void> {
     await requireWriteLock();
+    await this.assertWorldBookKeyWritable(key);
+    if (this.collection === 'npcs') this.assertNpcWritable(await this.get(key), undefined, 'delete');
     await persistenceRequest('/records/delete', { collection: this.collection, key: Array.isArray(key) ? key.join(':') : String(key) });
   }
   async bulkDelete(keys: unknown[]): Promise<void> { for (const key of keys) await this.delete(key); }
+  /** 清空整表（酒馆重置）不受只读保护限制，重置后会用内置内容重新初始化。 */
   async clear(): Promise<void> {
     await requireWriteLock();
     await persistenceRequest('/records/clear', { collection: this.collection });
@@ -665,13 +770,17 @@ async function importLegacyBrowserData(): Promise<void> {
   }
   await importLegacyCollection('settings', legacySettings.map(({ language: _language, themeMode: _themeMode, ...settings }) => ({ ...settings, language: null, themeMode: 'system' })));
   await importLegacyCollection('providers', await legacyDb.providers.toArray());
-  await importLegacyCollection('npcs', await legacyDb.npcs.toArray());
+  await withBuiltinNpcWritable(async () => {
+    await importLegacyCollection('npcs', await legacyDb.npcs.toArray());
+  });
   await importLegacyCollection('sessions', await legacyDb.sessions.toArray());
   await importLegacyCollection('participants', await legacyDb.participants.toArray());
   await importLegacyCollection('messages', await legacyDb.messages.toArray());
   await importLegacyCollection('contextCompressions', await legacyDb.contextCompressions.toArray());
   await importLegacyCollection('tools', await legacyDb.tools.toArray());
-  await importLegacyCollection('worldBooks', await legacyDb.worldBooks.toArray());
+  await withBuiltinWorldBookWritable(async () => {
+    await importLegacyCollection('worldBooks', await legacyDb.worldBooks.toArray());
+  });
   await importLegacyCollection('careerStats', await legacyDb.careerStats.toArray());
   await importLegacyCollection('careerNpcStats', await legacyDb.careerNpcStats.toArray());
   await importLegacyCollection('achievementUnlocks', await legacyDb.achievementUnlocks.toArray());
@@ -739,12 +848,14 @@ const DEFAULT_STATS: CareerStatsTotal = {
 };
 
 /** 内置酒馆老板：默认启用所有内置技能（名称/人设/开场白随界面语言本地化） */
+export const BUILTIN_NPC_AVATAR_URL = '/favicon.png';
+
 const DEFAULT_NPC: NpcCharacter = {
   name: translate('builtinNpc.name'),
   prompt: translate('builtinNpc.prompt'),
   greeting: translate('builtinNpc.greeting'),
   avatarColorOrdinal: 3,
-  avatarDataUrl: null,
+  avatarDataUrl: BUILTIN_NPC_AVATAR_URL,
   enabledToolNames: [...ALL_BUILTIN_TOOL_NAMES],
   isBuiltIn: true,
   isTavernKeeper: true,
@@ -796,17 +907,17 @@ export async function initDatabase(): Promise<void> {
   }
   const npcCount = await db.npcs.count();
   if (npcCount === 0) {
-    await db.npcs.add(DEFAULT_NPC);
+    await withBuiltinNpcWritable(() => db.npcs.add(DEFAULT_NPC));
   }
 
   // 为旧数据中的唯一内置角色补充酒馆老板标识；多个内置角色时不猜测其身份。
   const tavernKeeper = await db.npcs.filter(isTavernKeeper).first();
   if (tavernKeeper && !tavernKeeper.isBuiltIn) {
-    await db.npcs.update(tavernKeeper.id!, { isBuiltIn: true });
+    await withBuiltinNpcWritable(() => db.npcs.update(tavernKeeper.id!, { isBuiltIn: true }));
   } else if (!tavernKeeper) {
     const builtinNpcs = await db.npcs.filter((n) => n.isBuiltIn).toArray();
     if (builtinNpcs.length === 1) {
-      await db.npcs.update(builtinNpcs[0].id!, { isTavernKeeper: true });
+      await withBuiltinNpcWritable(() => db.npcs.update(builtinNpcs[0].id!, { isTavernKeeper: true }));
     }
   }
   // 内置技能改名迁移：display_file → file_display（须在 seedBuiltinTools 之前，
@@ -832,91 +943,95 @@ export async function initDatabase(): Promise<void> {
 }
 
 /**
- * 内置角色「酒馆老板」文本本地化：按当前界面语言写入本地化名称/人设/开场白。
- * 调用时机：store 应用语言设置（setLanguage）之后，启动时与切换语言时都会执行。
- * 只把仍是内置原始文案（中文/繁体/英文种子之一）的字段替换为当前语言——
- * 用户手动编辑过的内容不会被覆盖。
+ * 内置角色「酒馆老板」内容同步：名称/人设/开场白按当前语言写入内置文案，
+ * 头像锁定为内置图标，知识库与备用开场白清空。调用时机：启动时与切换语言时。
+ * 该角色除技能启用列表外的所有字段都在只读保护范围内，外部无法修改。
  */
 export async function localizeBuiltinNpc(): Promise<void> {
   const boss = await db.npcs.filter(isTavernKeeper).first();
   if (!boss) return;
 
   const lang = currentLanguage();
-  const prevLang = localStorage.getItem(LOCALIZE_LANG_KEY) as AppLanguage | null;
-  // 语言未变化，无需处理
-  if (prevLang === lang) return;
-
-  const isPristine = (v: string) => {
-    const s = v.trim();
-    return (
-      s === '酒馆老板' || s === '神秘的酒馆老板，可以响应客人的任何需求' || s === '你来啦！快坐下~' ||
-      s === '酒館老闆' || s === '神秘的酒館老闆，可以回應客人的任何需求' || s === '你來啦！快坐下~' ||
-      s === 'Tavern Keeper' || s === 'A mysterious tavern keeper who can fulfill any request from guests' || s === 'Welcome! Have a seat~'
-    );
-  };
   const tName = translate('builtinNpc.name');
   const tPrompt = translate('builtinNpc.prompt');
   const tGreeting = translate('builtinNpc.greeting');
+  const isLegacyGreeting = (v: string) => {
+    const s = v.trim();
+    return (
+      s === '你来啦！快坐下~' || s === '你來啦！快坐下~' || s === 'Welcome! Have a seat~'
+    );
+  };
 
   const updates: Partial<NpcCharacter> = {};
-  if (isPristine(boss.name)) updates.name = tName;
-  if (isPristine(boss.prompt || '')) updates.prompt = tPrompt;
-  if (isPristine(boss.greeting || '')) updates.greeting = tGreeting;
-  if (Object.keys(updates).length > 0) {
-    await db.npcs.update(boss.id!, updates);
-    // 仅请求与酒馆老板关联的记录；批量写入可避免大量历史消息产生逐条网络往返。
-    const [sessions, participants, messages] = await Promise.all([
-      db.sessions.toArray(),
-      db.participants.where('npcId').equals(boss.id!).toArray(),
-      db.messages.where('speakerParticipantId').equals(boss.id!).toArray(),
-    ]);
-    await Promise.all([
-      db.sessions.bulkUpdate(sessions.flatMap((session) => {
-        const changes: Partial<ChatSession> = {};
-        if (session.title === '酒馆老板' || session.title === '酒館老闆' || session.title === 'Tavern Keeper') {
-          changes.title = tName;
-        }
-        if (session.lastMessage && isPristine(session.lastMessage)) changes.lastMessage = tGreeting;
-        return Object.keys(changes).length > 0 ? [{ key: session.id!, changes }] : [];
-      })),
-      db.participants.bulkUpdate(participants.flatMap((participant) => (
-        participant.kind === 'NPC' &&
-        (participant.displayName === '酒馆老板' || participant.displayName === '酒館老闆' || participant.displayName === 'Tavern Keeper')
-          ? [{ key: [participant.sessionId, participant.participantId], changes: { displayName: tName } }]
-          : []
-      ))),
-      db.messages.bulkUpdate(messages.flatMap((message) => (
-        message.speakerName === '酒馆老板' || message.speakerName === '酒館老闆' || message.speakerName === 'Tavern Keeper'
-          ? [{ key: message.id!, changes: { speakerName: tName } }]
-          : []
-      ))),
-    ]);
+  if (boss.name !== tName) updates.name = tName;
+  if ((boss.prompt ?? '') !== tPrompt) updates.prompt = tPrompt;
+  if ((boss.greeting ?? '') !== tGreeting) updates.greeting = tGreeting;
+  if (boss.avatarDataUrl !== BUILTIN_NPC_AVATAR_URL) updates.avatarDataUrl = BUILTIN_NPC_AVATAR_URL;
+  if (boss.characterBook) updates.characterBook = undefined;
+  if (boss.alternateGreetings?.length) updates.alternateGreetings = [];
+  if (Object.keys(updates).length === 0) {
+    localStorage.setItem(LOCALIZE_LANG_KEY, lang);
+    return;
   }
 
-  if (prevLang !== lang) {
+  await withBuiltinNpcWritable(() => db.npcs.update(boss.id!, updates));
+  if (updates.name == null && updates.greeting == null) {
     localStorage.setItem(LOCALIZE_LANG_KEY, lang);
+    return;
   }
+
+  // 名称/开场白变化时同步历史引用：仅请求与酒馆老板关联的记录，批量写入避免逐条往返。
+  const [sessions, participants, messages] = await Promise.all([
+    db.sessions.toArray(),
+    db.participants.where('npcId').equals(boss.id!).toArray(),
+    db.messages.where('speakerParticipantId').equals(boss.id!).toArray(),
+  ]);
+  await Promise.all([
+    db.sessions.bulkUpdate(sessions.flatMap((session) => {
+      const changes: Partial<ChatSession> = {};
+      if (session.title === '酒馆老板' || session.title === '酒館老闆' || session.title === 'Tavern Keeper') {
+        changes.title = tName;
+      }
+      if (session.lastMessage && isLegacyGreeting(session.lastMessage)) changes.lastMessage = tGreeting;
+      return Object.keys(changes).length > 0 ? [{ key: session.id!, changes }] : [];
+    })),
+    db.participants.bulkUpdate(participants.flatMap((participant) => (
+      participant.kind === 'NPC' &&
+      (participant.displayName === '酒馆老板' || participant.displayName === '酒館老闆' || participant.displayName === 'Tavern Keeper')
+        ? [{ key: [participant.sessionId, participant.participantId], changes: { displayName: tName } }]
+        : []
+    ))),
+    db.messages.bulkUpdate(messages.flatMap((message) => (
+      message.speakerName === '酒馆老板' || message.speakerName === '酒館老闆' || message.speakerName === 'Tavern Keeper'
+        ? [{ key: message.id!, changes: { speakerName: tName } }]
+        : []
+    ))),
+  ]);
+
+  localStorage.setItem(LOCALIZE_LANG_KEY, lang);
 }
 
 /** 内置世界书：识别任意已知语言名称，避免升级或语言切换时创建重复条目。 */
 export async function localizeBuiltinTavernHandbook(): Promise<void> {
   const book = await db.worldBooks.filter(isBuiltinTavernHandbook).first();
   const name = builtinTavernHandbookName();
-  if (book) {
-    await db.worldBooks.update(book.id!, {
-      isBuiltIn: true,
+  await withBuiltinWorldBookWritable(async () => {
+    if (book) {
+      await db.worldBooks.update(book.id!, {
+        isBuiltIn: true,
+        name,
+        content: BUILTIN_TAVERN_HANDBOOK_CONTENT,
+        characterBook: undefined,
+      });
+      return;
+    }
+    await db.worldBooks.add({
       name,
       content: BUILTIN_TAVERN_HANDBOOK_CONTENT,
-      characterBook: undefined,
+      imageUri: null,
+      isBuiltIn: true,
+      createdAt: Date.now(),
     });
-    return;
-  }
-  await db.worldBooks.add({
-    name,
-    content: BUILTIN_TAVERN_HANDBOOK_CONTENT,
-    imageUri: null,
-    isBuiltIn: true,
-    createdAt: Date.now(),
   });
 }
 
@@ -962,7 +1077,7 @@ async function migrateBuiltinToolRenames(): Promise<void> {
     if (!Array.isArray(npc.enabledToolNames)) continue;
     const renamed = npc.enabledToolNames.map((name) => RENAMED_BUILTIN_TOOLS[name] ?? name);
     if (renamed.some((name, index) => name !== npc.enabledToolNames[index])) {
-      await db.npcs.update(npc.id!, { enabledToolNames: [...new Set(renamed)] });
+      await withBuiltinNpcWritable(() => db.npcs.update(npc.id!, { enabledToolNames: [...new Set(renamed)] }));
     }
   }
 
@@ -996,9 +1111,9 @@ async function retireRemovedBuiltinTools(): Promise<void> {
     const npcs = await db.npcs.toArray();
     for (const n of npcs) {
       if (Array.isArray(n.enabledToolNames) && n.enabledToolNames.includes(name)) {
-        await db.npcs.update(n.id!, {
+        await withBuiltinNpcWritable(() => db.npcs.update(n.id!, {
           enabledToolNames: n.enabledToolNames.filter((s) => s !== name),
-        });
+        }));
       }
     }
   }
@@ -1051,21 +1166,18 @@ async function seedDefaultMemorySkill(): Promise<void> {
   });
 }
 
-/** 内置角色「酒馆老板」默认启用全部内置技能（老数据只启用了 roll_dice 等） */
+/**
+ * 内置角色「酒馆老板」的内置技能恒为启用：每次初始化补齐缺失项（新增的内置技能也会自动装备），
+ * 自定义技能的开关保持库中记录不变。
+ */
 async function ensureBossDefaultSkills(): Promise<void> {
   const boss = await db.npcs.filter(isTavernKeeper).first();
   if (!boss) return;
   const enabled = new Set(Array.isArray(boss.enabledToolNames) ? boss.enabledToolNames : []);
-  let changed = false;
-  for (const name of ALL_BUILTIN_TOOL_NAMES) {
-    if (!enabled.has(name)) {
-      enabled.add(name);
-      changed = true;
-    }
-  }
-  if (changed) {
-    await db.npcs.update(boss.id!, { enabledToolNames: [...enabled] });
-  }
+  const before = enabled.size;
+  for (const name of ALL_BUILTIN_TOOL_NAMES) enabled.add(name);
+  if (enabled.size === before) return;
+  await withBuiltinNpcWritable(() => db.npcs.update(boss.id!, { enabledToolNames: [...enabled] }));
 }
 
 async function migrateLegacyFields(): Promise<void> {
@@ -1073,9 +1185,9 @@ async function migrateLegacyFields(): Promise<void> {
   for (const npc of npcs) {
     const v = npc as unknown as { enabledToolNames?: unknown };
     if (v.enabledToolNames != null && typeof v.enabledToolNames !== 'object') {
-      await db.npcs.update(npc.id!, {
+      await withBuiltinNpcWritable(() => db.npcs.update(npc.id!, {
         enabledToolNames: String(v.enabledToolNames).split(',').filter(Boolean),
-      });
+      }));
     }
   }
 }
@@ -1141,9 +1253,9 @@ async function migrateDisplayFileRename(): Promise<void> {
   const npcs = await db.npcs.toArray();
   for (const n of npcs) {
     if (Array.isArray(n.enabledToolNames) && n.enabledToolNames.includes(OLD)) {
-      await db.npcs.update(n.id!, {
+      await withBuiltinNpcWritable(() => db.npcs.update(n.id!, {
         enabledToolNames: n.enabledToolNames.map((s) => (s === OLD ? NEW : s)),
-      });
+      }));
     }
   }
 

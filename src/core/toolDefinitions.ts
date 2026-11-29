@@ -326,7 +326,7 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
   ),
   fn(
     'update_character',
-    'Update an existing character. Requires user confirmation. Built-in characters are protected (cannot delete, but can be updated with care).',
+    'Update an existing character. Requires user confirmation. Built-in characters only allow skill changes.',
     {
       type: 'object',
       properties: {
