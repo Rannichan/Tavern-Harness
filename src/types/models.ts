@@ -87,7 +87,7 @@ export interface AppSettings {
 
 export type VoiceProviderKind = 'deepseek' | 'bailian';
 export type VoiceId = 'stella' | 'tide' | 'longanlingxin' | 'longanlufeng';
-export type ImageProviderKind = 'bailian-token-plan' | 'comfyui';
+export type ImageProviderKind = 'bailian-token-plan' | 'comfyui' | 'comfyui-cloud';
 
 export interface ImageProvider {
   id?: number;
@@ -95,7 +95,7 @@ export interface ImageProvider {
   apiKey: string;
   baseUrl?: string;
   models?: string[];
-  /** Legacy single-model ComfyUI configuration. */
+  /** Legacy single-model Comfy UI configuration. */
   checkpoint?: string;
   isEnabled: boolean;
   createdAt: number;

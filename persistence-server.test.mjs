@@ -9,16 +9,22 @@ const root = new URL('.', import.meta.url).pathname;
 const port = 20000 + Math.floor(Math.random() * 1000);
 const token = `test-token-${process.pid}`;
 const dataDir = mkdtempSync(join(tmpdir(), 'tavern-harness-data-'));
+const comfyPort = port + 1000;
 const server = spawn(process.execPath, ['persistence-server.mjs', String(port)], {
   cwd: root,
   stdio: 'ignore',
-  env: { ...process.env, PERSISTENCE_SERVICE_TOKEN: token, TAVERN_HARNESS_DATA_DIR: dataDir },
+  env: {
+    ...process.env,
+    NODE_ENV: 'test',
+    PERSISTENCE_SERVICE_TOKEN: token,
+    TAVERN_HARNESS_DATA_DIR: dataDir,
+    COMFY_CLOUD_BASE_URL: `http://127.0.0.1:${comfyPort}`,
+  },
 });
-const comfyPort = port + 1000;
 const comfyRequests = [];
 const comfyServer = createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${comfyPort}`);
-  comfyRequests.push({ method: req.method, pathname: url.pathname, search: url.search });
+  comfyRequests.push({ method: req.method, pathname: url.pathname, search: url.search, apiKey: req.headers['x-api-key'] });
   if (url.pathname === '/object_info/CheckpointLoaderSimple') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [['test.safetensors', 'anime.safetensors']] } } } }));
@@ -131,6 +137,10 @@ try {
   assert.deepEqual(comfyModels.body.models, ['test.safetensors', 'anime.safetensors']);
   assert.equal(comfyRequests.at(-1).pathname, '/object_info/CheckpointLoaderSimple');
   assert.equal((await request('/image/comfyui/models', { baseUrl: '' })).status, 400);
+  assert.equal((await request('/image/comfyui/models', { baseUrl: `http://127.0.0.1:${comfyPort}`, apiKey: '', cloud: true })).status, 400);
+  const cloudModels = await request('/image/comfyui/models', { baseUrl: `http://127.0.0.1:${comfyPort}`, apiKey: 'cloud-secret', cloud: true });
+  assert.equal(cloudModels.status, 200);
+  assert.equal(comfyRequests.at(-1).apiKey, 'cloud-secret');
 
   const imageProvider = { id: 1, kind: 'comfyui', apiKey: '', baseUrl: `http://127.0.0.1:${comfyPort}`, models: comfyModels.body.models, isEnabled: true, createdAt: Date.now() };
   assert.equal((await request('/records/put', { clientId: clientB, collection: 'imageProviders', key: '1', value: imageProvider })).status, 200);
@@ -148,6 +158,13 @@ try {
   assert.equal(secondModelImage.status, 200);
   assert.equal(comfyRequests.filter((entry) => entry.pathname === '/prompt').at(-1).body.prompt['4'].inputs.ckpt_name, 'anime.safetensors');
   assert.equal((await request('/image/generate', { providerId: 1, prompt: 'test', model: 'other.safetensors', size: '512*512' })).status, 400);
+
+  const cloudProvider = { id: 2, kind: 'comfyui-cloud', apiKey: 'cloud-secret', baseUrl: 'https://cloud.comfy.org', models: cloudModels.body.models, isEnabled: true, createdAt: Date.now() };
+  assert.equal((await request('/records/put', { clientId: clientB, collection: 'imageProviders', key: '2', value: cloudProvider })).status, 200);
+  const cloudImage = await request('/image/generate', { providerId: 2, prompt: 'cloud tavern', model: 'test.safetensors', size: '512*512' });
+  assert.equal(cloudImage.status, 200);
+  const cloudRequests = comfyRequests.slice(-3);
+  assert.deepEqual(cloudRequests.map((entry) => entry.apiKey), ['cloud-secret', 'cloud-secret', 'cloud-secret']);
 
   const list = await request('/records/list', { collection: 'settings' });
   assert.equal(list.body.records.length, 1);

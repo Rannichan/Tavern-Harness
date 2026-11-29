@@ -401,7 +401,9 @@ async function handleGenerateImage(args: Record<string, unknown>, ctx: ToolExecu
   const model = settings?.defaultImageModel?.trim() || '';
   if (providerId == null || !model) return 'ERROR: Image generation is not configured. Configure an image provider and default image model in Settings.';
   const provider = await db.imageProviders.get(providerId);
-  const providerConfigured = provider?.kind === 'comfyui' ? Boolean(provider.baseUrl?.trim()) : Boolean(provider?.apiKey.trim());
+  const providerConfigured = provider?.kind === 'comfyui'
+    ? Boolean(provider.baseUrl?.trim())
+    : Boolean(provider?.apiKey.trim());
   if (!provider?.isEnabled || !providerConfigured) return 'ERROR: The configured image provider is disabled or unavailable.';
   try {
     const generated = await generateImage(providerId, prompt, model, size);

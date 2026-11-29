@@ -542,6 +542,8 @@ function ScrollingProviderName({ name }: { name: string }) {
   );
 }
 
+const COMFY_CLOUD_BASE_URL = 'https://cloud.comfy.org';
+
 function ImageProviderManager({ providers, onChanged }: { providers: ImageProvider[]; onChanged: () => void }) {
   const settings = useStore((s) => s.settings)!;
   const setSettings = useStore((s) => s.setSettings);
@@ -549,7 +551,7 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
   const t = useT();
   const [editing, setEditing] = useState<ImageProvider | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ImageProvider | null>(null);
-  const providerName = (kind: ImageProviderKind) => t(`settings.imageProviderKind.${kind === 'bailian-token-plan' ? 'bailianTokenPlan' : 'comfyui'}`);
+  const providerName = (kind: ImageProviderKind) => t(`settings.imageProviderKind.${kind === 'bailian-token-plan' ? 'bailianTokenPlan' : kind === 'comfyui-cloud' ? 'comfyuiCloud' : 'comfyui'}`);
 
   const saveProvider = async (provider: ImageProvider) => {
     if (provider.id != null) await db.imageProviders.update(provider.id, provider);
@@ -586,7 +588,7 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
                 <button className="btn btn-sm btn-danger" onClick={() => setPendingDelete(provider)}><Icon name="trash" size={12} /></button>
               </div>
             </div>
-            <div className="provider-inline-detail"><b>{t('settings.models')}</b> {imageProviderModels(provider).join(', ')}</div>
+            <div className="provider-inline-detail"><b>{t('settings.comfyuiAvailableModels')}</b> {imageProviderModels(provider).join(', ')}</div>
           </div>
         ))}
       </div>
@@ -636,14 +638,18 @@ function ImageProviderForm({ initial, onSave }: { initial: ImageProvider; onSave
   const [comfyModels, setComfyModels] = useState<string[]>(initial.models ?? (initial.checkpoint ? [initial.checkpoint] : []));
   const [loadingModels, setLoadingModels] = useState(false);
   const [modelError, setModelError] = useState('');
-  const draft = { ...initial, kind, apiKey, baseUrl, models: comfyModels };
-  const canSave = kind === 'comfyui' ? Boolean(baseUrl.trim() && comfyModels.length > 0) : Boolean(apiKey.trim());
+  const isComfyUi = kind === 'comfyui' || kind === 'comfyui-cloud';
+  const effectiveBaseUrl = kind === 'comfyui-cloud' ? COMFY_CLOUD_BASE_URL : baseUrl.trim();
+  const draft = { ...initial, kind, apiKey, baseUrl: effectiveBaseUrl, models: comfyModels };
+  const canSave = isComfyUi
+    ? Boolean(effectiveBaseUrl && comfyModels.length > 0 && (kind !== 'comfyui-cloud' || apiKey.trim()))
+    : Boolean(apiKey.trim());
   const loadComfyModels = async () => {
-    if (!baseUrl.trim()) return;
+    if (!effectiveBaseUrl || (kind === 'comfyui-cloud' && !apiKey.trim())) return;
     setLoadingModels(true);
     setModelError('');
     try {
-      const models = await fetchComfyUiModels(baseUrl.trim());
+      const models = await fetchComfyUiModels(effectiveBaseUrl, kind === 'comfyui-cloud' ? apiKey.trim() : '', kind === 'comfyui-cloud');
       setComfyModels(models);
       if (models.length === 0) setModelError(t('settings.comfyuiNoModels'));
     } catch (error) {
@@ -659,28 +665,35 @@ function ImageProviderForm({ initial, onSave }: { initial: ImageProvider; onSave
         <label>{t('settings.imageProvider')}</label>
         <select className="select" value={kind} disabled={initial.id != null} onChange={(event) => setKind(event.target.value as ImageProviderKind)}>
           <option value="bailian-token-plan">{t('settings.imageProviderKind.bailianTokenPlan')}</option>
+          <option value="comfyui-cloud">{t('settings.imageProviderKind.comfyuiCloud')}</option>
           <option value="comfyui">{t('settings.imageProviderKind.comfyui')}</option>
         </select>
       </div>
-      {kind === 'comfyui' ? <>
-        <div className="field">
+      {isComfyUi ? <>
+        {kind === 'comfyui' && <div className="field">
           <label>{t('settings.comfyuiBaseUrl')}</label>
-          <input className="input" type="url" value={baseUrl} placeholder="http://127.0.0.1:8188" onChange={(event) => setBaseUrl(event.target.value)} />
-          <div className="field-hint">{t('settings.comfyuiBaseUrlDesc')}</div>
-        </div>
+          <input
+            className="input"
+            type="url"
+            value={baseUrl}
+            placeholder="http://127.0.0.1:8188"
+            onChange={(event) => setBaseUrl(event.target.value)}
+          />
+        </div>}
+        {kind === 'comfyui-cloud' && <ApiKeyField value={apiKey} onChange={setApiKey} required />}
         <div className="field">
           <label>{t('settings.comfyuiAvailableModels')}</label>
           <div className="provider-inline-detail">{comfyModels.join(', ') || t('settings.comfyuiModelsNotLoaded')}</div>
           {modelError && <div className="field-hint" style={{ color: 'var(--text-danger)' }}>{modelError}</div>}
         </div>
       </> : <ApiKeyField value={apiKey} onChange={setApiKey} required />}
-      {kind !== 'comfyui' && <div className="field">
-        <label>{t('settings.models')}</label>
+      {!isComfyUi && <div className="field">
+        <label>{t('settings.comfyuiAvailableModels')}</label>
         <div className="provider-inline-detail">{imageProviderModels(draft).join(', ') || '—'}</div>
       </div>}
     </div>
     <div className="modal-foot">
-      {kind === 'comfyui' && <button className="btn" disabled={!baseUrl.trim() || loadingModels} onClick={() => void loadComfyModels()}>
+      {isComfyUi && <button className="btn" disabled={!effectiveBaseUrl || loadingModels || (kind === 'comfyui-cloud' && !apiKey.trim())} onClick={() => void loadComfyModels()}>
         {loadingModels
           ? t('settings.comfyuiLoadingModels')
           : t(comfyModels.length > 0 ? 'settings.comfyuiRefreshModels' : 'settings.comfyuiLoadModels')}
@@ -689,8 +702,8 @@ function ImageProviderForm({ initial, onSave }: { initial: ImageProvider; onSave
         ...initial,
         kind,
         apiKey: kind === 'comfyui' ? '' : apiKey.trim(),
-        baseUrl: kind === 'comfyui' ? baseUrl.trim().replace(/\/+$/, '') : undefined,
-        models: kind === 'comfyui' ? comfyModels : undefined,
+        baseUrl: isComfyUi ? effectiveBaseUrl.replace(/\/+$/, '') : undefined,
+        models: isComfyUi ? comfyModels : undefined,
         checkpoint: undefined,
         isEnabled: true,
       })}>{t('common.save')}</button>
