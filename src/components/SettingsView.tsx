@@ -603,7 +603,7 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
               </div>
             </div>
             <div className="provider-inline-detail">
-              <b>{provider.kind === 'comfyui' || provider.kind === 'comfyui-cloud' ? t('settings.comfyuiWorkflow') : t('settings.comfyuiAvailableModels')}</b>{' '}
+              <b>{t('settings.imageProviderModelsLabel')}</b>{' '}
               {provider.kind === 'comfyui' || provider.kind === 'comfyui-cloud'
                 ? (provider.workflow?.trim() ? t('settings.comfyuiWorkflowConfigured') : t('settings.comfyuiWorkflowMissing'))
                 : imageProviderModels(provider).join(', ')}
@@ -792,7 +792,7 @@ function VoiceProviderManager({ providers, onChanged }: { providers: VoiceProvid
                   <button className="btn btn-sm btn-danger" onClick={() => setPendingDelete(provider)}><Icon name="trash" size={12} /></button>
                 </div>
               </div>
-              <div className="provider-inline-detail"><b>{t('settings.voices')}:</b> {options.voices.map((voice) => voiceLabel(voice.id)).join(', ')}</div>
+              <div className="provider-inline-detail"><b>{t('settings.voiceProviderVoicesLabel')}</b> {options.voices.map((voice) => voiceLabel(voice.id)).join(', ')}</div>
             </div>
           );
         })}
