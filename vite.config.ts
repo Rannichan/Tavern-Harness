@@ -304,9 +304,15 @@ function persistenceProxyPlugin(): Plugin {
       server.watcher.on('change', (path) => {
         if (resolve(path) === persistenceScript) stopPersistence();
       });
+      // server.restart()（改配置等）会 close 旧 httpServer 并新建插件实例，
+      // 不在这里收尾的话旧子进程会一直占着端口，重启 20 次后整段端口耗尽。
+      server.httpServer?.once('close', stopPersistence);
       registerMiddleware(server);
     },
-    configurePreviewServer: registerMiddleware,
+    configurePreviewServer(server) {
+      server.httpServer?.once('close', stopPersistence);
+      registerMiddleware(server);
+    },
   };
 }
 
