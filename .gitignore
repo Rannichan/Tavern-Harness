@@ -14,5 +14,7 @@ skills/
 !docs/assets/demo-link-*.png
 # 导入按钮图标需要入库
 !public/sillytavern-logo.png
+# 内置酒馆老板头像需要入库
+!public/tavern-keeper-avatar.png
 # 个人笔记（notebook 目录）
 notebook/

@@ -848,7 +848,7 @@ const DEFAULT_STATS: CareerStatsTotal = {
 };
 
 /** 内置酒馆老板：默认启用所有内置技能（名称/人设/开场白随界面语言本地化） */
-export const BUILTIN_NPC_AVATAR_URL = '/favicon.png';
+export const BUILTIN_NPC_AVATAR_URL = '/tavern-keeper-avatar.png';
 
 const DEFAULT_NPC: NpcCharacter = {
   name: translate('builtinNpc.name'),
