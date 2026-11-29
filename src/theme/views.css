@@ -280,13 +280,11 @@
   color: var(--text-muted);
   line-height: 1.4;
 }
-/* 技能清单：限制最大高度并滚动，避免挤压 Prompt 的弹性空间 */
+/* 技能清单：随内容自然展开，滚动交给编辑器面板，避免出现嵌套滚动条 */
 .modal-editor .skill-list-scroll {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  max-height: 150px;
-  overflow-y: auto;
   align-content: flex-start;
 }
 /* 启用技能按「自定义 / 内置」分组：每组独占一行并自行换行 */
