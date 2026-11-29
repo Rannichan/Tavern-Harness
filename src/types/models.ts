@@ -87,12 +87,16 @@ export interface AppSettings {
 
 export type VoiceProviderKind = 'deepseek' | 'bailian';
 export type VoiceId = 'stella' | 'tide' | 'longanlingxin' | 'longanlufeng';
-export type ImageProviderKind = 'bailian-token-plan';
+export type ImageProviderKind = 'bailian-token-plan' | 'comfyui';
 
 export interface ImageProvider {
   id?: number;
   kind: ImageProviderKind;
   apiKey: string;
+  baseUrl?: string;
+  models?: string[];
+  /** Legacy single-model ComfyUI configuration. */
+  checkpoint?: string;
   isEnabled: boolean;
   createdAt: number;
 }

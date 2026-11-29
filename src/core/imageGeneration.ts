@@ -1,3 +1,5 @@
+import type { ImageProvider } from '../types/models';
+
 export const IMAGE_MODELS = [
   'qwen-image-3.0-pro',
   'qwen-image-2.0-pro',
@@ -5,6 +7,25 @@ export const IMAGE_MODELS = [
   'wan2.7-image',
   'wan2.7-image-pro',
 ] as const;
+
+export function imageProviderModels(provider: ImageProvider): string[] {
+  if (provider.kind !== 'comfyui') return [...IMAGE_MODELS];
+  const models = provider.models?.filter((model) => model.trim()).map((model) => model.trim()) ?? [];
+  return models.length > 0 ? models : (provider.checkpoint?.trim() ? [provider.checkpoint.trim()] : []);
+}
+
+export async function fetchComfyUiModels(baseUrl: string): Promise<string[]> {
+  const response = await fetch('/api-v3/image/comfyui/models', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ baseUrl }),
+  });
+  const payload = await response.json().catch(() => null) as { models?: unknown; message?: string } | null;
+  if (!response.ok || !Array.isArray(payload?.models)) {
+    throw new Error(payload?.message || `Unable to load ComfyUI models (HTTP ${response.status})`);
+  }
+  return payload.models.filter((model): model is string => typeof model === 'string');
+}
 
 interface GenerateImageResult {
   dataUrl: string;

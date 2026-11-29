@@ -240,6 +240,73 @@ function allocateNumericRecordId(collection) {
   }
 }
 
+function comfyUrl(baseUrl, pathname, search = undefined) {
+  let url;
+  try {
+    url = new URL(pathname, `${baseUrl.replace(/\/+$/, '')}/`);
+  } catch {
+    throw new Error('Invalid ComfyUI URL');
+  }
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('ComfyUI URL must use HTTP or HTTPS');
+  if (search) url.search = new URLSearchParams(search).toString();
+  return url;
+}
+
+function comfyWorkflow(prompt, checkpoint, width, height) {
+  return {
+    '3': { class_type: 'KSampler', inputs: { seed: Math.floor(Math.random() * Number.MAX_SAFE_INTEGER), steps: 20, cfg: 7, sampler_name: 'euler', scheduler: 'normal', denoise: 1, model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
+    '4': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: checkpoint } },
+    '5': { class_type: 'EmptyLatentImage', inputs: { width, height, batch_size: 1 } },
+    '6': { class_type: 'CLIPTextEncode', inputs: { text: prompt, clip: ['4', 1] } },
+    '7': { class_type: 'CLIPTextEncode', inputs: { text: '', clip: ['4', 1] } },
+    '8': { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['4', 2] } },
+    '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'TavernHarness', images: ['8', 0] } },
+  };
+}
+
+async function generateComfyImage(baseUrl, checkpoint, prompt, size) {
+  const [width, height] = size.split('*').map(Number);
+  const queued = await fetch(comfyUrl(baseUrl, '/prompt'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: comfyWorkflow(prompt, checkpoint, width, height) }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const queuedPayload = await queued.json().catch(() => null);
+  if (!queued.ok || typeof queuedPayload?.prompt_id !== 'string') {
+    const detail = queuedPayload?.error?.message ?? queuedPayload?.error ?? queuedPayload?.node_errors;
+    throw new Error(detail ? `ComfyUI rejected the workflow: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : `ComfyUI returned HTTP ${queued.status}`);
+  }
+
+  const deadline = Date.now() + 180_000;
+  let output;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const historyResponse = await fetch(comfyUrl(baseUrl, `/history/${encodeURIComponent(queuedPayload.prompt_id)}`), { signal: AbortSignal.timeout(10_000) });
+    if (!historyResponse.ok) throw new Error(`Unable to read ComfyUI history (HTTP ${historyResponse.status})`);
+    const history = await historyResponse.json();
+    const entry = history?.[queuedPayload.prompt_id];
+    if (entry?.status?.status_str === 'error') throw new Error('ComfyUI failed to execute the workflow');
+    output = Object.values(entry?.outputs ?? {}).flatMap((node) => node?.images ?? [])[0];
+    if (output?.filename) break;
+  }
+  if (!output?.filename) throw new Error('Timed out waiting for ComfyUI');
+
+  const imageResponse = await fetch(comfyUrl(baseUrl, '/view', {
+    filename: output.filename,
+    subfolder: output.subfolder ?? '',
+    type: output.type ?? 'output',
+  }), { signal: AbortSignal.timeout(120_000) });
+  if (!imageResponse.ok) throw new Error(`Unable to download generated image from ComfyUI (HTTP ${imageResponse.status})`);
+  const image = Buffer.from(await imageResponse.arrayBuffer());
+  return {
+    dataUrl: `data:${imageResponse.headers.get('content-type')?.split(';')[0] || 'image/png'};base64,${image.toString('base64')}`,
+    mimeType: imageResponse.headers.get('content-type')?.split(';')[0] || 'image/png',
+    width,
+    height,
+  };
+}
+
 const server = createServer(async (req, res) => {
   if (!tokenMatches(req.headers['x-persistence-service-token'])) {
     json(res, 401, { ok: false, message: 'Unauthorized persistence service request' });
@@ -307,6 +374,30 @@ const server = createServer(async (req, res) => {
       json(res, 200, { ok: true, lock: lockState(clientId), collections });
       return;
     }
+    if (pathname === '/image/comfyui/models') {
+      const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : '';
+      if (!baseUrl) {
+        json(res, 400, { ok: false, message: 'A ComfyUI URL is required' });
+        return;
+      }
+      try {
+        const upstream = await fetch(comfyUrl(baseUrl, '/object_info/CheckpointLoaderSimple'), { signal: AbortSignal.timeout(15_000) });
+        const payload = await upstream.json().catch(() => null);
+        if (!upstream.ok) {
+          json(res, 502, { ok: false, message: `Unable to load ComfyUI models (HTTP ${upstream.status})` });
+          return;
+        }
+        const models = payload?.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0];
+        if (!Array.isArray(models)) {
+          json(res, 502, { ok: false, message: 'ComfyUI returned an invalid checkpoint list' });
+          return;
+        }
+        json(res, 200, { ok: true, models: models.filter((model) => typeof model === 'string' && model.trim()).map((model) => model.trim()) });
+      } catch (error) {
+        json(res, 502, { ok: false, message: error instanceof Error ? error.message : 'Unable to load ComfyUI models' });
+      }
+      return;
+    }
     if (pathname === '/image/generate') {
       const providerId = Number(body.providerId);
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
@@ -323,7 +414,27 @@ const server = createServer(async (req, res) => {
       }
       const provider = JSON.parse(record.value_json);
       const apiKey = typeof provider.apiKey === 'string' ? provider.apiKey.trim() : '';
-      if (!provider.isEnabled || provider.kind !== 'bailian-token-plan' || !apiKey) {
+      if (!provider.isEnabled) {
+        json(res, 400, { ok: false, message: 'Image provider is unavailable' });
+        return;
+      }
+      if (provider.kind === 'comfyui') {
+        const baseUrl = typeof provider.baseUrl === 'string' ? provider.baseUrl.trim() : '';
+        const models = Array.isArray(provider.models)
+          ? provider.models.filter((value) => typeof value === 'string' && value.trim()).map((value) => value.trim())
+          : (typeof provider.checkpoint === 'string' && provider.checkpoint.trim() ? [provider.checkpoint.trim()] : []);
+        if (!baseUrl || !models.includes(model)) {
+          json(res, 400, { ok: false, message: 'ComfyUI provider is unavailable or the selected model no longer exists' });
+          return;
+        }
+        try {
+          json(res, 200, { ok: true, ...await generateComfyImage(baseUrl, model, prompt, size) });
+        } catch (error) {
+          json(res, 502, { ok: false, message: error instanceof Error ? error.message : 'ComfyUI image generation failed' });
+        }
+        return;
+      }
+      if (provider.kind !== 'bailian-token-plan' || !apiKey) {
         json(res, 400, { ok: false, message: 'Image provider is unavailable' });
         return;
       }

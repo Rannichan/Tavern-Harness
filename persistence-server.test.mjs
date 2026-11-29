@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +14,31 @@ const server = spawn(process.execPath, ['persistence-server.mjs', String(port)],
   stdio: 'ignore',
   env: { ...process.env, PERSISTENCE_SERVICE_TOKEN: token, TAVERN_HARNESS_DATA_DIR: dataDir },
 });
+const comfyPort = port + 1000;
+const comfyRequests = [];
+const comfyServer = createServer(async (req, res) => {
+  const url = new URL(req.url, `http://127.0.0.1:${comfyPort}`);
+  comfyRequests.push({ method: req.method, pathname: url.pathname, search: url.search });
+  if (url.pathname === '/object_info/CheckpointLoaderSimple') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [['test.safetensors', 'anime.safetensors']] } } } }));
+  } else if (url.pathname === '/prompt') {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    comfyRequests.at(-1).body = JSON.parse(raw);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ prompt_id: 'comfy-test' }));
+  } else if (url.pathname === '/history/comfy-test') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ 'comfy-test': { outputs: { 9: { images: [{ filename: 'result.png', subfolder: '', type: 'output' }] } } } }));
+  } else if (url.pathname === '/view') {
+    res.writeHead(200, { 'Content-Type': 'image/png' });
+    res.end(Buffer.from('mock-image'));
+  } else {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((resolve) => comfyServer.listen(comfyPort, '127.0.0.1', resolve));
 
 async function request(path, body = {}, method = 'POST') {
   const response = await fetch(`http://127.0.0.1:${port}${path}`, {
@@ -99,6 +125,30 @@ try {
   assert.equal((await request('/voice/preview', { kind: 'unknown', apiKey: 'secret', voiceId: 'stella', text: 'hello' })).status, 400);
   assert.equal((await request('/voice/preview', { kind: 'deepseek', apiKey: 'secret', voiceId: 'longanlingxin', text: 'hello' })).status, 400);
   assert.equal((await request('/voice/preview', { kind: 'bailian', apiKey: '', voiceId: 'longanlingxin', text: 'hello' })).status, 400);
+
+  const comfyModels = await request('/image/comfyui/models', { baseUrl: `http://127.0.0.1:${comfyPort}` });
+  assert.equal(comfyModels.status, 200);
+  assert.deepEqual(comfyModels.body.models, ['test.safetensors', 'anime.safetensors']);
+  assert.equal(comfyRequests.at(-1).pathname, '/object_info/CheckpointLoaderSimple');
+  assert.equal((await request('/image/comfyui/models', { baseUrl: '' })).status, 400);
+
+  const imageProvider = { id: 1, kind: 'comfyui', apiKey: '', baseUrl: `http://127.0.0.1:${comfyPort}`, models: comfyModels.body.models, isEnabled: true, createdAt: Date.now() };
+  assert.equal((await request('/records/put', { clientId: clientB, collection: 'imageProviders', key: '1', value: imageProvider })).status, 200);
+  const comfyImage = await request('/image/generate', { providerId: 1, prompt: 'a tavern', model: 'test.safetensors', size: '512*768' });
+  assert.equal(comfyImage.status, 200);
+  assert.equal(comfyImage.body.mimeType, 'image/png');
+  assert.deepEqual([comfyImage.body.width, comfyImage.body.height], [512, 768]);
+  assert.match(comfyImage.body.dataUrl, /^data:image\/png;base64,/);
+  const promptRequest = comfyRequests.find((entry) => entry.pathname === '/prompt');
+  assert.equal(promptRequest.body.prompt['4'].inputs.ckpt_name, 'test.safetensors');
+  assert.equal(promptRequest.body.prompt['6'].inputs.text, 'a tavern');
+  assert.deepEqual(promptRequest.body.prompt['5'].inputs, { width: 512, height: 768, batch_size: 1 });
+  assert.match(comfyRequests.at(-1).search, /filename=result\.png/);
+  const secondModelImage = await request('/image/generate', { providerId: 1, prompt: 'anime tavern', model: 'anime.safetensors', size: '512*512' });
+  assert.equal(secondModelImage.status, 200);
+  assert.equal(comfyRequests.filter((entry) => entry.pathname === '/prompt').at(-1).body.prompt['4'].inputs.ckpt_name, 'anime.safetensors');
+  assert.equal((await request('/image/generate', { providerId: 1, prompt: 'test', model: 'other.safetensors', size: '512*512' })).status, 400);
+
   const list = await request('/records/list', { collection: 'settings' });
   assert.equal(list.body.records.length, 1);
   const compressedList = await fetch(`http://127.0.0.1:${port}/records/list`, {
@@ -156,5 +206,6 @@ try {
   }
 } finally {
   server.kill('SIGTERM');
+  await new Promise((resolve) => comfyServer.close(resolve));
   rmSync(dataDir, { recursive: true, force: true });
 }
