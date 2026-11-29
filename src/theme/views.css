@@ -244,6 +244,17 @@
   height: auto;
   padding: 12px 14px;
 }
+/* 内置角色只读字段：沿用名称展示框的配色与边框，但保持原输入框的尺寸 */
+.modal-editor .skill-detail-text.char-prompt-render-pane {
+  flex: none;
+  height: auto;
+  min-height: 220px;
+}
+.modal-editor .skill-detail-text.greeting-render-pane {
+  height: auto;
+  min-height: 88px;
+  padding: 10px 13px;
+}
 /* 开场白输入框：删除按钮悬浮于右上角 */
 .modal-editor .greeting-input {
   position: relative;

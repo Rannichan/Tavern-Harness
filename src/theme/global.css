@@ -1041,7 +1041,8 @@ body.resizing {
 .btn:active {
   transform: translateY(0);
 }
-.btn:disabled {
+.btn:disabled,
+.btn.disabled {
   opacity: 0.5;
   cursor: not-allowed;
   transform: none;

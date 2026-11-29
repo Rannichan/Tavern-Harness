@@ -381,26 +381,40 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
             <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
               <Avatar name={name || t('chat.speakerChar')} colorOrdinal={npc.avatarColorOrdinal} imageUrl={avatarDataUrl} size="sm" />
               <div style={{ display: 'flex', gap: 8 }}>
-                {npc.isBuiltIn ? (
-                  <span className="typo-label text-muted">{t('workshop.protectedTip')}</span>
-                ) : (
-                  <>
-                    <label data-manual-two-target="avatar" className="btn btn-sm" style={{ cursor: 'pointer', position: 'relative' }}>
-                      {t('workshop.uploadAvatar')}
-                      <input type="file" accept="image/*" hidden onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) {
-                          const reader = new FileReader();
-                          reader.onload = () => {
-                            const raw = reader.result as string;
-                            void shrinkAvatarDataUrl(raw, AVATAR_STORAGE_SIZE).then((url) => setAvatarDataUrl(url));
-                          };
-                          reader.readAsDataURL(f);
-                        }
-                      }} />
-                    </label>
-                    {avatarDataUrl && <button className="btn btn-sm btn-ghost" onClick={() => setAvatarDataUrl(null)}>{t('common.clear')}</button>}
-                  </>
+                <label
+                  data-manual-two-target="avatar"
+                  className={`btn btn-sm${npc.isBuiltIn ? ' disabled' : ''}`}
+                  style={{ cursor: npc.isBuiltIn ? 'not-allowed' : 'pointer', position: 'relative' }}
+                  title={npc.isBuiltIn ? t('workshop.protectedTip') : undefined}
+                >
+                  {t('workshop.uploadAvatar')}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    disabled={npc.isBuiltIn}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const raw = reader.result as string;
+                          void shrinkAvatarDataUrl(raw, AVATAR_STORAGE_SIZE).then((url) => setAvatarDataUrl(url));
+                        };
+                        reader.readAsDataURL(f);
+                      }
+                    }}
+                  />
+                </label>
+                {avatarDataUrl && (
+                  <button
+                    className="btn btn-sm btn-ghost"
+                    disabled={npc.isBuiltIn}
+                    title={npc.isBuiltIn ? t('workshop.protectedTip') : undefined}
+                    onClick={() => setAvatarDataUrl(null)}
+                  >
+                    {t('common.clear')}
+                  </button>
                 )}
               </div>
             </div>
@@ -412,7 +426,9 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
             </div>
             <div data-manual-two-target="prompt" className="field prompt-field">
               <label>{t('workshop.promptLabel')}</label>
-              {!renderMarkdown && !npc.isBuiltIn ? (
+              {npc.isBuiltIn ? (
+                <div className="skill-detail-text char-prompt-render-pane">{prompt || t('workshop.promptPh')}</div>
+              ) : !renderMarkdown ? (
                 <textarea className="textarea grow-textarea" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={t('workshop.promptPh')} />
               ) : (
                 <div className="bubble preview-scroll wb-render-pane char-prompt-render-pane">
@@ -427,7 +443,9 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
               </label>
               {greetings.map((g, i) => (
                 <div key={i} className="greeting-input">
-                  {!renderMarkdown && !npc.isBuiltIn ? (
+                  {npc.isBuiltIn ? (
+                    <div className="skill-detail-text greeting-render-pane">{g || t('workshop.greetingPh')}</div>
+                  ) : !renderMarkdown ? (
                     <textarea
                       className="textarea grow-textarea greeting-grow"
                       value={g}
