@@ -31,7 +31,7 @@ window.WIKI.chapters.push({
     <h3>🛠 技能表</h3>
     <ul class="plain">
       <li>分组：自定义技能（导入来源带「导入」标签）/ 内置技能（不可修改）；支持<b>拖拽排序</b>。</li>
-      <li>卡片显示名称 / 描述 / 实现类型；「详情」弹窗展示描述、参数 Schema、声明式实现与原始 OpenAI Tool JSON。</li>
+      <li>卡片显示名称 / 描述 / 实现类型；「浏览/编辑」弹窗展示描述、参数 Schema、声明式实现与原始 OpenAI Tool JSON。</li>
       <li><b>导入技能</b>：「导入技能」选择 Tavern Harness 技能卡 JSON 后，会打开详情弹窗并预填内容；技能不可重名，名称冲突时必须先改名才能导入。</li>
       <li><b>分享技能</b>：技能卡片上的分享按钮（删除按钮左侧）会以 Tavern Harness JSON 导出并保存为文件。</li>
       <li><b>内置技能受保护</b>：不可删除，使用 <code>update_skill</code> 修改亦被拒。</li>

@@ -1146,8 +1146,8 @@ function SkillSortItem({
         {tool.isBuiltIn && impl !== 'native' && <div className="tool-implementation-type">{t('workshop.implType', { t: impl })}</div>}
       </div>
       <div className="skill-item-actions">
-        <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onDetail(); }} title={t('workshop.viewDetails')}>
-          <Icon name="file" size={12} /> {t('workshop.viewDetails')}
+        <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onDetail(); }} title={t('workshop.browseEdit')}>
+          <Icon name="settings" size={12} /> {t('workshop.browseEdit')}
         </button>
         <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onShare(); }} title={t('workshop.shareSkillTip')}>
           <Icon name="share" size={12} />
