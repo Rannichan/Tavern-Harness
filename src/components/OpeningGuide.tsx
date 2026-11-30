@@ -386,6 +386,14 @@ export function ManualChapterThreeGuide() {
         const element = getVisibleTarget('data-manual-three-target', step);
         if (element) {
           element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          if (step === 'builtin-skills') {
+            const scroller = element.closest<HTMLElement>('.view-page');
+            if (scroller) {
+              const scrollerRect = scroller.getBoundingClientRect();
+              const desiredTop = scrollerRect.top + scrollerRect.height * 0.3;
+              scroller.scrollBy({ top: element.getBoundingClientRect().top - desiredTop });
+            }
+          }
           setRect(element.getBoundingClientRect());
         } else {
           setRect(null);
