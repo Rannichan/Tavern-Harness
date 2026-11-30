@@ -94,16 +94,15 @@ function isPipRect(value: unknown): value is PipRect {
 function restorePipRect(): PipRect | null {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(PIP_RECT_STORAGE_KEY) || 'null');
-    if (isPipRect(saved)) return clampPipRect(saved);
+    if (isPipRect(saved)) return saved;
 
     // 从旧版“每个文件记忆一个窗口”迁移已有窗口位置。
     const legacy: unknown = JSON.parse(localStorage.getItem(LEGACY_PIP_RECTS_STORAGE_KEY) || '{}');
     if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return null;
     const rect = Object.values(legacy).find(isPipRect);
     if (!rect) return null;
-    const restored = clampPipRect(rect);
-    persistPipRect(restored);
-    return restored;
+    persistPipRect(rect);
+    return rect;
   } catch {
     return null;
   }
@@ -303,18 +302,6 @@ export function FileDisplayModal() {
   useEffect(() => {
     if (displays.length) persistPipRect(pipRect);
   }, [pipRect, displays.length]);
-
-  useEffect(() => {
-    const clamp = () => setPipRect((rect) => clampPipRect(rect));
-    window.addEventListener('resize', clamp);
-    window.visualViewport?.addEventListener('resize', clamp);
-    window.visualViewport?.addEventListener('scroll', clamp);
-    return () => {
-      window.removeEventListener('resize', clamp);
-      window.visualViewport?.removeEventListener('resize', clamp);
-      window.visualViewport?.removeEventListener('scroll', clamp);
-    };
-  }, []);
 
   if (!displays.length) return null;
   return createPortal(
