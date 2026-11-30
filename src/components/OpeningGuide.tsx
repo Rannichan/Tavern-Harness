@@ -4,6 +4,7 @@ import { useT } from '../core/i18n';
 
 const RESTART_EVENT = 'th-opening-restart';
 const RESTART_CHAPTER_TWO_EVENT = 'th-manual-chapter-two-restart';
+const RESTART_CHAPTER_THREE_EVENT = 'th-manual-chapter-three-restart';
 const RESTART_CHAPTER_FOUR_EVENT = 'th-manual-chapter-four-restart';
 
 export function restartOpeningGuide() {
@@ -12,6 +13,10 @@ export function restartOpeningGuide() {
 
 export function restartManualChapterTwo() {
   window.dispatchEvent(new CustomEvent(RESTART_CHAPTER_TWO_EVENT));
+}
+
+export function restartManualChapterThree() {
+  window.dispatchEvent(new CustomEvent(RESTART_CHAPTER_THREE_EVENT));
 }
 
 export function restartManualChapterFour() {
@@ -78,7 +83,7 @@ const CHAPTER_TWO_INFO_NEXT: Partial<Record<ChapterTwoStep, ChapterTwoStep>> = {
   'new-chat': undefined,
 };
 
-type GuideTargetAttribute = 'data-opening-target' | 'data-manual-two-target' | 'data-manual-four-target';
+type GuideTargetAttribute = 'data-opening-target' | 'data-manual-two-target' | 'data-manual-three-target' | 'data-manual-four-target';
 
 function getVisibleTarget(attribute: GuideTargetAttribute, step: string) {
   return [...document.querySelectorAll<HTMLElement>(`[${attribute}="${step}"]`)]
@@ -322,6 +327,116 @@ export function OpeningGuide() {
           <button className="opening-guide-next" type="button" onClick={next}>{t('manualTwo.next')}</button>
           <button className="opening-guide-skip" type="button" onClick={finish}>{t('opening.skip')}</button>
         </div>
+    </GuideFrame>
+  );
+}
+
+type ChapterThreeStep =
+  | 'workshop'
+  | 'skills-tab'
+  | 'custom-skills'
+  | 'memory'
+  | 'builtin-skills'
+  | 'roll-dice'
+  | 'import-skill'
+  | 'tavern-keeper';
+
+const CHAPTER_THREE_NEXT: Record<ChapterThreeStep, ChapterThreeStep | null> = {
+  workshop: 'skills-tab',
+  'skills-tab': 'custom-skills',
+  'custom-skills': 'memory',
+  memory: 'builtin-skills',
+  'builtin-skills': 'roll-dice',
+  'roll-dice': 'import-skill',
+  'import-skill': 'tavern-keeper',
+  'tavern-keeper': null,
+};
+
+export function ManualChapterThreeGuide() {
+  const t = useT();
+  const [step, setStep] = useState<ChapterThreeStep | null>(null);
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const interactive = step === 'workshop' || step === 'skills-tab';
+  useGuideInteractionGuard('data-manual-three-target', step, interactive);
+
+  useEffect(() => {
+    const restart = () => setStep('workshop');
+    window.addEventListener(RESTART_CHAPTER_THREE_EVENT, restart);
+    return () => window.removeEventListener(RESTART_CHAPTER_THREE_EVENT, restart);
+  }, []);
+
+  useEffect(() => {
+    if (!step || !interactive) return;
+    const onClick = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest('.opening-guide-card')) return;
+      const target = event.target instanceof Element ? event.target.closest(`[data-manual-three-target="${step}"]`) : null;
+      if (!target || target.hasAttribute('disabled') || target.getClientRects().length === 0) return;
+      window.setTimeout(() => setStep(CHAPTER_THREE_NEXT[step]), 0);
+    };
+    window.addEventListener('click', onClick, true);
+    return () => window.removeEventListener('click', onClick, true);
+  }, [interactive, step]);
+
+  useLayoutEffect(() => {
+    if (!step) return;
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const element = getVisibleTarget('data-manual-three-target', step);
+        if (element) {
+          element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          setRect(element.getBoundingClientRect());
+        } else {
+          setRect(null);
+        }
+      });
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [step]);
+
+  if (!step) return null;
+
+  const hole = getGuideHole(rect);
+  const cardBelow = hole.top + hole.height + 16;
+  const cardTop = rect && cardBelow + 190 < window.innerHeight ? cardBelow : Math.max(12, hole.top - 190);
+  const cardLeft = rect ? Math.max(12, Math.min(hole.left, window.innerWidth - 332)) : 12;
+
+  function next() {
+    if (!step) return;
+    if (interactive) {
+      clickVisibleTarget('data-manual-three-target', step);
+      return;
+    }
+    const nextStep = CHAPTER_THREE_NEXT[step];
+    if (step === 'import-skill') {
+      window.dispatchEvent(new CustomEvent('th-manual-three-show-home'));
+      window.setTimeout(() => setStep(nextStep), 0);
+      return;
+    }
+    setStep(nextStep);
+  }
+
+  return (
+    <GuideFrame hole={hole} cardTop={cardTop} cardLeft={cardLeft} readonly={!interactive}>
+      <h2>{t(`manualThree.${step}.title`)}</h2>
+      <p>{t(`manualThree.${step}.body`)}</p>
+      <div className="opening-guide-actions">
+        <button className="opening-guide-next" type="button" onClick={next}>
+          {step === 'tavern-keeper' ? t('manualTwo.finish') : t('manualTwo.next')}
+        </button>
+        <button className="opening-guide-skip" type="button" onClick={() => setStep(null)}>{t('opening.skip')}</button>
+      </div>
     </GuideFrame>
   );
 }

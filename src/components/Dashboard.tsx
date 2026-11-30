@@ -3,7 +3,7 @@ import { createSession, useStore } from '../store/store';
 import { Avatar, Icon, MasonryGrid } from './shared';
 import { useT } from '../core/i18n';
 import { textPreview } from '../core/textPreview';
-import { restartManualChapterFour, restartManualChapterTwo, restartOpeningGuide } from './OpeningGuide';
+import { restartManualChapterFour, restartManualChapterThree, restartManualChapterTwo, restartOpeningGuide } from './OpeningGuide';
 
 // ============================================================
 // 仪表盘（无活动会话时的起始页）
@@ -60,6 +60,14 @@ export const Dashboard = memo(function Dashboard() {
               </span>
               <span className="manual-chapter-action">{t('dash.manualStart')} <Icon name="send" size={13} /></span>
             </button>
+            <button className="manual-chapter" onClick={restartManualChapterThree}>
+              <span className="manual-chapter-icon"><Icon name="settings" size={18} /></span>
+              <span className="manual-chapter-copy">
+                <strong>{t('dash.manualChapterThree')}</strong>
+                <span>{t('dash.manualChapterThreeDesc')}</span>
+              </span>
+              <span className="manual-chapter-action">{t('dash.manualStart')} <Icon name="send" size={13} /></span>
+            </button>
             <button className="manual-chapter" onClick={restartManualChapterFour}>
               <span className="manual-chapter-icon"><Icon name="shield" size={18} /></span>
               <span className="manual-chapter-copy">
@@ -75,7 +83,7 @@ export const Dashboard = memo(function Dashboard() {
           <span className="section-title">{t('dash.regulars')}</span>
           <MasonryGrid>
             {npcs.map((n) => (
-              <div key={n.id} className="char-card">
+              <div key={n.id} className="char-card" data-manual-three-target={n.isTavernKeeper ? 'tavern-keeper' : undefined}>
                 <div className="cname">
                   <Avatar
                     name={n.name}

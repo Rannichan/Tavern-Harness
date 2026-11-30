@@ -80,10 +80,17 @@ export function Sidebar() {
       setActiveView('chat');
       setMobileOpen(true);
     };
+    const showHomeForGuide = () => {
+      setMobileOpen(false);
+      setActiveSession(null);
+      setActiveView('chat');
+    };
     window.addEventListener('th-opening-show-new-chat', openForGuide);
+    window.addEventListener('th-manual-three-show-home', showHomeForGuide);
     window.addEventListener('th-manual-four-open-sidebar', openForGuide);
     return () => {
       window.removeEventListener('th-opening-show-new-chat', openForGuide);
+      window.removeEventListener('th-manual-three-show-home', showHomeForGuide);
       window.removeEventListener('th-manual-four-open-sidebar', openForGuide);
     };
   }, [setActiveView]);
@@ -326,7 +333,7 @@ export function Sidebar() {
           <button className={`nav-chip ${activeView === 'chat' ? 'active' : ''}`} onClick={() => { setActiveView('chat'); setMobileOpen(false); }}>
             <Icon name="send" size={15} /> <span>{t('nav.chat')}</span>
           </button>
-          <button data-manual-two-target="workshop" className={`nav-chip ${activeView === 'characters' ? 'active' : ''}`} onClick={() => { setActiveView('characters'); setMobileOpen(false); }}>
+          <button data-manual-two-target="workshop" data-manual-three-target="workshop" className={`nav-chip ${activeView === 'characters' ? 'active' : ''}`} onClick={() => { setActiveView('characters'); setMobileOpen(false); }}>
             <Icon name="users" size={15} /> <span>{t('nav.characters')}</span>
           </button>
           <button data-opening-target="settings" data-manual-four-target="settings" className={`nav-chip ${activeView === 'settings' ? 'active' : ''}`} onClick={() => { setActiveView('settings'); setMobileOpen(false); }}>
@@ -370,7 +377,7 @@ export function Sidebar() {
           <button className={`nav-chip ${activeView === 'chat' ? 'active' : ''}`} onClick={() => setActiveView('chat')}>
             <Icon name="send" size={13} /> {t('nav.chat')}
           </button>
-          <button data-manual-two-target="workshop" className={`nav-chip ${activeView === 'characters' ? 'active' : ''}`} onClick={() => setActiveView('characters')}>
+          <button data-manual-two-target="workshop" data-manual-three-target="workshop" className={`nav-chip ${activeView === 'characters' ? 'active' : ''}`} onClick={() => setActiveView('characters')}>
             <Icon name="users" size={13} /> {t('nav.characters')}
           </button>
           <button data-opening-target="settings" data-manual-four-target="settings" className={`nav-chip ${activeView === 'settings' ? 'active' : ''}`} onClick={() => setActiveView('settings')}>

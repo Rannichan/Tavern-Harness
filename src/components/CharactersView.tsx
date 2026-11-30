@@ -139,7 +139,7 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
           <button className={`nav-chip ${tab === 'worldbooks' ? 'active' : ''}`} onClick={() => selectTab('worldbooks')}>
             {t('workshop.tabWorldbooks')}
           </button>
-          <button className={`nav-chip ${tab === 'skills' ? 'active' : ''}`} onClick={() => selectTab('skills')}>
+          <button data-manual-three-target="skills-tab" className={`nav-chip ${tab === 'skills' ? 'active' : ''}`} onClick={() => selectTab('skills')}>
             {t('workshop.tabSkills')}
           </button>
         </div>
@@ -1061,7 +1061,7 @@ function SkillList() {
         <div className="skill-sort-hint">
           <Icon name="sort" size={12} /> {t('workshop.sortHint')}
         </div>
-        <button className="btn btn-primary btn-sm" onClick={() => importRef.current?.click()} title={t('workshop.importSkillTip')}>
+        <button data-manual-three-target="import-skill" className="btn btn-primary btn-sm" onClick={() => importRef.current?.click()} title={t('workshop.importSkillTip')}>
           <Icon name="import" size={12} /> {t('workshop.importSkill')}
         </button>
       </div>
@@ -1078,7 +1078,12 @@ function SkillList() {
       />
       {groupConfig.map((g) => (
         <div key={g.key} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span className="group-label">{t(g.labelKey, { n: g.items.length })}</span>
+          <span
+            className="group-label"
+            data-manual-three-target={g.key === 'custom' ? 'custom-skills' : 'builtin-skills'}
+          >
+            {t(g.labelKey, { n: g.items.length })}
+          </span>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={g.items.map((x) => x.name)} strategy={verticalListSortingStrategy}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1131,6 +1136,7 @@ function SkillSortItem({
       ref={setNodeRef}
       style={style}
       className={`list-item sortable-skill ${isDragging ? 'dragging' : ''}`}
+      data-manual-three-target={tool.name === 'memory' ? 'memory' : tool.name === 'roll_dice' ? 'roll-dice' : undefined}
       {...attributes}
       {...listeners}
     >

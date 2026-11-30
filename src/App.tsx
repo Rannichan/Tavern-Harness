@@ -13,7 +13,7 @@ import { WorkspaceFileManagerModal } from './components/WorkspaceFileManagerModa
 import { Toasts } from './components/Toasts';
 import { AchievementModal, showAchievementUnlock } from './components/AchievementModal';
 import { GameplayExportModal, GameplayImportModal } from './components/GameplayDialogs';
-import { ManualChapterFourGuide, ManualChapterTwoGuide, OpeningGuide } from './components/OpeningGuide';
+import { ManualChapterFourGuide, ManualChapterThreeGuide, ManualChapterTwoGuide, OpeningGuide } from './components/OpeningGuide';
 import { Icon, SessionVisual, Modal } from './components/shared';
 import type { NpcCharacter } from './types/models';
 import { registerUnlockDispatcher } from './core/achievements';
@@ -229,6 +229,7 @@ export default function App() {
           <FileDisplayModal />
           <OpeningGuide />
           <ManualChapterTwoGuide />
+          <ManualChapterThreeGuide />
           <ManualChapterFourGuide />
           {/* 游戏导出 / 导入的全局入口（会话右键菜单 / 侧边栏导入按钮共用） */}
       <GameplayEntryDialogs />
