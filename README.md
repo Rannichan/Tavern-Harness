@@ -148,4 +148,11 @@ Every npm release is recorded in [`changelog/`](changelog/): one file per versio
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+Tavern Harness is **dual-licensed**:
+
+- **Open source:** [GNU AGPL-3.0-only](LICENSE). You may use, modify, and distribute it under AGPL-3.0, including offering it as a network service, as long as you comply with its source-disclosure requirements.
+- **Commercial:** to embed it in a proprietary product or offer it as a closed-source service, you need a commercial license — see [LICENSING.md](LICENSING.md).
+
+Versions v0.1.6 through v0.2.5 were released under the MIT License and remain available under MIT.
+
+"Tavern Harness" and its logo are trademarks of the project owner; see [TRADEMARK.md](TRADEMARK.md).

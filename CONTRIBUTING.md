@@ -119,6 +119,12 @@ Guidelines for entries:
 - Set `breaking: true` when users must act (data migration, config changes, CLI flags); the app highlights these.
 - Traditional Chinese falls back to Simplified Chinese in the app; only Chinese and English need to be written.
 
-## License
+## License and CLA
 
-By contributing, you agree that your contributions are licensed under the repository's [MIT License](LICENSE).
+Tavern Harness is dual-licensed: AGPL-3.0 for open source use, plus a separate commercial license (see [LICENSING.md](LICENSING.md)). To keep that possible, contributions are accepted only under the [Contributor License Agreement](CLA.md), which grants the maintainer the right to relicense your contribution, including under commercial terms. You keep copyright in your contribution.
+
+Before your first pull request can be merged, sign the CLA by commenting on the PR:
+
+> I have read the CLA Document and I hereby sign the CLA.
+
+Contributions merged before this CLA took effect were made under the MIT License; the maintainer will contact those contributors separately about including their work in the dual-licensed releases.
