@@ -35,7 +35,8 @@ const MD_EXTS = new Set(['md', 'markdown', 'mdx']);
 const PIP_EDGE_GAP = 12;
 const PIP_MIN_WIDTH = 280;
 const PIP_MIN_HEIGHT = 180;
-const PIP_RECT_STORAGE_KEY = 'tav-file-display-pip-rects';
+const PIP_RECT_STORAGE_KEY = 'tav-file-display-pip-rect';
+const LEGACY_PIP_RECTS_STORAGE_KEY = 'tav-file-display-pip-rects';
 const PREVIEW_ZOOMS_STORAGE_KEY = 'tav-file-display-preview-zooms';
 const PIP_REFRESH_INTERVAL = 1000;
 
@@ -76,34 +77,41 @@ function createPipRect(): PipRect {
   const width = Math.min(isMobile ? PIP_MIN_WIDTH : 440, availableWidth);
   const height = Math.min(isMobile ? PIP_MIN_HEIGHT : 380, availableHeight);
   return clampPipRect({
-    x: bounds.right - width - PIP_EDGE_GAP,
-    y: bounds.bottom - height - PIP_EDGE_GAP,
+    x: bounds.left + PIP_EDGE_GAP,
+    y: bounds.top + PIP_EDGE_GAP,
     width,
     height,
   });
 }
 
-function restorePipRect(key: string, legacyPath: string): PipRect | null {
+function isPipRect(value: unknown): value is PipRect {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const rect = value as Partial<PipRect>;
+  return [rect.x, rect.y, rect.width, rect.height]
+    .every((part) => typeof part === 'number' && Number.isFinite(part));
+}
+
+function restorePipRect(): PipRect | null {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(PIP_RECT_STORAGE_KEY) || '{}');
-    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
-    const rects = saved as Record<string, unknown>;
-    const rect = (rects[key] ?? rects[legacyPath]) as Partial<PipRect> | undefined;
-    if (!rect || ![rect.x, rect.y, rect.width, rect.height].every((value) => typeof value === 'number' && Number.isFinite(value))) return null;
-    return clampPipRect(rect as PipRect);
+    const saved: unknown = JSON.parse(localStorage.getItem(PIP_RECT_STORAGE_KEY) || 'null');
+    if (isPipRect(saved)) return clampPipRect(saved);
+
+    // 从旧版“每个文件记忆一个窗口”迁移已有窗口位置。
+    const legacy: unknown = JSON.parse(localStorage.getItem(LEGACY_PIP_RECTS_STORAGE_KEY) || '{}');
+    if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return null;
+    const rect = Object.values(legacy).find(isPipRect);
+    if (!rect) return null;
+    const restored = clampPipRect(rect);
+    persistPipRect(restored);
+    return restored;
   } catch {
     return null;
   }
 }
 
-function persistPipRect(key: string, rect: PipRect) {
+function persistPipRect(rect: PipRect) {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(PIP_RECT_STORAGE_KEY) || '{}');
-    const rects = saved && typeof saved === 'object' && !Array.isArray(saved)
-      ? saved as Record<string, PipRect>
-      : {};
-    rects[key] = rect;
-    localStorage.setItem(PIP_RECT_STORAGE_KEY, JSON.stringify(rects));
+    localStorage.setItem(PIP_RECT_STORAGE_KEY, JSON.stringify(rect));
   } catch {
     // 私密模式或禁用存储时，画中画仍可正常使用。
   }
@@ -163,21 +171,232 @@ function displayKey(display: ActiveDisplay) {
 }
 
 export function FileDisplayModal() {
+  const t = useT();
   const displays = useStore((s) => s.activeDisplays);
-  return <>{displays.map((display, index) => (
-    <FileDisplayWindow
-      key={displayKey(display)}
-      active={display}
-      isTopmost={index === displays.length - 1}
-      zIndex={950 + index}
-    />
-  ))}</>;
+  const focusActiveDisplay = useStore((s) => s.focusActiveDisplay);
+  const closeActiveDisplay = useStore((s) => s.closeActiveDisplay);
+  const [pipRect, setPipRect] = useState<PipRect>(() => restorePipRect() ?? createPipRect());
+  const activeIdentity = displays.length ? activeDisplayIdentity(displays[displays.length - 1]) : null;
+  const tabOrderRef = useRef<string[]>([]);
+  const identities = displays.map(displayKey);
+  tabOrderRef.current = [
+    ...tabOrderRef.current.filter((key) => identities.includes(key)),
+    ...identities.filter((key) => !tabOrderRef.current.includes(key)),
+  ];
+  const tabs = [...displays].sort((a, b) =>
+    tabOrderRef.current.indexOf(displayKey(a)) - tabOrderRef.current.indexOf(displayKey(b)),
+  );
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    tabsRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeIdentity]);
+  const pipGestureRef = useRef<
+    | { type: 'move'; pointerX: number; pointerY: number; startX: number; startY: number }
+    | {
+      type: 'resize';
+      edge: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+      pointerX: number;
+      pointerY: number;
+      startX: number;
+      startY: number;
+      startWidth: number;
+      startHeight: number;
+    }
+    | null
+  >(null);
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const gesture = pipGestureRef.current;
+      if (!gesture) return;
+      if (e.buttons === 0) {
+        pipGestureRef.current = null;
+        return;
+      }
+      // 与 createPipRect 使用同一套视觉视口边界，避免拖到 Edge Android
+      // 底部工具栏下面（innerHeight 包含被工具栏覆盖的区域）。
+      const bounds = fixedViewportBounds();
+      if (gesture.type === 'move') {
+        setPipRect((rect) => {
+          const minX = bounds.left + PIP_EDGE_GAP;
+          const maxX = Math.max(minX, bounds.right - rect.width - PIP_EDGE_GAP);
+          const minY = bounds.top + PIP_EDGE_GAP;
+          const maxY = Math.max(minY, bounds.bottom - rect.height - PIP_EDGE_GAP);
+          return {
+            ...rect,
+            x: Math.min(maxX, Math.max(minX, gesture.startX + e.clientX - gesture.pointerX)),
+            y: Math.min(maxY, Math.max(minY, gesture.startY + e.clientY - gesture.pointerY)),
+          };
+        });
+        return;
+      }
+      setPipRect(() => {
+        const minX = bounds.left + PIP_EDGE_GAP;
+        const maxX = bounds.right - PIP_EDGE_GAP;
+        const minY = bounds.top + PIP_EDGE_GAP;
+        const maxY = bounds.bottom - PIP_EDGE_GAP;
+        const minWidth = Math.min(PIP_MIN_WIDTH, maxX - minX);
+        const minHeight = Math.min(PIP_MIN_HEIGHT, maxY - minY);
+        const deltaX = e.clientX - gesture.pointerX;
+        const deltaY = e.clientY - gesture.pointerY;
+        let x = gesture.startX;
+        let y = gesture.startY;
+        let width = gesture.startWidth;
+        let height = gesture.startHeight;
+
+        if (gesture.edge.endsWith('left')) {
+          x = Math.min(gesture.startX + gesture.startWidth - minWidth, Math.max(minX, gesture.startX + deltaX));
+          width = gesture.startX + gesture.startWidth - x;
+        } else {
+          width = Math.max(minWidth, Math.min(maxX - gesture.startX, gesture.startWidth + deltaX));
+        }
+        if (gesture.edge.startsWith('top')) {
+          y = Math.min(gesture.startY + gesture.startHeight - minHeight, Math.max(minY, gesture.startY + deltaY));
+          height = gesture.startY + gesture.startHeight - y;
+        } else {
+          height = Math.max(minHeight, Math.min(maxY - gesture.startY, gesture.startHeight + deltaY));
+        }
+        return { x, y, width, height };
+      });
+    };
+    const stopGesture = () => (pipGestureRef.current = null);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', stopGesture);
+    window.addEventListener('pointercancel', stopGesture);
+    window.addEventListener('blur', stopGesture);
+    return () => {
+      pipGestureRef.current = null;
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', stopGesture);
+      window.removeEventListener('pointercancel', stopGesture);
+      window.removeEventListener('blur', stopGesture);
+    };
+  }, []);
+
+  const startMove = (e: ReactPointerEvent<HTMLElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    pipGestureRef.current = {
+      type: 'move',
+      pointerX: e.clientX,
+      pointerY: e.clientY,
+      startX: pipRect.x,
+      startY: pipRect.y,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+
+  const startResize = (edge: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right') => (e: ReactPointerEvent<HTMLButtonElement>) => {
+    pipGestureRef.current = {
+      type: 'resize',
+      edge,
+      pointerX: e.clientX,
+      pointerY: e.clientY,
+      startX: pipRect.x,
+      startY: pipRect.y,
+      startWidth: pipRect.width,
+      startHeight: pipRect.height,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+
+  useEffect(() => {
+    if (displays.length) persistPipRect(pipRect);
+  }, [pipRect, displays.length]);
+
+  useEffect(() => {
+    const clamp = () => setPipRect((rect) => clampPipRect(rect));
+    window.addEventListener('resize', clamp);
+    window.visualViewport?.addEventListener('resize', clamp);
+    window.visualViewport?.addEventListener('scroll', clamp);
+    return () => {
+      window.removeEventListener('resize', clamp);
+      window.visualViewport?.removeEventListener('resize', clamp);
+      window.visualViewport?.removeEventListener('scroll', clamp);
+    };
+  }, []);
+
+  if (!displays.length) return null;
+  return createPortal(
+    <div
+      className="display-pip card"
+      style={{ left: pipRect.x, top: pipRect.y, width: pipRect.width, height: pipRect.height }}
+    >
+      <div
+        ref={tabsRef}
+        className="display-tabs" role="tablist" aria-label={t('display.view')}
+        onPointerDown={(e) => {
+          if ((e.target as HTMLElement).closest('.display-tab')) return;
+          pipGestureRef.current = { type: 'move', pointerX: e.clientX, pointerY: e.clientY, startX: pipRect.x, startY: pipRect.y };
+          e.currentTarget.setPointerCapture(e.pointerId);
+          e.preventDefault();
+        }}
+        onLostPointerCapture={() => (pipGestureRef.current = null)}
+      >
+        {tabs.map((display) => {
+          const tabTitle = display.title?.trim() || basenameOf(display.path);
+          const selected = activeDisplayIdentity(display) === activeIdentity;
+          return (
+            <div
+              key={displayKey(display)}
+              className={`display-tab ${selected ? 'active' : ''}`}
+              title={tabTitle}
+              aria-selected={selected}
+              role="tab"
+            >
+              <button className="display-tab-select" onClick={() => focusActiveDisplay(display)}>
+                <Icon name="file" size={13} />
+                <span>{tabTitle}</span>
+              </button>
+              <button
+                className="display-tab-close"
+                title={t('common.close')}
+                aria-label={t('common.close')}
+                onClick={() => closeActiveDisplay(display)}
+              >
+                <Icon name="x" size={12} />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {displays.map((display) => (
+        <FileDisplayWindow
+          key={displayKey(display)}
+          active={display}
+          visible={activeDisplayIdentity(display) === activeIdentity}
+          onMove={startMove}
+          onStopMove={() => (pipGestureRef.current = null)}
+        />
+      ))}
+      {(['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).map((edge) => (
+        <button
+          key={edge}
+          className={`display-pip-resize display-pip-resize-${edge}`}
+          title={t('display.resizePictureInPicture')}
+          aria-label={t('display.resizePictureInPicture')}
+          onPointerDown={startResize(edge)}
+          onLostPointerCapture={() => (pipGestureRef.current = null)}
+        />
+      ))}
+    </div>,
+    document.body,
+  );
 }
 
-function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDisplay; isTopmost: boolean; zIndex: number }) {
+function FileDisplayWindow({
+  active,
+  visible,
+  onMove,
+  onStopMove,
+}: {
+  active: ActiveDisplay;
+  visible: boolean;
+  onMove: (event: ReactPointerEvent<HTMLElement>) => void;
+  onStopMove: () => void;
+}) {
   const t = useT();
   const closeActiveDisplay = useStore((s) => s.closeActiveDisplay);
-  const focusActiveDisplay = useStore((s) => s.focusActiveDisplay);
   const consumeDisplaySubmissionAccess = useStore((s) => s.consumeDisplaySubmissionAccess);
   const submitDisplayMessage = useStore((s) => s.submitDisplayMessage);
   const [content, setContent] = useState<string | null>(null);
@@ -196,33 +415,17 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
   } | null>(null);
   const [htmlPreviewVersion, setHtmlPreviewVersion] = useState(0);
   const [textWrap, setTextWrap] = useState(true);
-  const [pipRect, setPipRect] = useState<PipRect>(createPipRect);
   const activeIdentity = activeDisplayIdentity(active);
   const contentRef = useRef<string | null>(null);
   const imageViewportRef = useRef<HTMLDivElement | null>(null);
   const htmlIframeRef = useRef<HTMLIFrameElement | null>(null);
   const submissionPendingRef = useRef(false);
-  const pipGestureRef = useRef<
-    | { type: 'move'; pointerX: number; pointerY: number; startX: number; startY: number }
-    | {
-      type: 'resize';
-      edge: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
-      pointerX: number;
-      pointerY: number;
-      startX: number;
-      startY: number;
-      startWidth: number;
-      startHeight: number;
-    }
-    | null
-  >(null);
   useLayoutEffect(() => {
     setLoadState('loading');
     setWorkspaceDir(null);
     contentRef.current = null;
     setContent(null);
     setTextWrap(true);
-    setPipRect(restorePipRect(activeIdentity, active.path) ?? createPipRect());
     setHtmlZoom(active.kind === 'html' ? restorePreviewZoom('html', activeIdentity, 1, active.path) : 1);
     setImageZoom(active.kind === 'image' ? restorePreviewZoom('image', activeIdentity, 1, active.path) : 1);
     setHtmlReady(false);
@@ -355,100 +558,12 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
     };
   }, [active]);
 
-  useEffect(() => {
-    const handlePointerMove = (e: PointerEvent) => {
-      const gesture = pipGestureRef.current;
-      if (!gesture) return;
-      if (e.buttons === 0) {
-        pipGestureRef.current = null;
-        return;
-      }
-      // 与 createPipRect 使用同一套视觉视口边界，避免拖到 Edge Android
-      // 底部工具栏下面（innerHeight 包含被工具栏覆盖的区域）。
-      const bounds = fixedViewportBounds();
-      if (gesture.type === 'move') {
-        setPipRect((rect) => {
-          const minX = bounds.left + PIP_EDGE_GAP;
-          const maxX = Math.max(minX, bounds.right - rect.width - PIP_EDGE_GAP);
-          const minY = bounds.top + PIP_EDGE_GAP;
-          const maxY = Math.max(minY, bounds.bottom - rect.height - PIP_EDGE_GAP);
-          return {
-            ...rect,
-            x: Math.min(maxX, Math.max(minX, gesture.startX + e.clientX - gesture.pointerX)),
-            y: Math.min(maxY, Math.max(minY, gesture.startY + e.clientY - gesture.pointerY)),
-          };
-        });
-        return;
-      }
-      setPipRect(() => {
-        const minX = bounds.left + PIP_EDGE_GAP;
-        const maxX = bounds.right - PIP_EDGE_GAP;
-        const minY = bounds.top + PIP_EDGE_GAP;
-        const maxY = bounds.bottom - PIP_EDGE_GAP;
-        const minWidth = Math.min(PIP_MIN_WIDTH, maxX - minX);
-        const minHeight = Math.min(PIP_MIN_HEIGHT, maxY - minY);
-        const deltaX = e.clientX - gesture.pointerX;
-        const deltaY = e.clientY - gesture.pointerY;
-        let x = gesture.startX;
-        let y = gesture.startY;
-        let width = gesture.startWidth;
-        let height = gesture.startHeight;
-
-        if (gesture.edge.endsWith('left')) {
-          x = Math.min(gesture.startX + gesture.startWidth - minWidth, Math.max(minX, gesture.startX + deltaX));
-          width = gesture.startX + gesture.startWidth - x;
-        } else {
-          width = Math.max(minWidth, Math.min(maxX - gesture.startX, gesture.startWidth + deltaX));
-        }
-        if (gesture.edge.startsWith('top')) {
-          y = Math.min(gesture.startY + gesture.startHeight - minHeight, Math.max(minY, gesture.startY + deltaY));
-          height = gesture.startY + gesture.startHeight - y;
-        } else {
-          height = Math.max(minHeight, Math.min(maxY - gesture.startY, gesture.startHeight + deltaY));
-        }
-        return { x, y, width, height };
-      });
-    };
-    const stopGesture = () => (pipGestureRef.current = null);
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', stopGesture);
-    window.addEventListener('pointercancel', stopGesture);
-    window.addEventListener('blur', stopGesture);
-    return () => {
-      pipGestureRef.current = null;
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', stopGesture);
-      window.removeEventListener('pointercancel', stopGesture);
-      window.removeEventListener('blur', stopGesture);
-    };
-  }, []);
-
   const title = active.title?.trim() || basenameOf(active.path);
   const ext = extensionOf(active.path);
-  const close = () => {
-    persistPipRect(activeIdentity, pipRect);
-    closeActiveDisplay(active);
-  };
-
 
   const openHtmlInNewPage = () => {
     if (!workspaceDir) return;
     window.open(previewUrl(active.path, workspaceDir), '_blank', 'noopener,noreferrer');
-  };
-
-  const startResize = (edge: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right') => (e: ReactPointerEvent<HTMLButtonElement>) => {
-    pipGestureRef.current = {
-      type: 'resize',
-      edge,
-      pointerX: e.clientX,
-      pointerY: e.clientY,
-      startX: pipRect.x,
-      startY: pipRect.y,
-      startWidth: pipRect.width,
-      startHeight: pipRect.height,
-    };
-    e.currentTarget.setPointerCapture(e.pointerId);
-    e.preventDefault();
   };
 
   const updateHtmlZoom = (update: (zoom: number) => number) => {
@@ -547,7 +662,6 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
             >
               <span className="spinner" style={{ width: 22, height: 22 }} aria-hidden="true" />
             </div>
-            {!isTopmost && <button className="display-html-focus-catcher" aria-label={title} onClick={() => focusActiveDisplay(active)} />}
             <iframe
               ref={htmlIframeRef}
               className={`display-iframe ${htmlReady ? 'ready' : ''}`}
@@ -599,16 +713,10 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
     <>
       <div
         className="modal-head display-modal-head"
-        onPointerDown={(e) => {
-          if ((e.target as HTMLElement).closest('button')) return;
-          pipGestureRef.current = { type: 'move', pointerX: e.clientX, pointerY: e.clientY, startX: pipRect.x, startY: pipRect.y };
-          e.currentTarget.setPointerCapture(e.pointerId);
-          e.preventDefault();
-        }}
-        onLostPointerCapture={() => (pipGestureRef.current = null)}
+        onPointerDown={onMove}
+        onLostPointerCapture={onStopMove}
       >
         <span className="display-modal-title">
-          <Icon name="file" size={15} />
           <span className="display-title-text">{title}</span>
         </span>
         <div className="display-head-actions">
@@ -647,7 +755,6 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
               <Icon name="open-in-new" size={17} />
             </button>
           )}
-          <button className="icon-btn" title={t('common.close')} onClick={close}><Icon name="x" size={17} /></button>
         </div>
       </div>
       <div className={`modal-body display-modal-body ${loadState === 'loading' ? '' : 'display-content-ready'}`}>
@@ -656,35 +763,10 @@ function FileDisplayWindow({ active, isTopmost, zIndex }: { active: ActiveDispla
     </>
   );
 
-  return createPortal(
-    <>
-      <div
-        key="display-container"
-        className="display-pip card"
-        onPointerDown={() => focusActiveDisplay(active)}
-        style={{ left: pipRect.x, top: pipRect.y, width: pipRect.width, height: pipRect.height, zIndex }}
-      >
-        <div
-          className="display-pip-drag-layer"
-          onPointerDown={() => focusActiveDisplay(active)}
-          onMouseDown={() => focusActiveDisplay(active)}
-          onTouchStart={() => focusActiveDisplay(active)}
-        >
-          {preview}
-        </div>
-        {(['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).map((edge) => (
-          <button
-            key={edge}
-            className={`display-pip-resize display-pip-resize-${edge}`}
-            title={t('display.resizePictureInPicture')}
-            aria-label={t('display.resizePictureInPicture')}
-            onPointerDown={startResize(edge)}
-            onLostPointerCapture={() => (pipGestureRef.current = null)}
-          />
-        ))}
-      </div>
-    </>,
-    document.body,
+  return (
+    <div className="display-tab-panel" hidden={!visible} role="tabpanel">
+      {preview}
+    </div>
   );
 }
 

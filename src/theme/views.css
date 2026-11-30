@@ -1729,15 +1729,89 @@
   background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
-.display-pip-drag-layer {
+.display-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 8px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--surface-2);
+  touch-action: none;
+  user-select: none;
+  cursor: move;
+}
+.display-tab {
+  display: flex;
+  align-items: center;
+  min-width: 88px;
+  max-width: 190px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  color: var(--text-secondary);
+  background: transparent;
+}
+.display-tab.active {
+  color: var(--text-primary);
+  border-color: var(--border-soft);
+  background: var(--surface);
+}
+.display-tab-select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 9px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.display-tab-select > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.display-tab-close {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.display-tab-close:hover {
+  background: var(--surface-3);
+}
+.display-tab-panel {
   min-height: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
   background: var(--surface);
 }
+.display-tab-panel[hidden] {
+  display: none;
+}
+.display-tab-panel:not([hidden]) > .display-modal-body {
+  animation: display-content-in 0.16s ease-out both;
+}
 .display-pip .display-modal-head {
-  padding: 9px 10px;
+  padding: 7px 10px;
   flex-wrap: nowrap;
   cursor: move;
   touch-action: none;
@@ -1884,6 +1958,7 @@
   to { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .display-tab-panel:not([hidden]) > .display-modal-body,
   .display-content-ready > * {
     animation: none;
   }
