@@ -510,7 +510,7 @@
   overflow: hidden;
   white-space: pre-line;
 }
-.wb-card .cmeta {
+.char-card .cmeta {
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
   opacity: 0.7;
@@ -592,6 +592,10 @@
 /* 技能卡片 = 现有 .list-item 样式 + 拖拽能力（无手柄，整卡可拖） */
 .list-item.sortable-skill {
   cursor: grab;
+  /* 文字区在上、操作按钮在下 */
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
   /* 允许普通纵向滚动；按住 250ms 不动时 TouchSensor 才接管排序。
      user-select / touch-callout 统一在 global.css 的「触屏长按 / 拖拽」里处理。 */
   touch-action: pan-y;
@@ -615,6 +619,10 @@
   gap: 8px;
   flex-shrink: 0;
   margin-left: auto;
+}
+/* 技能卡片的操作行位于文字下方，靠左排列 */
+.list-item.sortable-skill .skill-item-actions {
+  margin-left: 0;
 }
 .skill-item-actions .btn {
   min-height: 26px;

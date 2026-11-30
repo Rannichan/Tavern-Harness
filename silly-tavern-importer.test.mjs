@@ -9,7 +9,7 @@ const vite = await createServer({
 });
 after(() => vite.close());
 
-const { parseSillyTavernCardJson } = await vite.ssrLoadModule('/src/core/sillyTavernImporter.ts');
+const { parseSillyTavernCardJson, createTavernHarnessCharacterFile } = await vite.ssrLoadModule('/src/core/sillyTavernImporter.ts');
 
 const cardData = {
   name: 'JSON Character',
@@ -49,4 +49,37 @@ test('imports v3 JSON cards with top-level fields', () => {
 test('rejects invalid JSON and unrelated JSON objects', () => {
   assert.throws(() => parseSillyTavernCardJson('{invalid'), /不是合法的 JSON 文件/);
   assert.throws(() => parseSillyTavernCardJson('{"foo":"bar"}'), /未找到角色卡数据/);
+});
+
+test('round-trips Tavern Harness character share files', () => {
+  const payload = createTavernHarnessCharacterFile({
+    id: 42,
+    name: 'Shared Character',
+    prompt: 'Shared prompt.',
+    greeting: 'Hello!',
+    characterBook: '{"entries":[]}',
+    alternateGreetings: ['Second hello'],
+    avatarColorOrdinal: 3,
+    avatarDataUrl: 'data:image/png;base64,AA==',
+    enabledToolNames: ['roll_dice'],
+    isBuiltIn: true,
+    isTavernKeeper: true,
+    createdAt: 123,
+  });
+
+  assert.equal(payload.format, 'tavern-harness-character');
+  assert.equal('id' in payload.character, false);
+  assert.equal('isBuiltIn' in payload.character, false);
+  assert.equal('isTavernKeeper' in payload.character, false);
+
+  const parsed = parseSillyTavernCardJson(JSON.stringify(payload));
+  assert.equal(parsed.version, 'Tavern Harness');
+  assert.equal(parsed.character.name, 'Shared Character');
+  assert.equal(parsed.character.prompt, 'Shared prompt.');
+  assert.equal(parsed.character.greeting, 'Hello!');
+  assert.deepEqual(parsed.character.alternateGreetings, ['Second hello']);
+  assert.equal(parsed.character.characterBook, '{"entries":[]}');
+  assert.deepEqual(parsed.character.enabledToolNames, ['roll_dice']);
+  assert.equal(parsed.character.avatarDataUrl, 'data:image/png;base64,AA==');
+  assert.equal(parsed.character.isBuiltIn, false);
 });

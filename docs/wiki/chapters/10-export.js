@@ -23,11 +23,13 @@ window.WIKI.chapters.push({
       <li>成功提示会报数：<code>新角色 {n} 个、世界书 {n}、技能 {n} 个、对话 {n} 条</code>；导入内容分配<b>全新的独立工作目录</b>。</li>
     </ul>
 
-    <h3>⭐️ PNG/JSON 角色卡导入</h3>
+    <h3>⭐️ 角色卡 / 世界书 / 技能分享与导入</h3>
     <ul class="plain">
-      <li>入口在「角色工坊 → 👤 角色卡」页顶部「<b>PNG/JSON 导入</b>」。</li>
-      <li>支持 PNG 与 JSON 文件中的 <b>V2</b>、<b>V3</b> 角色卡；上限 20MB。</li>
-      <li>解析结果<b>先预填不落库</b>，检查确认后才保存；自动拆解人设分节（角色描述/性格/场景/示例对话/系统提示词）、多开场白（去重，取前 20 条）与内嵌世界书条目。</li>
+      <li>入口：「角色工坊 → 👤 角色卡」的「<b>导入角色卡</b>」、「📖 世界书」的「<b>导入世界书</b>」、「🛠 技能表」的「<b>导入技能</b>」。</li>
+      <li>角色卡支持 SillyTavern PNG / JSON（V2、V3）与 Tavern Harness 角色卡 JSON；世界书支持 SillyTavern World Info 与 Tavern Harness 世界书 JSON，均自动识别格式（角色卡上限 20MB）。</li>
+      <li>技能导入会打开详情弹窗并预填内容；技能不可重名，重名时必须先修改名称才能保存导入。</li>
+      <li>每张角色卡 / 世界书 / 技能卡片都有分享按钮（位于删除按钮左侧），以 Tavern Harness JSON 导出并保存为文件。</li>
+      <li>解析结果<b>先预填不落库</b>，检查确认后才保存；角色卡会自动拆解人设分节（角色描述/性格/场景/示例对话/系统提示词）、多开场白（去重，取前 20 条）与内嵌世界书条目。</li>
     </ul>
 
     <div class="co co-note reveal"><span class="co-ic">🎁</span><div class="co-body">把 JSON 发给朋友，对方按上面的流程还原整个世界后即可继续游玩。同时我们也兼容 SillyTavern 的 PNG 生态。</div></div>

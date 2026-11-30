@@ -5,6 +5,37 @@
 // - 对象映射：{ "0": {...}, "1": {...} }（SillyTavern 导出格式）
 // - 数组：[{...}, {...}]（Character Book 格式）
 // 输出统一为角色卡 Character Book JSON，字段标准与角色卡知识库完全一致。
+// 同时支持 Tavern Harness 分享的世界书 JSON（format = tavern-harness-world-book）。
+
+import type { WorldBook } from '../types/models';
+import { characterBookEntryStats } from './characterBook';
+
+export const TAVERN_HARNESS_WORLDBOOK_FORMAT = 'tavern-harness-world-book';
+
+export interface TavernHarnessWorldBookFile {
+  format: typeof TAVERN_HARNESS_WORLDBOOK_FORMAT;
+  version: number;
+  appName: 'Tavern Harness';
+  exportedAt: number;
+  /** 不含数据库 id / 内置标记，导入时一律作为普通世界书新建 */
+  worldBook: Pick<WorldBook, 'name' | 'content' | 'characterBook' | 'createdAt'>;
+}
+
+/** 生成分享用的 Tavern Harness 世界书 JSON（由 UI 再保存为文件）。 */
+export function createTavernHarnessWorldBookFile(book: WorldBook): TavernHarnessWorldBookFile {
+  return {
+    format: TAVERN_HARNESS_WORLDBOOK_FORMAT,
+    version: 1,
+    appName: 'Tavern Harness',
+    exportedAt: Date.now(),
+    worldBook: {
+      name: book.name,
+      content: book.content,
+      characterBook: book.characterBook,
+      createdAt: book.createdAt,
+    },
+  };
+}
 
 export interface ParsedSillyTavernWorldBook {
   /** 世界书名（优先取 JSON 的 name，否则回退到文件名） */
@@ -151,9 +182,48 @@ export function parseSillyTavernWorldInfoJson(raw: string, fallbackName = 'Impor
   };
 }
 
-/** 读取并解析 SillyTavern 世界书 JSON 文件（不落库，由 UI 预填后确认保存）。 */
-export async function parseSillyTavernWorldInfoFile(file: File, fallbackName?: string): Promise<ParsedSillyTavernWorldBook> {
+/** 解析并校验 Tavern Harness 世界书分享文件。 */
+function buildTavernHarnessWorldBookDraft(json: unknown, fallbackName: string): ParsedSillyTavernWorldBook {
+  const root = asRecord(json);
+  const book = asRecord(root?.worldBook);
+  if (!root || root.format !== TAVERN_HARNESS_WORLDBOOK_FORMAT || !book) {
+    throw new Error('不是 Tavern Harness 世界书文件');
+  }
+  const name = stringValue(book.name).trim() || fallbackName.trim() || 'Imported world book';
+  const content = stringValue(book.content);
+  const characterBook = typeof book.characterBook === 'string' ? book.characterBook : '';
+  const stats = characterBookEntryStats(characterBook);
+  return {
+    name,
+    content,
+    characterBook,
+    entryCount: stats.total,
+    enabledEntryCount: stats.enabled,
+  };
+}
+
+/** 解析世界书 JSON；自动识别 SillyTavern World Info 与 Tavern Harness 分享文件。 */
+export function parseWorldBookJson(raw: string, fallbackName = 'Imported world book'): ParsedSillyTavernWorldBook {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    throw new Error('Invalid JSON');
+  }
+  if (asRecord(json)?.format === TAVERN_HARNESS_WORLDBOOK_FORMAT) {
+    return buildTavernHarnessWorldBookDraft(json, fallbackName);
+  }
+  return parseSillyTavernWorldInfoJson(raw, fallbackName);
+}
+
+/** 读取世界书文件并解析（不落库，由 UI 预填后确认保存）。 */
+export async function parseWorldBookFile(file: File, fallbackName?: string): Promise<ParsedSillyTavernWorldBook> {
   const raw = await file.text();
   const fileFallback = file.name.replace(/\.json$/i, '').trim();
-  return parseSillyTavernWorldInfoJson(raw, fileFallback || fallbackName);
+  return parseWorldBookJson(raw, fileFallback || fallbackName);
+}
+
+/** 读取并解析 SillyTavern 世界书 JSON 文件（兼容旧调用）。 */
+export async function parseSillyTavernWorldInfoFile(file: File, fallbackName?: string): Promise<ParsedSillyTavernWorldBook> {
+  return parseWorldBookFile(file, fallbackName);
 }

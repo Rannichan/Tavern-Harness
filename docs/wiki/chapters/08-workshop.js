@@ -12,7 +12,8 @@ window.WIKI.chapters.push({
       <li><b>可编辑字段</b>：头像、角色名称、人设 Prompt、开场白 Greeting、启用技能。</li>
       <li><b>多开场白</b>：「添加开场白」可建备用版本，<span class="mono">每次新对话随机选择一条</span>。</li>
       <li><b>角色知识库（Character Book）</b>：角色编辑页的「知识库」标签支持 SillyTavern 风格的 Character Book JSON 结构与字段，用于为角色配置按关键词检索的背景知识。</li>
-      <li><b>PNG/JSON 自动导入</b>：导入 SillyTavern PNG 或 JSON 角色卡时，如其中包含 Character Book，会自动导入并随该角色启用。</li>
+      <li><b>导入角色卡</b>：支持 SillyTavern PNG / JSON 角色卡（V2 / V3）与 Tavern Harness 分享的角色卡 JSON，自动识别格式；如包含 Character Book，会自动导入并随该角色启用。解析结果先预填，确认后才保存。</li>
+      <li><b>分享角色卡</b>：角色卡右下角的分享按钮（删除按钮左侧）会以 Tavern Harness JSON 导出当前角色卡并保存为文件。</li>
       <li><b>内置角色</b>「酒馆老板」默认置顶；名称、人设、开场白、头像、知识库均为内置内容<b>不可编辑</b>，且受保护不可删除。编辑页的「启用技能」按<b>自定义 / 内置</b>分组：内置技能恒为勾选且置灰不可改，只有自定义技能可开关。</li>
       <li>技能默认对新角色<b>未启用</b>——去编辑角色的「启用技能」里勾选生效；角色卡外部只显示已启用的技能<b>数量</b>。</li>
     </ul>
@@ -22,6 +23,8 @@ window.WIKI.chapters.push({
       <li>内置世界书「酒馆经营手册（精华版）」默认置顶且<b>完全只读</b>：名称、内容、知识库都不可编辑，也不可删除；每次启动会自动同步为内置版本。开发者可在 <code>src/assets/tavern-handbook.md</code> 直接维护默认文案。</li>
       <li>其他世界书可编辑字段：<code>世界书名</code> + <code>世界书内容</code>；全部支持 Markdown 渲染预览。</li>
       <li>内容会在系统提示词中以 <code>=== 世界书 ===</code> 分节附加在人设后，可<b>按会话绑定</b>。</li>
+      <li><b>导入世界书</b>：支持 SillyTavern 世界书（World Info / Lorebook）JSON 与 Tavern Harness 分享的世界书 JSON，自动识别格式。</li>
+      <li><b>分享世界书</b>：世界书卡片上的分享按钮（删除按钮左侧）会以 Tavern Harness JSON 导出并保存为文件。</li>
       <li>SillyTavern PNG 角色卡内嵌世界书导入时会自动解析为条目文本。</li>
     </ul>
 
@@ -29,6 +32,8 @@ window.WIKI.chapters.push({
     <ul class="plain">
       <li>分组：自定义技能（导入来源带「导入」标签）/ 内置技能（不可修改）；支持<b>拖拽排序</b>。</li>
       <li>卡片显示名称 / 描述 / 实现类型；「详情」弹窗展示描述、参数 Schema、声明式实现与原始 OpenAI Tool JSON。</li>
+      <li><b>导入技能</b>：「导入技能」选择 Tavern Harness 技能卡 JSON 后，会打开详情弹窗并预填内容；技能不可重名，名称冲突时必须先改名才能导入。</li>
+      <li><b>分享技能</b>：技能卡片上的分享按钮（删除按钮左侧）会以 Tavern Harness JSON 导出并保存为文件。</li>
       <li><b>内置技能受保护</b>：不可删除，使用 <code>update_skill</code> 修改亦被拒。</li>
     </ul>
     <div class="tbl-wrap"><table>

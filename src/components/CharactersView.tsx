@@ -21,8 +21,10 @@ import {
 import type { NpcCharacter, WorldBook, McpTool } from '../types/models';
 import { Avatar, Icon, MasonryGrid, Markdown, Modal } from './shared';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
-import { parseSillyTavernCardFile } from '../core/sillyTavernImporter';
-import { parseSillyTavernWorldInfoFile } from '../core/sillyTavernWorldInfo';
+import { createTavernHarnessCharacterFile, parseCharacterCardFile } from '../core/sillyTavernImporter';
+import { createTavernHarnessWorldBookFile, parseWorldBookFile } from '../core/sillyTavernWorldInfo';
+import { createTavernHarnessSkillFile, parseSkillFile } from '../core/skillArchive';
+import { saveJsonFile } from '../core/fileDownload';
 import { characterBookEntryStats } from '../core/characterBook';
 import { textPreview } from '../core/textPreview';
 import { AVATAR_STORAGE_SIZE, shrinkAvatarDataUrl } from '../core/avatarThumbnail';
@@ -50,8 +52,29 @@ function invalidJsonLine(value: string): number | null {
 // 内置角色「酒馆老板」恒为启用的内置技能
 const ALL_DEFAULT_SKILLS: string[] = [...ALL_BUILTIN_TOOL_NAMES];
 
+/** 分享文件建议名：使用对象名 + 类型，去掉路径/文件名非法字符。 */
+function exportFileName(name: string, kind: string): string {
+  const safe = name.trim().replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) || 'tavern-harness';
+  return `${safe}-${kind}.json`;
+}
+
+/** 统一的 Tavern Harness JSON 分享流程：保存文件并提示结果。 */
+function useShare() {
+  const addToast = useStore((s) => s.addToast);
+  const t = useT();
+  return async (payload: unknown, fileName: string, name: string) => {
+    try {
+      const result = await saveJsonFile(payload, fileName);
+      if (result === 'canceled') addToast(t('toast.exportCanceled'));
+      else addToast(t('toast.shared', { name }));
+    } catch (e) {
+      addToast(t('toast.shareFailed', { msg: (e as Error).message }), 'error');
+    }
+  };
+}
+
 // ============================================================
-// 角色工坊（NPC 管理 / Lorebook / 技能表 / PNG/JSON 导入）
+// 角色工坊（NPC 管理 / Lorebook / 技能表 / 导入与分享）
 // 说明：角色卡导入只解析不落库，打开「新建角色」表单预填，
 //       由用户手动点保存
 // ============================================================
@@ -92,7 +115,7 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
 
   const handleImport = async (file: File) => {
     try {
-      const draft = await parseSillyTavernCardFile(file);
+      const draft = await parseCharacterCardFile(file);
       const avatarDataUrl = await shrinkAvatarDataUrl(draft.character.avatarDataUrl, AVATAR_STORAGE_SIZE);
       setEditing({ ...draft.character, avatarDataUrl, id: undefined });
       setIsNew(true);
@@ -173,6 +196,7 @@ function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; o
   const addToast = useStore((s) => s.addToast);
   const tools = useStore((s) => s.tools);
   const t = useT();
+  const share = useShare();
   const [pendingDelete, setPendingDelete] = useState<NpcCharacter | null>(null);
 
   /** 启用的技能数量：只统计仍然存在的技能，避免已删除技能留下计数。 */
@@ -192,12 +216,9 @@ function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; o
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <span className="group-label" style={{ margin: 0 }}>{t('workshop.charCount', { n: npcs.length })}</span>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button data-manual-two-target="png-import" className="btn btn-sm" onClick={onImportCard} title={t('workshop.pngImportTip')}>
-            <img className="btn-logo-icon" src="/sillytavern-logo.png" alt="" /> {t('workshop.pngImport')}
-          </button>
           <button
             data-manual-two-target="new-character"
-            className="btn btn-primary btn-sm"
+            className="btn btn-sm"
             onClick={() =>
               onEdit(
                 {
@@ -217,6 +238,9 @@ function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; o
           >
             <Icon name="plus" size={13} /> {t('workshop.newChar')}
           </button>
+          <button data-manual-two-target="png-import" className="btn btn-primary btn-sm" onClick={onImportCard} title={t('workshop.importCharTip')}>
+            <img className="btn-logo-icon" src="/sillytavern-logo.png" alt="" /> {t('workshop.importChar')}
+          </button>
         </div>
       </div>
       <MasonryGrid>
@@ -229,11 +253,16 @@ function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; o
             </div>
             <div className="cgreet">{textPreview(n.greeting) || t('workshop.noGreeting')}</div>
             {/* 技能区固定渲染（哪怕无技能），保证所有卡片高度一致：只显示启用数量 */}
-            <div className="cskil">
-              <span className="skill-tag">{t('workshop.charSkillCount', { n: enabledSkillCount(n) })}</span>
-            </div>
+            <div className="cmeta">{t('workshop.charSkillCount', { n: enabledSkillCount(n) })}</div>
             <div className="cactions">
               <button className="btn btn-sm" onClick={() => onEdit(n, false)}><Icon name="settings" size={12} /> {t('workshop.browseEdit')}</button>
+              <button
+                className="btn btn-sm"
+                onClick={() => void share(createTavernHarnessCharacterFile(n), exportFileName(n.name, 'character'), n.name)}
+                title={t('workshop.shareCharTip')}
+              >
+                <Icon name="share" size={12} />
+              </button>
               <button className="btn btn-sm btn-danger" onClick={() => setPendingDelete(n)} disabled={n.isBuiltIn} title={n.isBuiltIn ? t('workshop.protectedTip') : t('common.delete')}>
                 <Icon name="trash" size={12} />
               </button>
@@ -562,6 +591,7 @@ function WorldBookList({ books, onChanged }: {
 }) {
   const addToast = useStore((s) => s.addToast);
   const t = useT();
+  const share = useShare();
   const [editing, setEditing] = useState<WorldBookDraft | null>(null);
   const [editorTab, setEditorTab] = useState<'worldbook' | 'knowledge'>('worldbook');
   const [pendingDelete, setPendingDelete] = useState<WorldBook | null>(null);
@@ -618,7 +648,7 @@ function WorldBookList({ books, onChanged }: {
 
   const importWorldInfo = async (file: File) => {
     try {
-      const imported = await parseSillyTavernWorldInfoFile(file, t('workshop.importedWbName'));
+      const imported = await parseWorldBookFile(file, t('workshop.importedWbName'));
       // 与 PNG 角色卡导入一致：只预填草稿，由用户确认后保存。
       openEditor({
         name: imported.name,
@@ -649,11 +679,11 @@ function WorldBookList({ books, onChanged }: {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <span className="group-label" style={{ margin: 0 }}>{t('workshop.wbCount', { n: books.length })}</span>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn btn-sm" onClick={() => jsonFileRef.current?.click()} title={t('workshop.jsonImportTip')}>
-            <img className="btn-logo-icon" src="/sillytavern-logo.png" alt="" /> {t('workshop.jsonImport')}
-          </button>
-          <button className="btn btn-primary btn-sm" onClick={() => openEditor({ name: '', content: '', imageUri: null, createdAt: Date.now() })}>
+          <button className="btn btn-sm" onClick={() => openEditor({ name: '', content: '', imageUri: null, createdAt: Date.now() })}>
             <Icon name="plus" size={13} /> {t('workshop.newWb')}
+          </button>
+          <button className="btn btn-primary btn-sm" onClick={() => jsonFileRef.current?.click()} title={t('workshop.importWbTip')}>
+            <img className="btn-logo-icon" src="/sillytavern-logo.png" alt="" /> {t('workshop.importWb')}
           </button>
         </div>
       </div>
@@ -693,6 +723,13 @@ function WorldBookList({ books, onChanged }: {
               <div className="cmeta">{meta}</div>
               <div className="cactions">
                 <button className="btn btn-sm" onClick={() => openEditor(b)}><Icon name="settings" size={12} /> {t('workshop.browseEdit')}</button>
+                <button
+                  className="btn btn-sm"
+                  onClick={() => void share(createTavernHarnessWorldBookFile(b), exportFileName(b.name, 'worldbook'), b.name)}
+                  title={t('workshop.shareWbTip')}
+                >
+                  <Icon name="share" size={12} />
+                </button>
                 <button
                   className="btn btn-sm btn-danger"
                   onClick={() => setPendingDelete(b)}
@@ -904,10 +941,13 @@ function SkillList() {
   const tools = useStore((s) => s.tools);
   const addToast = useStore((s) => s.addToast);
   const t = useT();
+  const share = useShare();
   const refresh = useStore((s) => s.refreshTools);
   const refreshNpcs = useStore((s) => s.refreshNpcs);
   const [pendingDelete, setPendingDelete] = useState<McpTool | null>(null);
   const [detail, setDetail] = useState<McpTool | null>(null);
+  const [importDraft, setImportDraft] = useState<McpTool | null>(null);
+  const importRef = useRef<HTMLInputElement>(null);
 
   const [custom, setCustom] = useState<McpTool[]>([]);
   const [builtin, setBuiltin] = useState<McpTool[]>([]);
@@ -936,6 +976,18 @@ function SkillList() {
     });
     await Promise.all([refresh(), refreshNpcs()]);
     addToast(t('toast.skillDeleted'));
+  };
+
+  const importSkill = async (file: File) => {
+    try {
+      const parsed = await parseSkillFile(file);
+      setImportDraft({
+        ...parsed,
+        displayOrder: tools.length + 1,
+      });
+    } catch (e) {
+      addToast(t('toast.skillImportFailed', { msg: (e as Error).message }), 'error');
+    }
   };
 
   /** 拖拽结束：仅在同一分组内重排（各组用独立的 SortableContext），随后持久化 */
@@ -991,15 +1043,39 @@ function SkillList() {
       } catch { impl = 'invalid'; }
     }
     return (
-      <SkillSortItem key={tt.name} tool={tt} desc={desc} impl={impl} onDetail={() => setDetail(tt)} onDelete={() => setPendingDelete(tt)} />
+      <SkillSortItem
+        key={tt.name}
+        tool={tt}
+        desc={desc}
+        impl={impl}
+        onDetail={() => setDetail(tt)}
+        onShare={() => void share(createTavernHarnessSkillFile(tt), exportFileName(tt.name, 'skill'), tt.name)}
+        onDelete={() => setPendingDelete(tt)}
+      />
     );
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div className="skill-sort-hint">
-        <Icon name="sort" size={12} /> {t('workshop.sortHint')}
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <div className="skill-sort-hint">
+          <Icon name="sort" size={12} /> {t('workshop.sortHint')}
+        </div>
+        <button className="btn btn-primary btn-sm" onClick={() => importRef.current?.click()} title={t('workshop.importSkillTip')}>
+          <Icon name="import" size={12} /> {t('workshop.importSkill')}
+        </button>
       </div>
+      <input
+        ref={importRef}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void importSkill(f);
+          e.target.value = '';
+        }}
+      />
       {groupConfig.map((g) => (
         <div key={g.key} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span className="group-label">{t(g.labelKey, { n: g.items.length })}</span>
@@ -1013,6 +1089,7 @@ function SkillList() {
         </div>
       ))}
       {detail && <SkillDetailModal tool={detail} onClose={() => setDetail(null)} />}
+      {importDraft && <SkillDetailModal tool={importDraft} onClose={() => setImportDraft(null)} />}
       {pendingDelete && (
         <DeleteConfirmDialog
           title={t('workshop.deleteSkillTitle')}
@@ -1031,12 +1108,14 @@ function SkillSortItem({
   desc,
   impl,
   onDetail,
+  onShare,
   onDelete,
 }: {
   tool: McpTool;
   desc: string;
   impl: string;
   onDetail: () => void;
+  onShare: () => void;
   onDelete: () => void;
 }) {
   const t = useT();
@@ -1055,9 +1134,9 @@ function SkillSortItem({
       {...attributes}
       {...listeners}
     >
-      <div className="tool-type-icon">{tool.isBuiltIn ? '🧰' : '⚙️'}</div>
       <div className="l-main">
         <div className="l-title">
+          <span className="tool-type-icon">{tool.isBuiltIn ? '🧰' : '⚙️'}</span>
           <span className="skill-card-name">{tool.name}</span>
           {tool.isBuiltIn
             ? <span className="tag">{t('common.builtin')}</span>
@@ -1069,6 +1148,9 @@ function SkillSortItem({
       <div className="skill-item-actions">
         <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onDetail(); }} title={t('workshop.viewDetails')}>
           <Icon name="file" size={12} /> {t('workshop.viewDetails')}
+        </button>
+        <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onShare(); }} title={t('workshop.shareSkillTip')}>
+          <Icon name="share" size={12} />
         </button>
         <button className="btn btn-sm btn-danger" onClick={(e) => { e.stopPropagation(); onDelete(); }} disabled={tool.isBuiltIn}>
           <Icon name="trash" size={12} />
@@ -1083,7 +1165,10 @@ function SkillSortItem({
 function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => void }) {
   const t = useT();
   const refreshTools = useStore((s) => s.refreshTools);
+  const addToast = useStore((s) => s.addToast);
   const editable = !tool.isBuiltIn;
+  /** 导入草稿没有数据库 id；保存时按新增技能处理。 */
+  const isImport = tool.id == null;
   let parsed: { function?: { name?: string; description?: string; parameters?: unknown } } | null = null;
   try {
     parsed = JSON.parse(tool.jsonContent) as { function?: { name?: string; description?: string; parameters?: unknown } };
@@ -1103,6 +1188,27 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
   const [parametersText, setParametersText] = useState(() => JSON.stringify(initialParameters, null, 2));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [nameConflict, setNameConflict] = useState(false);
+
+  // 导入时实时检查重名：必须改名后才能保存（保存时仍会再查一次，避免竞态）。
+  useEffect(() => {
+    if (!isImport) {
+      setNameConflict(false);
+      return;
+    }
+    let cancelled = false;
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setNameConflict(false);
+      return;
+    }
+    void db.tools.where('name').equals(trimmed).first().then((existing) => {
+      if (!cancelled) setNameConflict(Boolean(existing));
+    }).catch(() => {
+      if (!cancelled) setNameConflict(false);
+    });
+    return () => { cancelled = true; };
+  }, [name, isImport]);
 
   const schema = useMemo(() => {
     try {
@@ -1130,6 +1236,10 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
       setError(t('workshop.skillDescriptionLong'));
       return;
     }
+    if (isImport && nameConflict) {
+      setError(t('workshop.skillNameExists'));
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -1139,6 +1249,21 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
         return;
       }
       const updated = { ...tool, name, jsonContent: rawJson! };
+      if (isImport) {
+        const { id: _id, ...rest } = updated;
+        void _id;
+        await db.tools.add({
+          ...rest,
+          isBuiltIn: false,
+          origin: 'imported',
+          createdAt: Date.now(),
+          displayOrder: (await db.tools.count()) + 1,
+        });
+        await refreshTools();
+        addToast(t('toast.skillImported', { name }));
+        onClose();
+        return;
+      }
       await db.transaction('rw', db.tools, db.npcs, async () => {
         await db.tools.put(updated);
         if (name !== tool.name) {
@@ -1161,7 +1286,7 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
     <Modal onClose={onClose}>
       <div className="modal-head">
         <span className="typo-dialog-title">
-          {t('workshop.skillDetails')}
+          {isImport ? t('workshop.importSkillTitle') : t('workshop.skillDetails')}
           {tool.isBuiltIn && <span className="tag" style={{ marginLeft: 8 }}>{t('common.builtin')}</span>}
           {!tool.isBuiltIn && execType !== 'native' && <span className="tag" style={{ marginLeft: 8 }}>{t('workshop.implType', { t: execType })}</span>}
         </span>
@@ -1170,7 +1295,12 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
       <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div className="field">
           <label>{t('workshop.skillName')}</label>
-          {editable ? <input className="input" value={name} onChange={(e) => setName(e.target.value)} /> : <div className="skill-detail-text">{name}</div>}
+          {editable ? (
+            <>
+              <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
+              {isImport && nameConflict && <div className="field-hint text-danger">{t('workshop.skillNameExists')}</div>}
+            </>
+          ) : <div className="skill-detail-text">{name}</div>}
         </div>
         <div className="field">
           <label>{t('workshop.skillDescription')}</label>
@@ -1192,7 +1322,13 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
       </div>
       <div className="modal-foot">
         <button className="btn" onClick={onClose}>{t('common.cancel')}</button>
-        <button className="btn btn-primary" disabled={!editable || saving} onClick={() => void save()}>{t('common.save')}</button>
+        <button
+          className="btn btn-primary"
+          disabled={!editable || saving || (isImport && nameConflict)}
+          onClick={() => void save()}
+        >
+          {isImport ? t('workshop.importSkillAction') : t('common.save')}
+        </button>
       </div>
     </Modal>
   );

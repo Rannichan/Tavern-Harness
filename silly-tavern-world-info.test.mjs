@@ -9,7 +9,7 @@ const vite = await createServer({
 });
 after(() => vite.close());
 
-const { parseSillyTavernWorldInfoJson } = await vite.ssrLoadModule('/src/core/sillyTavernWorldInfo.ts');
+const { parseSillyTavernWorldInfoJson, parseWorldBookJson, createTavernHarnessWorldBookFile } = await vite.ssrLoadModule('/src/core/sillyTavernWorldInfo.ts');
 const { retrieveCharacterBookContext } = await vite.ssrLoadModule('/src/core/characterBook.ts');
 
 const messages = [{ role: 'user', content: 'Tell me about the capital and its guard.' }];
@@ -91,4 +91,32 @@ test('rejects invalid or empty world info JSON', () => {
   assert.throws(() => parseSillyTavernWorldInfoJson('{invalid'));
   assert.throws(() => parseSillyTavernWorldInfoJson(JSON.stringify({ name: 'No entries' })));
   assert.throws(() => parseSillyTavernWorldInfoJson(JSON.stringify({ entries: [{ key: ['x'], content: ' ' }] })));
+});
+
+test('round-trips Tavern Harness world book share files', () => {
+  const characterBook = JSON.stringify({
+    name: 'Shared Lorebook',
+    entries: [
+      { keys: ['harbor'], content: 'Harbor lore.', enabled: true },
+      { keys: ['ruins'], content: 'Ruins lore.', enabled: false },
+    ],
+  }, null, 2);
+  const payload = createTavernHarnessWorldBookFile({
+    id: 7,
+    name: 'Shared Lorebook',
+    content: 'Shared world content.',
+    characterBook,
+    imageUri: null,
+    isBuiltIn: true,
+    createdAt: 123,
+  });
+
+  assert.equal(payload.format, 'tavern-harness-world-book');
+
+  const parsed = parseWorldBookJson(JSON.stringify(payload), 'Fallback');
+  assert.equal(parsed.name, 'Shared Lorebook');
+  assert.equal(parsed.content, 'Shared world content.');
+  assert.equal(parsed.entryCount, 2);
+  assert.equal(parsed.enabledEntryCount, 1);
+  assert.equal(parsed.characterBook, characterBook);
 });

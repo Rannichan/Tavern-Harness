@@ -1,6 +1,36 @@
 import type { NpcCharacter } from '../types/models';
 
 // ============================================================
+// Tavern Harness 角色卡分享（JSON）
+// ============================================================
+
+export const TAVERN_HARNESS_CHARACTER_FORMAT = 'tavern-harness-character';
+
+export interface TavernHarnessCharacterFile {
+  format: typeof TAVERN_HARNESS_CHARACTER_FORMAT;
+  version: number;
+  appName: 'Tavern Harness';
+  exportedAt: number;
+  /** 不含数据库自增 id 与内置标记，导入时一律作为普通角色卡新建 */
+  character: Omit<NpcCharacter, 'id' | 'isBuiltIn' | 'isTavernKeeper'>;
+}
+
+/** 生成分享用的 Tavern Harness 角色卡 JSON（由 UI 再保存为文件）。 */
+export function createTavernHarnessCharacterFile(npc: NpcCharacter): TavernHarnessCharacterFile {
+  const { id: _id, isBuiltIn: _isBuiltIn, isTavernKeeper: _isTavernKeeper, ...character } = npc;
+  void _id;
+  void _isBuiltIn;
+  void _isTavernKeeper;
+  return {
+    format: TAVERN_HARNESS_CHARACTER_FORMAT,
+    version: 1,
+    appName: 'Tavern Harness',
+    exportedAt: Date.now(),
+    character,
+  };
+}
+
+// ============================================================
 // SillyTavern PNG / JSON 角色卡导入（chara v2 / ccv3）
 // ============================================================
 // 依据官方规范实现：
@@ -322,13 +352,60 @@ function buildCardDraft(data: StEnvelope, fallbackAvatar: string | null, detecte
   };
 }
 
-/** 解析 JSON 角色卡为表单草稿，字段处理与 PNG 角色卡一致。 */
+/** 解析并校验 Tavern Harness 角色卡分享文件。 */
+function buildTavernHarnessCardDraft(json: unknown): ParsedSillyTavernCard {
+  const envelope = asRecord(json);
+  const character = asRecord(envelope?.character);
+  if (!envelope || envelope.format !== TAVERN_HARNESS_CHARACTER_FORMAT || !character) {
+    throw new Error('不是 Tavern Harness 角色卡文件');
+  }
+  const name = stringField(character.name).trim();
+  if (!name) throw new Error('未找到角色卡数据');
+  const alternateGreetings = Array.isArray(character.alternateGreetings)
+    ? character.alternateGreetings.filter((value): value is string => typeof value === 'string')
+    : [];
+  const enabledToolNames = Array.isArray(character.enabledToolNames)
+    ? character.enabledToolNames.filter((value): value is string => typeof value === 'string')
+    : [];
+  const avatarColorOrdinal = Number(character.avatarColorOrdinal);
+  const createdAt = Number(character.createdAt);
+  return {
+    version: 'Tavern Harness',
+    character: {
+      name,
+      prompt: stringField(character.prompt),
+      greeting: stringField(character.greeting),
+      characterBook: typeof character.characterBook === 'string' ? character.characterBook : undefined,
+      alternateGreetings,
+      avatarColorOrdinal: Number.isFinite(avatarColorOrdinal) ? avatarColorOrdinal : 0,
+      avatarDataUrl: typeof character.avatarDataUrl === 'string' ? character.avatarDataUrl : null,
+      enabledToolNames,
+      isBuiltIn: false,
+      createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
+    },
+  };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function stringField(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** 解析 JSON 角色卡为表单草稿；自动识别 SillyTavern（v2 / v3）与 Tavern Harness 分享文件。 */
 export function parseSillyTavernCardJson(text: string): ParsedSillyTavernCard {
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
     throw new Error('不是合法的 JSON 文件');
+  }
+  if (asRecord(json)?.format === TAVERN_HARNESS_CHARACTER_FORMAT) {
+    return buildTavernHarnessCardDraft(json);
   }
   const data = normalizeCard(json);
   if (!data) throw new Error('未找到角色卡数据');
@@ -345,4 +422,9 @@ export async function parseSillyTavernCardFile(file: File): Promise<ParsedSillyT
   const parsed = parsePngChara(buffer);
   if (!parsed) throw new Error('未找到角色卡数据（ccv3 / chara）');
   return buildCardDraft(parsed.data, pngToDataUrl(buffer), parsed.key === 'ccv3' ? 'v3' : 'v2');
+}
+
+/** 统一角色卡文件导入：PNG（SillyTavern）或 JSON（SillyTavern / Tavern Harness）。 */
+export function parseCharacterCardFile(file: File): Promise<ParsedSillyTavernCard> {
+  return parseSillyTavernCardFile(file);
 }
