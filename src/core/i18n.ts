@@ -112,6 +112,9 @@ const MESSAGES: Record<LangKey, Record<string, string>> = {
     'gameplay.importSummary': '选择游戏 JSON 文件后，将自动创建所需角色、世界书、技能与对话；若文件包含对话历史，会一并重建。名称相同的角色 / 世界书 / 技能会创建副本（不覆盖已有数据），会话始终新建。',
     'gameplay.chooseFile': '选择游戏 JSON 文件…',
     'gameplay.invalidFile': '所选文件不是有效的游戏 JSON',
+    'gameplay.foreignArchive.character': '所选文件是角色卡，请到「角色工坊 → 角色卡」页点击「导入角色卡」导入',
+    'gameplay.foreignArchive.worldbook': '所选文件是世界书，请到「角色工坊 → 世界书」页点击「导入世界书」导入',
+    'gameplay.foreignArchive.skill': '所选文件是技能卡，请到「角色工坊 → 技能表」页点击「导入技能卡」导入',
     'gameplay.busy': '处理中…',
 
     // ---- 聊天区 ----
@@ -775,6 +778,9 @@ const MESSAGES: Record<LangKey, Record<string, string>> = {
     'gameplay.importSummary': '選擇遊戲 JSON 檔案後，將自動建立所需角色、世界書、技能與對話；若檔案包含對話歷史，會一併重建。名稱相同的角色 / 世界書 / 技能會建立副本（不覆蓋已有資料），會話一律新建。',
     'gameplay.chooseFile': '選擇遊戲 JSON 檔案…',
     'gameplay.invalidFile': '所選檔案不是有效的遊戲 JSON',
+    'gameplay.foreignArchive.character': '所選檔案是角色卡，請到「角色工坊 → 角色卡」頁點擊「匯入角色卡」匯入',
+    'gameplay.foreignArchive.worldbook': '所選檔案是世界書，請到「角色工坊 → 世界書」頁點擊「匯入世界書」匯入',
+    'gameplay.foreignArchive.skill': '所選檔案是技能卡，請到「角色工坊 → 技能表」頁點擊「匯入技能卡」匯入',
     'gameplay.busy': '處理中…',
 
     'chat.emptyStandardTitle': '開始一段新的對話',
@@ -1426,6 +1432,9 @@ const MESSAGES: Record<LangKey, Record<string, string>> = {
     'gameplay.importSummary': 'Pick a gameplay JSON file — it will create the required characters, Lorebook, skills and conversation; if the file includes chat history, it will be rebuilt too. Characters / Lorebooks / skills with the same name are imported as copies (your existing data is never overwritten); the session is always created fresh.',
     'gameplay.chooseFile': 'Choose a gameplay JSON file…',
     'gameplay.invalidFile': 'The selected file is not a valid gameplay JSON',
+    'gameplay.foreignArchive.character': 'This is a character card. Import it from Character Workshop → Characters with "Import character card"',
+    'gameplay.foreignArchive.worldbook': 'This is a world book. Import it from Character Workshop → Lorebooks with "Import world book"',
+    'gameplay.foreignArchive.skill': 'This is a skill card. Import it from Character Workshop → Skills with "Import skill card"',
     'gameplay.busy': 'Working…',
 
     'chat.emptyStandardTitle': 'Start a new conversation',

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useStore } from '../store/store';
 import { Icon, Modal } from './shared';
 import { useT } from '../core/i18n';
-import { exportGameplay, importGameplay } from '../core/gameplay';
+import { exportGameplay, importGameplay, detectForeignArchive, ForeignArchiveError } from '../core/gameplay';
 import { unlockAchievement } from '../core/achievements';
 
 // ============================================================
@@ -112,6 +112,13 @@ export function GameplayImportModal({
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result));
+        const foreign = detectForeignArchive(parsed);
+        if (foreign) {
+          addToast(t(`gameplay.foreignArchive.${foreign}`), 'error');
+          pendingData.current = null;
+          setSelectedName(null);
+          return;
+        }
         pendingData.current = parsed;
         setSelectedName(file.name.replace(/\.json$/i, ''));
       } catch {
@@ -146,7 +153,11 @@ export function GameplayImportModal({
       onImported?.(result.sessionId);
       onClose();
     } catch (e) {
-      addToast(t('toast.importFailed', { msg: (e as Error).message }), 'error');
+      if (e instanceof ForeignArchiveError) {
+        addToast(t(`gameplay.foreignArchive.${e.kind}`), 'error');
+      } else {
+        addToast(t('toast.importFailed', { msg: (e as Error).message }), 'error');
+      }
     } finally {
       setBusy(false);
     }

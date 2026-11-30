@@ -23,6 +23,9 @@ import type {
   WorldBook,
 } from '../types/models';
 import { saveJsonFile, type SaveResult } from './fileDownload';
+import { TAVERN_HARNESS_CHARACTER_FORMAT } from './sillyTavernImporter';
+import { TAVERN_HARNESS_WORLDBOOK_FORMAT } from './sillyTavernWorldInfo';
+import { TAVERN_HARNESS_SKILL_FORMAT } from './skillArchive';
 import { createSessionWorkspaceDir, ensureSessionWorkspaceDir } from './tools/generatedSkillExecutor';
 import { seedOpeningGreeting } from './openingGreeting';
 
@@ -505,11 +508,67 @@ export async function importGameplay(payload: unknown): Promise<ImportGameplayRe
   };
 }
 
+/** 误选到「导入游戏」入口的卡片类型：用于把用户指引到角色工坊对应页签。 */
+export type ForeignArchiveKind = 'character' | 'worldbook' | 'skill';
+
+/** 玩家把角色卡 / 世界书 / 技能卡当成游戏文件导入时抛出，kind 指明应去的入口。 */
+export class ForeignArchiveError extends Error {
+  readonly kind: ForeignArchiveKind;
+
+  constructor(kind: ForeignArchiveKind) {
+    super(`not a gameplay file: ${kind}`);
+    this.name = 'ForeignArchiveError';
+    this.kind = kind;
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+/**
+ * 识别非游戏文件属于哪种卡片（Tavern Harness 分享文件 / SillyTavern 角色卡与世界书 /
+ * OpenAI Tool 定义）。返回 null 表示无法确定，调用方按普通无效文件处理。
+ */
+export function detectForeignArchive(payload: unknown): ForeignArchiveKind | null {
+  const root = asRecord(payload);
+  if (!root || root.format === GAMEPLAY_FORMAT) return null;
+
+  if (root.format === TAVERN_HARNESS_CHARACTER_FORMAT) return 'character';
+  if (root.format === TAVERN_HARNESS_WORLDBOOK_FORMAT) return 'worldbook';
+  if (root.format === TAVERN_HARNESS_SKILL_FORMAT) return 'skill';
+
+  // SillyTavern 角色卡：v2 / v3 信封，或顶层直接是卡数据
+  const cardData = asRecord(root.data);
+  const looksLikeCardData = (record: Record<string, unknown>) =>
+    ['name', 'description', 'personality', 'first_mes', 'scenario'].some((key) => typeof record[key] === 'string');
+  if (typeof root.spec === 'string' && root.spec.startsWith('chara_card')) return 'character';
+  if (cardData && looksLikeCardData(cardData)) return 'character';
+
+  // 技能卡：OpenAI Tool 定义或 { name, description, parameters } 简写
+  const fn = asRecord(root.function);
+  if (root.type === 'function' && typeof fn?.name === 'string') return 'skill';
+  if (typeof root.name === 'string' && asRecord(root.parameters)) return 'skill';
+
+  // SillyTavern 世界书：entries 映射或数组
+  const entries = root.entries;
+  if (Array.isArray(entries) || (asRecord(entries) && Object.keys(entries as Record<string, unknown>).length > 0)) {
+    return 'worldbook';
+  }
+
+  if (looksLikeCardData(root)) return 'character';
+  return null;
+}
+
 /** 校验并规范化游戏导出结构；失败抛出带信息的 Error */
 function parseGameplayPayload(payload: unknown): GameplayExportPayload {
   if (!payload || typeof payload !== 'object') throw new Error('无效的游戏文件');
   const p = payload as Partial<GameplayExportPayload> & { participants?: ChatParticipant[] };
   if (p.format !== GAMEPLAY_FORMAT) {
+    const foreign = detectForeignArchive(payload);
+    if (foreign) throw new ForeignArchiveError(foreign);
     throw new Error('不是 Tavern Harness 游戏导出文件');
   }
   const session = p.session as Partial<ChatSession> | undefined;
