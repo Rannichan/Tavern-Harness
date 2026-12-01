@@ -7,7 +7,8 @@ import { activeDisplayIdentity } from '../core/displayIdentity';
 import {
   createDisplayInstanceId,
   parseDisplaySubmitRequest,
-  postDisplaySubmitAccepted,
+  postDisplaySubmitResult,
+  shouldReloadHtmlPreview,
 } from '../core/displaySubmission';
 import { useT } from '../core/i18n';
 import { highlightCode } from '../core/markdown';
@@ -347,7 +348,7 @@ export function FileDisplayModal() {
           );
         })}
       </div>
-      {displays.map((display) => (
+      {tabs.map((display) => (
         <FileDisplayWindow
           key={displayKey(display)}
           active={display}
@@ -404,10 +405,12 @@ function FileDisplayWindow({
   const [textWrap, setTextWrap] = useState(true);
   const activeIdentity = activeDisplayIdentity(active);
   const contentRef = useRef<string | null>(null);
+  const instanceIdRef = useRef(active.instanceId);
   const imageViewportRef = useRef<HTMLDivElement | null>(null);
   const htmlIframeRef = useRef<HTMLIFrameElement | null>(null);
   const submissionPendingRef = useRef(false);
   useLayoutEffect(() => {
+    instanceIdRef.current = active.instanceId;
     setLoadState('loading');
     setWorkspaceDir(null);
     contentRef.current = null;
@@ -420,6 +423,16 @@ function FileDisplayWindow({
     setImageLoadVersion(0);
     setImageLayout(null);
   }, [activeIdentity, active.kind, active.path]);
+
+  useEffect(() => {
+    const previousInstanceId = instanceIdRef.current;
+    instanceIdRef.current = active.instanceId;
+    // $display /「查看」重新触发同一 HTML 文件时，数据文件可能已更新，需强制重载 iframe。
+    if (shouldReloadHtmlPreview(active.kind, previousInstanceId, active.instanceId)) {
+      setHtmlReady(false);
+      setHtmlPreviewVersion((version) => version + 1);
+    }
+  }, [active.kind, active.instanceId]);
 
   useLayoutEffect(() => {
     if (active.kind !== 'image' || loadState !== 'ok' || !workspaceDir) return;
@@ -465,15 +478,32 @@ function FileDisplayWindow({
   useEffect(() => {
     if (active.kind !== 'html') return;
     const handleMessage = (event: MessageEvent) => {
-      if (event.source !== htmlIframeRef.current?.contentWindow || submissionPendingRef.current) return;
+      const targetWindow = htmlIframeRef.current?.contentWindow ?? null;
+      if (!targetWindow || event.source !== targetWindow) return;
       const request = parseDisplaySubmitRequest(event.data);
-      if (!request || active.sessionId == null || active.submissionAccess !== 'available') return;
+      if (!request) return;
+      const currentDisplay = useStore.getState().activeDisplays.find((display) => display.instanceId === active.instanceId);
+      if (
+        submissionPendingRef.current
+        || active.sessionId == null
+        || !currentDisplay
+        || currentDisplay.submissionAccess !== 'available'
+      ) {
+        postDisplaySubmitResult(targetWindow, false, request.requestId);
+        return;
+      }
 
       submissionPendingRef.current = true;
       void submitDisplayMessage(active.sessionId, request.message).then((accepted) => {
-        if (!accepted || !consumeDisplaySubmissionAccess(active.instanceId)) return;
-        postDisplaySubmitAccepted(htmlIframeRef.current?.contentWindow ?? null, request.requestId);
+        const currentTarget = htmlIframeRef.current?.contentWindow ?? null;
+        if (!accepted || !consumeDisplaySubmissionAccess(active.instanceId)) {
+          postDisplaySubmitResult(currentTarget, false, request.requestId);
+          return;
+        }
+        postDisplaySubmitResult(currentTarget, true, request.requestId);
         if (active.postSubmitBehavior === 'close') closeActiveDisplay(active);
+      }).catch(() => {
+        postDisplaySubmitResult(htmlIframeRef.current?.contentWindow ?? null, false, request.requestId);
       }).finally(() => {
         submissionPendingRef.current = false;
       });
@@ -513,7 +543,7 @@ function FileDisplayWindow({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [active]);
+  }, [active.kind, active.path, active.sessionId]);
 
   useEffect(() => {
     if (active.kind === 'unsupported') return;
@@ -543,7 +573,7 @@ function FileDisplayWindow({
     return () => {
       cancelled = true;
     };
-  }, [active]);
+  }, [active.kind, active.path, active.sessionId, active.instanceId]);
 
   const title = active.title?.trim() || basenameOf(active.path);
   const ext = extensionOf(active.path);
