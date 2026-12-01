@@ -39,6 +39,10 @@
     "test:tool-arguments": "node tool-arguments.test.mjs",
     "test:long-press": "node --experimental-strip-types --test long-press.test.mjs",
     "build": "tsc --noEmit && vite build",
+    "desktop:dev": "electron electron/main.mjs",
+    "desktop:icon": "bash scripts/build-macos-icon.sh",
+    "desktop:pack": "npm run build && npm run desktop:icon && electron-builder --mac dir",
+    "desktop:dist": "npm run build && npm run desktop:icon && electron-builder --mac dmg",
     "preview": "vite preview",
     "test:preview-persistence": "node preview-persistence.test.mjs",
     "changelog:new": "node scripts/changelog.mjs new",
@@ -71,7 +75,44 @@
     "@types/katex": "^0.16.7",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
+    "electron": "^39.2.4",
+    "electron-builder": "^26.0.12",
     "fake-indexeddb": "^6.2.5",
     "typescript": "^5.5.4"
+  },
+  "build": {
+    "appId": "com.rannichan.tavern-harness",
+    "productName": "Tavern Harness",
+    "extraMetadata": {
+      "main": "electron/main.mjs"
+    },
+    "asar": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "src/**/*",
+      "public/**/*",
+      "index.html",
+      "vite.config.ts",
+      "persistence-server.mjs",
+      "sandbox-server.mjs",
+      "voice-server.mjs",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "mac": {
+      "category": "public.app-category.entertainment",
+      "icon": "build/tavern-harness.icns",
+      "target": [
+        "dmg",
+        "dir"
+      ]
+    },
+    "dmg": {
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    }
   }
 }

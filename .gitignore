@@ -1,5 +1,7 @@
 node_modules/
 dist/
+release/
+build/*.icns
 tmp/
 .DS_Store
 *.local

@@ -31,7 +31,7 @@ import { PassThrough } from 'node:stream';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.argv[2] || process.env.SANDBOX_PORT || 17891);
-const LOCK_FILE = join(__dirname, '.sandbox-port');
+const LOCK_FILE = join(process.env.TAVERN_HARNESS_RUNTIME_DIR || __dirname, '.sandbox-port');
 const SERVICE_TOKEN = process.env.COMMAND_SERVICE_TOKEN;
 const APPROVAL_TOKEN = process.env.COMMAND_APPROVAL_TOKEN;
 if (!SERVICE_TOKEN || !APPROVAL_TOKEN) {

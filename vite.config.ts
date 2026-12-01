@@ -231,6 +231,7 @@ function persistenceProxyPlugin(): Plugin {
             PERSISTENCE_SERVICE_TOKEN: serviceToken,
             // node:sqlite 在 Node 22 会打印 ExperimentalWarning；这是预期用法，不需要打扰用户
             NODE_NO_WARNINGS: '1',
+            ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
           },
         });
         persistenceChild = child;
@@ -394,7 +395,7 @@ function sandboxProxyPlugin(): Plugin {
   let childPort: number | null = null;
   const serviceToken = randomBytes(32).toString('base64url');
   const approvalToken = randomBytes(32).toString('base64url');
-  const lockPath = join(projectRoot, '.sandbox-port');
+  const lockPath = join(process.env.TAVERN_HARNESS_RUNTIME_DIR || projectRoot, '.sandbox-port');
   const SANDBOX_SCRIPT = join(projectRoot, 'sandbox-server.mjs');
   const DEFAULT_PORT = 17891;
 
@@ -491,6 +492,7 @@ function sandboxProxyPlugin(): Plugin {
             ...process.env,
             COMMAND_SERVICE_TOKEN: serviceToken,
             COMMAND_APPROVAL_TOKEN: approvalToken,
+            ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
           },
         });
         sandboxChild = child;
