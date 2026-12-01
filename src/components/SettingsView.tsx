@@ -363,6 +363,16 @@ export const SettingsView = memo(function SettingsView() {
           <div>
             <h3>{t('settings.aboutTitle')}</h3>
             <p className="settings-reset-desc">{t('settings.aboutDesc', { version: APP_VERSION })}</p>
+            <p className="settings-reset-desc">
+              {t('settings.licenseDesc')}{' '}
+              <a href="https://github.com/Rannichan/Tavern-Harness/blob/main/LICENSE" target="_blank" rel="noreferrer">
+                {t('settings.licenseAgpl')}
+              </a>
+              {' · '}
+              <a href="https://github.com/Rannichan/Tavern-Harness/blob/main/LICENSING.md" target="_blank" rel="noreferrer">
+                {t('settings.licenseCommercial')}
+              </a>
+            </p>
           </div>
           <button
             className="btn settings-about-button"
