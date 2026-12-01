@@ -368,10 +368,6 @@ export const SettingsView = memo(function SettingsView() {
               <a href="https://github.com/Rannichan/Tavern-Harness/blob/main/LICENSE" target="_blank" rel="noreferrer">
                 {t('settings.licenseAgpl')}
               </a>
-              {' · '}
-              <a href="https://github.com/Rannichan/Tavern-Harness/blob/main/LICENSING.md" target="_blank" rel="noreferrer">
-                {t('settings.licenseCommercial')}
-              </a>
             </p>
           </div>
           <button

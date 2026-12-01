@@ -1,32 +1,36 @@
 # Trademark Policy
 
-The "Tavern Harness" name, the "Tavern Harness" logo, and related marks (the
-"Marks") are trademarks of Yipeng Wang.
+The "Tavern Harness" name, logo, and related marks (the "Marks") identify the
+official project maintained by Yipeng Wang.
 
-The Project's licenses (AGPL-3.0 and the commercial license) grant copyright and
-patent rights only. They do **not** grant any right to use the Marks.
+This policy applies only to the Marks. It does not limit any right granted under
+the GNU AGPL-3.0-only license to use, modify, or distribute the software.
 
-## Allowed
+## Allowed uses
 
-- Referring to the Project by name in text, articles, reviews, and comparisons
-  (nominative fair use).
-- Stating that your project is "based on Tavern Harness" or "a fork of Tavern
-  Harness", as long as it is clear that it is not the official Project.
-- Linking to the official repository.
+You may:
 
-## Not allowed without written permission
+- refer to Tavern Harness in text, articles, reviews, and comparisons;
+- state truthfully that software is based on, derived from, compatible with, or a
+  fork of Tavern Harness;
+- link to the official repository; and
+- reproduce the name or logo when necessary to identify the official project,
+  provided the use does not imply endorsement or official status.
 
-- Using the Marks in the name of your product, service, company, package, domain,
-  or social media account.
-- Using the Marks on merchandise, or in any way that suggests endorsement,
-  sponsorship, or affiliation with the official Project.
-- Using the logo in a modified form or in a confusingly similar form.
+## Uses requiring permission
 
-## Forks
+Written permission is required to use the Marks in a way that is likely to cause
+confusion about the source, sponsorship, endorsement, or official status of a
+product or service. This includes using the Tavern Harness name or logo as the
+primary brand for an unofficial product, service, package, domain, social media
+account, or merchandise.
 
-If you distribute a modified version, you must rename it and remove the official
-Marks from its user interface, package name, and branding. You may state in your
-documentation that it is derived from Tavern Harness.
+## Modified versions
+
+Modified versions may describe themselves as forks of or as being based on Tavern
+Harness. If their name, logo, interface, or presentation is likely to make users
+believe they are an official release, they must change or remove the confusing
+branding and clearly identify the party responsible for the modified version.
 
 For permission requests, contact **reg20170621@163.com**.
 
@@ -34,27 +38,31 @@ For permission requests, contact **reg20170621@163.com**.
 
 # 商标政策
 
-"Tavern Harness" 名称、Logo 及相关标识（"商标"）归 Yipeng Wang 所有。
+"Tavern Harness" 名称、Logo 及相关标识（以下简称“商标”）用于识别由 Yipeng
+Wang 维护的官方项目。
 
-本项目的协议（AGPL-3.0 与商业许可）仅授予著作权和专利权，**不授予任何商标
-使用权**。
+本政策仅适用于商标，不限制 GNU AGPL-3.0-only 授予的任何软件使用、修改或分发
+权利。
 
-## 允许
+## 允许的使用方式
 
-- 在文章、评测、对比中提及本项目名称（指示性合理使用）。
-- 说明你的项目"基于 Tavern Harness"或"是 Tavern Harness 的分支"，但须明确
-  其并非官方项目。
-- 链接到官方仓库。
+你可以：
 
-## 未经书面许可禁止
+- 在文章、评测和对比中提及 Tavern Harness；
+- 如实说明某软件基于、衍生自、兼容 Tavern Harness，或属于其分支；
+- 链接到官方仓库；
+- 在识别官方项目确有必要时展示项目名称或 Logo，但不得暗示官方认可或官方身份。
 
-- 将商标用于你的产品、服务、公司、包名、域名或社交媒体账号。
-- 将商标用于周边商品，或以任何暗示官方认可、赞助或关联的方式使用。
-- 修改 Logo 或使用与之近似的标识。
+## 需要获得许可的使用方式
 
-## 分支
+如果某种商标使用方式可能使人对产品或服务的来源、赞助、认可或官方身份产生
+混淆，则需要事先获得书面许可。这包括将 Tavern Harness 名称或 Logo 作为非官方
+产品、服务、软件包、域名、社交媒体账号或周边商品的主要品牌。
 
-分发修改版本时，必须重命名，并从界面、包名和品牌中移除官方商标。你可以在
-文档中说明其源自 Tavern Harness。
+## 修改版本
+
+修改版本可以如实说明自己是 Tavern Harness 的分支或基于 Tavern Harness。如果其
+名称、Logo、界面或展示方式容易使用户误认为它是官方版本，则必须修改或移除造成
+混淆的品牌元素，并清楚标明该修改版本的责任方。
 
 授权申请请联系 **reg20170621@163.com**。

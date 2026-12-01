@@ -149,11 +149,8 @@ Tavern Harness 针对提高缓存命中率进行了优化，显著降低了 Toke
 
 ## 开源协议
 
-Tavern Harness 采用**双许可**模式：
+Tavern Harness 仅采用 [GNU AGPL-3.0-only](LICENSE) 授权。你可以自由使用、修改、分发，也可以部署为网络服务，但须遵守 AGPL-3.0 的源代码公开义务。
 
-- **开源使用**：[GNU AGPL-3.0-only](LICENSE)。你可以自由使用、修改、分发，也可以部署为网络服务，但须遵守 AGPL-3.0 的源代码公开义务。
-- **商业使用**：如需嵌入闭源产品或提供闭源托管服务，需要购买商业授权，详见 [LICENSING.md](LICENSING.md)。
-
-v0.1.6 至 v0.2.5 仍采用 MIT License，该授权不可撤销。
+v0.1.6 至 v0.2.5 曾采用 MIT License；这些历史版本的已发布副本仍适用 MIT License。
 
 "Tavern Harness" 名称与 Logo 属于商标，详见 [TRADEMARK.md](TRADEMARK.md)。

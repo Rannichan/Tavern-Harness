@@ -20,7 +20,7 @@
     "tsconfig.json",
     "README.md",
     "CHANGELOG.md",
-    "LICENSING.md",
+    "LICENSE",
     "TRADEMARK.md"
   ],
   "engines": {
@@ -98,7 +98,6 @@
       "index.html",
       "vite.config.ts",
       "LICENSE",
-      "LICENSING.md",
       "TRADEMARK.md",
       "persistence-server.mjs",
       "sandbox-server.mjs",

@@ -133,12 +133,8 @@ Tavern Harness is an application, not a library, so `1.0.0` and later promise st
 
 A `breaking: true` entry is what justifies the next major version; keep the two in step. Avoid a major bump for adding a feature: write the migration instead, so old local data keeps loading.
 
-## License and CLA
+## License
 
-Tavern Harness is dual-licensed: AGPL-3.0 for open source use, plus a separate commercial license (see [LICENSING.md](LICENSING.md)). To keep that possible, contributions are accepted only under the [Contributor License Agreement](CLA.md), which grants the maintainer the right to relicense your contribution, including under commercial terms. You keep copyright in your contribution.
+Tavern Harness is licensed under AGPL-3.0-only. By submitting a contribution, you agree to license it under AGPL-3.0-only and confirm that you have the right to do so. You retain copyright in your contribution.
 
-Before your first pull request can be merged, sign the CLA by commenting on the PR:
-
-> I have read the CLA Document and I hereby sign the CLA.
-
-Contributions merged before this CLA took effect were made under the MIT License; the maintainer will contact those contributors separately about including their work in the dual-licensed releases.
+Contributions included in historical MIT-licensed releases remain available under the terms applicable to those releases.
