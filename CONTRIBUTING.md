@@ -119,6 +119,20 @@ Guidelines for entries:
 - Set `breaking: true` when users must act (data migration, config changes, CLI flags); the app highlights these.
 - Traditional Chinese falls back to Simplified Chinese in the app; only Chinese and English need to be written.
 
+## Versioning
+
+Tavern Harness is an application, not a library, so `1.0.0` and later promise stability for what users actually depend on rather than for a JavaScript API:
+
+| Change | Release |
+| --- | --- |
+| Local data that the new version cannot read without a manual migration | Major |
+| Workspace file format, skill manifest format, or `bin/cli.js` flags removed or given new meaning | Major |
+| Configuration file or environment variable renamed | Major |
+| New feature that works on existing data (auto-migration included) | Minor |
+| Bug fix, wording, styling, or internal refactor | Patch |
+
+A `breaking: true` entry is what justifies the next major version; keep the two in step. Avoid a major bump for adding a feature: write the migration instead, so old local data keeps loading.
+
 ## License and CLA
 
 Tavern Harness is dual-licensed: AGPL-3.0 for open source use, plus a separate commercial license (see [LICENSING.md](LICENSING.md)). To keep that possible, contributions are accepted only under the [Contributor License Agreement](CLA.md), which grants the maintainer the right to relicense your contribution, including under commercial terms. You keep copyright in your contribution.

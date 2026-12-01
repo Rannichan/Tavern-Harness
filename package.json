@@ -1,7 +1,7 @@
 {
   "name": "tavern-harness",
-  "version": "0.2.5",
-  "description": "Tavern Harness — 酒馆模式下的本地 AI Agent 助手（MyAgent-Android 的 Web 复刻）",
+  "version": "1.0.0",
+  "description": "An agent framework built for role-play — local-first, with any OpenAI-compatible model.",
   "private": false,
   "license": "AGPL-3.0-only",
   "type": "module",

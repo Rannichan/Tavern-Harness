@@ -14,7 +14,7 @@
   <strong>English</strong> | <a href="README.zh.md">简体中文</a>
 </p>
 
-# Tavern Harness · An AI-Native Role-Playing Sandbox
+# Tavern Harness · Harness for Role-Play
 
 <a id="demo"></a>
 ## 1 · Gameplay Demos

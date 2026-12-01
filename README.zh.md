@@ -14,7 +14,7 @@
   <a href="README.md">English</a> | <strong>简体中文</strong>
 </p>
 
-# Tavern Harness · AI 原生的角色扮演沙盒
+# Tavern Harness · 面向角色扮演的智能体框架
 
 <a id="demo"></a>
 ## 1 · 玩法演示
