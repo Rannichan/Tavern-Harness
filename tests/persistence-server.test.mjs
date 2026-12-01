@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const root = new URL('.', import.meta.url).pathname;
+const root = new URL('..', import.meta.url).pathname;
 const port = 20000 + Math.floor(Math.random() * 1000);
 const token = `test-token-${process.pid}`;
 const dataDir = mkdtempSync(join(tmpdir(), 'tavern-harness-data-'));

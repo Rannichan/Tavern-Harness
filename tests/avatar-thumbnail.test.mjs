@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   AVATAR_THUMBNAIL_THRESHOLD,
   isOversizedAvatarUrl,
-} from './src/core/avatarThumbnail.ts';
+} from '../src/core/avatarThumbnail.ts';
 
 const png = (bytes) => `data:image/png;base64,${'A'.repeat(bytes)}`;
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CARD_PREVIEW_MAX_CHARS, textPreview } from './src/core/textPreview.ts';
+import { CARD_PREVIEW_MAX_CHARS, textPreview } from '../src/core/textPreview.ts';
 
 test('keeps short previews untouched', () => {
   assert.equal(textPreview(''), '');

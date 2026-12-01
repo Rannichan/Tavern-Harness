@@ -6,7 +6,7 @@ import {
   sameRows,
   toolFingerprint,
   worldBookFingerprint,
-} from './src/core/rowFingerprint.ts';
+} from '../src/core/rowFingerprint.ts';
 
 const npc = (overrides = {}) => ({
   id: 1,

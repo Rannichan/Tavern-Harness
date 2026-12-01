@@ -9,8 +9,8 @@ import {
   postDisplaySubmitAccepted,
   postDisplaySubmitResult,
   shouldReloadHtmlPreview,
-} from './src/core/displaySubmission.ts';
-import { BUILTIN_TOOLS } from './src/core/toolDefinitions.ts';
+} from '../src/core/displaySubmission.ts';
+import { BUILTIN_TOOLS } from '../src/core/toolDefinitions.ts';
 
 test('native file_display exposes explicit submission options', () => {
   const tool = BUILTIN_TOOLS.find((candidate) => candidate.function.name === 'file_display');

@@ -5,12 +5,12 @@ import {
   clampPopoverPosition,
   layoutViewportBounds,
   toLayoutViewportPoint,
-} from './src/core/viewport.ts';
+} from '../src/core/viewport.ts';
 import {
   isNearBottom,
   keepStickyBottom,
   STICKY_BOTTOM_THRESHOLD,
-} from './src/core/stickyBottom.ts';
+} from '../src/core/stickyBottom.ts';
 
 const bounds = { left: 0, top: 0, right: 400, bottom: 600 };
 const size = { width: 190, height: 200 };
@@ -124,7 +124,7 @@ test('keepStickyBottom leaves a reader who scrolled up alone', () => {
 test('viewport meta asks Chromium to resize the layout viewport for the keyboard', () => {
   // Edge Android 只有在 meta 里显式声明 interactive-widget=resizes-content 时
   // 才会随软键盘收缩布局视口；否则 fixed 壳层不收缩，输入框会被键盘盖住。
-  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const match = /<meta\s+name="viewport"\s+content="([^"]+)"/.exec(html);
   assert.ok(match, 'index.html 缺少 viewport meta');
   assert.match(match[1], /interactive-widget=resizes-content/);
@@ -134,7 +134,7 @@ test('modal overlay clamps the modal to the visible viewport so its body can scr
   // 移动端 .modal 用 max-height:100% 限制高度；若 .modal-root 的隐式网格行
   // 被弹窗内容撑高，百分比会按撑高后的区域解析，长内容弹窗（如技能详情）
   // 会超出屏幕且无法上下滑动。固定 1fr 行 + 正文 min-height:0 才能滚动。
-  const css = readFileSync(new URL('./src/theme/views.css', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('../src/theme/views.css', import.meta.url), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(css, /\.modal-root\s*\{[^}]*grid-template-rows:\s*minmax\(0,\s*1fr\)/, '.modal-root 需要固定单行 1fr');
   assert.match(css, /\.modal-body\s*\{[^}]*min-height:\s*0/, '.modal-body 需要允许收缩');

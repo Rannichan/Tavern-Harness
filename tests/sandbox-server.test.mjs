@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const IS_WIN = process.platform === 'win32';
-const root = fileURLToPath(new URL('.', import.meta.url));
+const root = fileURLToPath(new URL('..', import.meta.url));
 /** 嵌入命令脚本的绝对路径统一转成前斜杠（Windows 反斜杠会被命令分词器当作转义符） */
 const forward = (p) => p.replace(/\\/g, '/');
 const serverSource = readFileSync(join(root, 'sandbox-server.mjs'), 'utf8');

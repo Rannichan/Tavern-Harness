@@ -73,7 +73,7 @@ globalThis.fetch = async (input, init = {}) => {
 };
 
 const vite = await createServer({
-  root: fileURLToPath(new URL('.', import.meta.url)),
+  root: fileURLToPath(new URL('..', import.meta.url)),
   configFile: false,
   logLevel: 'error',
   optimizeDeps: { noDiscovery: true, include: [] },

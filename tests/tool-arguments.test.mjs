@@ -6,7 +6,7 @@ import { createServer } from 'vite';
 // Load the real stream parser with existing dependencies; no browser, database
 // or model service is needed. Only the fetch response is simulated.
 const vite = await createServer({
-  root: fileURLToPath(new URL('.', import.meta.url)), configFile: false, logLevel: 'error',
+  root: fileURLToPath(new URL('..', import.meta.url)), configFile: false, logLevel: 'error',
   optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true },
 });
 const originalFetch = globalThis.fetch;

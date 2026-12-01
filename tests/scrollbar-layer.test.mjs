@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BASE_SCROLLBAR_LAYER, resolveScrollbarLayer } from './src/core/autoHideScrollbars.ts';
+import { BASE_SCROLLBAR_LAYER, resolveScrollbarLayer } from '../src/core/autoHideScrollbars.ts';
 
 test('background scrollbars sit above the app while no overlay is open', () => {
   assert.equal(

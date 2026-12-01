@@ -50,7 +50,7 @@ npm run test:command-service
 npm run test:yolo-mode
 ```
 
-`npm run build` type-checks the project and creates a production build. Add or update tests when changing behavior covered by the existing test suites.
+`npm run build` type-checks the project and creates a production build. Tests live in `tests/` and run on Node's built-in test runner; `npm test` runs the whole suite. Add or update tests when changing behavior covered by the existing test suites.
 
 ## Code Guidelines
 

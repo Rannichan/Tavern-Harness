@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
 const vite = await createServer({
-  root: fileURLToPath(new URL('.', import.meta.url)), configFile: false, logLevel: 'error',
+  root: fileURLToPath(new URL('..', import.meta.url)), configFile: false, logLevel: 'error',
   optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true },
 });
 after(() => vite.close());

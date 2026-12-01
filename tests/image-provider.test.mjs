@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { availableImageProviderKinds, IMAGE_PROVIDER_KINDS } from './src/core/imageGeneration.ts';
+import { availableImageProviderKinds, IMAGE_PROVIDER_KINDS } from '../src/core/imageGeneration.ts';
 
 test('image provider types can each be added at most once', () => {
   const providers = [

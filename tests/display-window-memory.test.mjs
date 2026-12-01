@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activeDisplayIdentity } from './src/core/displayIdentity.ts';
+import { activeDisplayIdentity } from '../src/core/displayIdentity.ts';
 
 test('activeDisplayIdentity normalizes equivalent workspace paths', () => {
   assert.equal(

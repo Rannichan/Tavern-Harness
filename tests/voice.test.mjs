@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activeVoiceProvider, availableVoiceProviderKinds, isVoiceAllowed, previewVoice, speakText, stopVoicePlayback, VOICE_PROVIDER_KINDS, VOICE_PROVIDER_OPTIONS } from './src/core/voice.ts';
+import { activeVoiceProvider, availableVoiceProviderKinds, isVoiceAllowed, previewVoice, speakText, stopVoicePlayback, VOICE_PROVIDER_KINDS, VOICE_PROVIDER_OPTIONS } from '../src/core/voice.ts';
 
 test('voice provider types can each be added at most once', () => {
   const providers = [{ id: 1, kind: 'deepseek', apiKey: 'secret', isEnabled: true, createdAt: 1 }];

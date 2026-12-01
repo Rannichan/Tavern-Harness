@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { check, compareVersions, evaluateTags, loadEntries } from './scripts/changelog.mjs';
+import { check, compareVersions, evaluateTags, loadEntries } from '../scripts/changelog.mjs';
 
 // ============================================================
 // 版本记录一致性
 // 保证「每个 npm 版本都有一条记录」不是靠自觉，而是靠测试。
 // ============================================================
 
-const root = fileURLToPath(new URL('.', import.meta.url));
+const root = fileURLToPath(new URL('..', import.meta.url));
 const pkg = JSON.parse(readFileSync(`${root}package.json`, 'utf8'));
 const generated = JSON.parse(readFileSync(`${root}src/generated/changelog.json`, 'utf8'));
 

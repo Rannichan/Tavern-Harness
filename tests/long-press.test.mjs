@@ -10,8 +10,8 @@ import {
   shouldIgnoreContextMenu,
   shouldSuppressTouchContextMenu,
   shouldTrackLongPress,
-} from './src/core/longPressGesture.ts';
-import { isWeChatAndroidUa } from './src/core/wechatTouch.ts';
+} from '../src/core/longPressGesture.ts';
+import { isWeChatAndroidUa } from '../src/core/wechatTouch.ts';
 
 test('exceedsMoveTolerance uses the strict distance threshold', () => {
   // Exactly on the tolerance is still considered "not moved".

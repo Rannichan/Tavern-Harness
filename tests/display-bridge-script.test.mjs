@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { DISPLAY_SUBMIT_TIMEOUT_MS, TAVERN_DISPLAY_BRIDGE_SCRIPT, injectTavernDisplayBridge } from './src/core/displayBridgeScript.ts';
+import { DISPLAY_SUBMIT_TIMEOUT_MS, TAVERN_DISPLAY_BRIDGE_SCRIPT, injectTavernDisplayBridge } from '../src/core/displayBridgeScript.ts';
 
 function bootBridge({ topLevel = false } = {}) {
   const listeners = new Map();

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeBailianAudioUrl } from './voice-server.mjs';
+import { normalizeBailianAudioUrl } from '../voice-server.mjs';
 
 test('Bailian audio URLs accept HTTPS downloads', () => {
   const url = 'https://example.oss-cn-beijing.aliyuncs.com/speech.mp3?Expires=123&Signature=a%2Bb';

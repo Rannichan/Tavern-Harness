@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clampDuringClose, isEdgeAndroidUa, isKeyboardViewportShrunk, isToolbarSqueeze } from './src/core/mobileViewport.ts';
+import { clampDuringClose, isEdgeAndroidUa, isKeyboardViewportShrunk, isToolbarSqueeze } from '../src/core/mobileViewport.ts';
 
 test('clampDuringClose holds the known closed height when Edge overshoots', () => {
   // Edge 收起键盘时先到 822（工具栏未归位），最终才回到 765
@@ -51,7 +51,7 @@ test('isEdgeAndroidUa recognizes Edge on Android only', () => {
 });
 
 test('the shell keeps its height when the address bar squeezes the page during a close', async () => {
-  const { initMobileViewport } = await import('./src/core/mobileViewport.ts');
+  const { initMobileViewport } = await import('../src/core/mobileViewport.ts');
 
   const resizeListeners = [];
   const timers = new Map();
