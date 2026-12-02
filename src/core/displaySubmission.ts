@@ -51,15 +51,31 @@ export function normalizeDisplaySubmissionOptions(
   };
 }
 
-export function postDisplaySubmitAccepted(
+export function postDisplaySubmitResult(
   target: { postMessage(message: unknown, targetOrigin: string): void } | null,
+  accepted: boolean,
   requestId?: string,
 ): void {
   target?.postMessage({
     type: DISPLAY_SUBMIT_RESULT_TYPE,
     requestId,
-    accepted: true,
+    accepted,
   }, '*');
+}
+
+export function postDisplaySubmitAccepted(
+  target: { postMessage(message: unknown, targetOrigin: string): void } | null,
+  requestId?: string,
+): void {
+  postDisplaySubmitResult(target, true, requestId);
+}
+
+export function shouldReloadHtmlPreview(
+  kind: string,
+  previousInstanceId: string,
+  nextInstanceId: string,
+): boolean {
+  return kind === 'html' && previousInstanceId !== nextInstanceId;
 }
 
 export function parseDisplaySubmitRequest(value: unknown): DisplaySubmitRequest | null {

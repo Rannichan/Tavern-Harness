@@ -7,6 +7,8 @@ import {
   normalizePostSubmitBehavior,
   parseDisplaySubmitRequest,
   postDisplaySubmitAccepted,
+  postDisplaySubmitResult,
+  shouldReloadHtmlPreview,
 } from './src/core/displaySubmission.ts';
 import { BUILTIN_TOOLS } from './src/core/toolDefinitions.ts';
 
@@ -55,11 +57,26 @@ test('post-submit behavior is ignored without submission access', () => {
 test('submission acknowledgement supports sandboxed iframe opaque origins', () => {
   const calls = [];
   postDisplaySubmitAccepted({ postMessage: (...args) => calls.push(args) }, 'request-1');
-  assert.deepEqual(calls, [[{
-    type: 'tavern-harness:submit-user-message-result',
-    requestId: 'request-1',
-    accepted: true,
-  }, '*']]);
+  postDisplaySubmitResult({ postMessage: (...args) => calls.push(args) }, false, 'request-2');
+  assert.deepEqual(calls, [
+    [{
+      type: 'tavern-harness:submit-user-message-result',
+      requestId: 'request-1',
+      accepted: true,
+    }, '*'],
+    [{
+      type: 'tavern-harness:submit-user-message-result',
+      requestId: 'request-2',
+      accepted: false,
+    }, '*'],
+  ]);
+});
+
+test('HTML previews reload when re-displayed with a new instanceId', () => {
+  assert.equal(shouldReloadHtmlPreview('html', 'inst-1', 'inst-2'), true);
+  assert.equal(shouldReloadHtmlPreview('html', 'inst-1', 'inst-1'), false);
+  assert.equal(shouldReloadHtmlPreview('text', 'inst-1', 'inst-2'), false);
+  assert.equal(shouldReloadHtmlPreview('image', 'inst-1', 'inst-2'), false);
 });
 
 test('display submission accepts one non-empty user message shape', () => {

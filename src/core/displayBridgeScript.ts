@@ -1,7 +1,10 @@
+export const DISPLAY_SUBMIT_TIMEOUT_MS = 10000;
+
 export const TAVERN_DISPLAY_BRIDGE_SCRIPT = `<script data-tavern-display-bridge>
 (() => {
   const REQUEST_TYPE = 'tavern-harness:submit-user-message';
   const RESULT_TYPE = 'tavern-harness:submit-user-message-result';
+  const TIMEOUT_MS = ${DISPLAY_SUBMIT_TIMEOUT_MS};
   const pending = new Map();
   let sequence = 0;
 
@@ -17,13 +20,13 @@ export const TAVERN_DISPLAY_BRIDGE_SCRIPT = `<script data-tavern-display-bridge>
   const api = Object.freeze({
     submitUserMessage(message) {
       const text = typeof message === 'string' ? message.trim() : '';
-      if (!text) return Promise.resolve(false);
+      if (!text || window.parent === window) return Promise.resolve(false);
       const requestId = 'display-' + Date.now() + '-' + (++sequence);
       return new Promise((resolve) => {
         const timer = setTimeout(() => {
           pending.delete(requestId);
           resolve(false);
-        }, 1000);
+        }, TIMEOUT_MS);
         pending.set(requestId, { resolve, timer });
         window.parent.postMessage({ type: REQUEST_TYPE, requestId, message: text }, '*');
       });
