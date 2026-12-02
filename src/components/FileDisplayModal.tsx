@@ -402,13 +402,40 @@ function FileDisplayWindow({
     overflowY: boolean;
   } | null>(null);
   const [htmlPreviewVersion, setHtmlPreviewVersion] = useState(0);
+  const [pendingHtmlPreviewVersion, setPendingHtmlPreviewVersion] = useState<number | null>(null);
   const [textWrap, setTextWrap] = useState(true);
   const activeIdentity = activeDisplayIdentity(active);
   const contentRef = useRef<string | null>(null);
   const instanceIdRef = useRef(active.instanceId);
+  const htmlPreviewVersionRef = useRef(0);
+  const pendingHtmlPreviewVersionRef = useRef<number | null>(null);
+  const htmlReloadTimerRef = useRef<number | null>(null);
   const imageViewportRef = useRef<HTMLDivElement | null>(null);
   const htmlIframeRef = useRef<HTMLIFrameElement | null>(null);
   const submissionPendingRef = useRef(false);
+
+  const queueHtmlPreviewReload = () => {
+    if (htmlReloadTimerRef.current !== null) window.clearTimeout(htmlReloadTimerRef.current);
+    htmlReloadTimerRef.current = window.setTimeout(() => {
+      htmlReloadTimerRef.current = null;
+      const version = htmlPreviewVersionRef.current + 1;
+      htmlPreviewVersionRef.current = version;
+      pendingHtmlPreviewVersionRef.current = version;
+      setPendingHtmlPreviewVersion(version);
+    }, 150);
+  };
+
+  const handleHtmlFrameLoad = (version: number, pending: boolean) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (pending) {
+        if (pendingHtmlPreviewVersionRef.current !== version) return;
+        pendingHtmlPreviewVersionRef.current = null;
+        setHtmlPreviewVersion(version);
+        setPendingHtmlPreviewVersion(null);
+      }
+      setHtmlReady(true);
+    }));
+  };
   useLayoutEffect(() => {
     instanceIdRef.current = active.instanceId;
     setLoadState('loading');
@@ -419,6 +446,14 @@ function FileDisplayWindow({
     setHtmlZoom(active.kind === 'html' ? restorePreviewZoom('html', activeIdentity, 1, active.path) : 1);
     setImageZoom(active.kind === 'image' ? restorePreviewZoom('image', activeIdentity, 1, active.path) : 1);
     setHtmlReady(false);
+    htmlPreviewVersionRef.current = 0;
+    pendingHtmlPreviewVersionRef.current = null;
+    setHtmlPreviewVersion(0);
+    setPendingHtmlPreviewVersion(null);
+    if (htmlReloadTimerRef.current !== null) {
+      window.clearTimeout(htmlReloadTimerRef.current);
+      htmlReloadTimerRef.current = null;
+    }
     setImageReady(false);
     setImageLoadVersion(0);
     setImageLayout(null);
@@ -427,12 +462,15 @@ function FileDisplayWindow({
   useEffect(() => {
     const previousInstanceId = instanceIdRef.current;
     instanceIdRef.current = active.instanceId;
-    // $display /「查看」重新触发同一 HTML 文件时，数据文件可能已更新，需强制重载 iframe。
+    // 重复展示同一 HTML 时在后台加载新 iframe，保留当前画面直到新页面完成首次绘制。
     if (shouldReloadHtmlPreview(active.kind, previousInstanceId, active.instanceId)) {
-      setHtmlReady(false);
-      setHtmlPreviewVersion((version) => version + 1);
+      queueHtmlPreviewReload();
     }
   }, [active.kind, active.instanceId]);
+
+  useEffect(() => () => {
+    if (htmlReloadTimerRef.current !== null) window.clearTimeout(htmlReloadTimerRef.current);
+  }, []);
 
   useLayoutEffect(() => {
     if (active.kind !== 'image' || loadState !== 'ok' || !workspaceDir) return;
@@ -528,10 +566,7 @@ function FileDisplayWindow({
         if (contentRef.current !== text) {
           contentRef.current = text;
           setContent(text);
-          if (active.kind === 'html') {
-            setHtmlReady(false);
-            setHtmlPreviewVersion((version) => version + 1);
-          }
+          if (active.kind === 'html') queueHtmlPreviewReload();
         }
         setLoadState('ok');
       } finally {
@@ -679,19 +714,27 @@ function FileDisplayWindow({
             >
               <span className="spinner" style={{ width: 22, height: 22 }} aria-hidden="true" />
             </div>
-            <iframe
-              ref={htmlIframeRef}
-              className={`display-iframe ${htmlReady ? 'ready' : ''}`}
-              sandbox="allow-scripts allow-pointer-lock"
-              title={title}
-              src={`${previewUrl(active.path, workspaceDir)}?v=${htmlPreviewVersion}`}
-              onLoad={() => requestAnimationFrame(() => setHtmlReady(true))}
-              style={{
-                width: `calc(${100 / htmlZoom}% + ${2 / htmlZoom}px)`,
-                height: `calc(${100 / htmlZoom}% + ${2 / htmlZoom}px)`,
-                transform: `scale(${htmlZoom})`,
-              }}
-            />
+            {[htmlPreviewVersion, pendingHtmlPreviewVersion]
+              .filter((version): version is number => version !== null)
+              .map((version) => {
+                const pending = version === pendingHtmlPreviewVersion;
+                return (
+                  <iframe
+                    key={version}
+                    ref={pending ? undefined : htmlIframeRef}
+                    className={`display-iframe ${pending ? 'display-iframe-pending' : 'display-iframe-current'} ${!pending && htmlReady ? 'ready' : ''}`}
+                    sandbox="allow-scripts allow-pointer-lock"
+                    title={title}
+                    src={`${previewUrl(active.path, workspaceDir)}?v=${version}`}
+                    onLoad={() => handleHtmlFrameLoad(version, pending)}
+                    style={{
+                      width: `calc(${100 / htmlZoom}% + ${2 / htmlZoom}px)`,
+                      height: `calc(${100 / htmlZoom}% + ${2 / htmlZoom}px)`,
+                      transform: `scale(${htmlZoom})`,
+                    }}
+                  />
+                );
+              })}
           </div>
           <div className="display-html-note"><span>{t('display.htmlSandboxNote')}</span></div>
         </div>

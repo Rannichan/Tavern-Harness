@@ -1743,25 +1743,35 @@
   gap: 3px;
   min-width: 0;
   padding: 6px 8px 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  border-bottom: 1px solid var(--border-soft);
+  overflow: hidden;
   background: var(--surface-2);
   touch-action: none;
   user-select: none;
   cursor: move;
 }
 .display-tab {
+  position: relative;
   display: flex;
+  flex: 1 1 0;
   align-items: center;
-  min-width: 88px;
-  max-width: 190px;
+  width: 0;
+  min-width: 0;
+  max-width: none;
   height: 30px;
   border: 1px solid transparent;
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
   color: var(--text-secondary);
   background: transparent;
+}
+.display-tab:not(.active) + .display-tab:not(.active)::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: -2px;
+  width: 1px;
+  background: var(--border-soft);
 }
 .display-tab.active {
   color: var(--text-primary);
@@ -2060,8 +2070,14 @@
   transform-origin: top left;
   opacity: 0;
 }
-.display-iframe.ready {
+.display-iframe-current.ready {
+  z-index: 1;
   opacity: 1;
+}
+.display-iframe-pending {
+  z-index: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 .display-html-note {
   min-height: 29px;
