@@ -1,6 +1,6 @@
 /**
  * 本地 API 的浏览器边界：只采信浏览器自己写入、页面脚本无法伪造的信号
- * （Host、Origin、Sec-Fetch-*、Content-Type）。
+ * （Host、Origin、Sec-Fetch-*）。
  *
  * 它挡住的是"别的站点直接打本机端口"和 DNS rebinding，不是身份认证：
  * 非浏览器客户端可以伪造这些头，真正的授权在持久化 / 沙箱服务的 service token。
@@ -8,6 +8,7 @@
 
 const PREVIEW_PREFIX = '/api-v2/preview/';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const PREVIEW_READ_METHODS = new Set(['GET', 'HEAD']);
 
 export interface BoundaryRequest {
   method?: string;
@@ -23,8 +24,6 @@ export interface BoundaryResponse {
 export interface BoundaryOptions {
   /** TAVERN_ALLOWED_HOSTS 解析结果：自定义域名（不含端口、不含通配符） */
   allowedHosts: readonly string[];
-  /** TAVERN_PREVIEW_CORS_ORIGIN 解析结果：允许跨源读取预览的单一来源 */
-  previewOrigin: string | null;
 }
 
 export type BoundaryDecision =
@@ -84,20 +83,6 @@ export function isAllowedHost(hostHeader: string | undefined, allowedHosts: read
     || allowedHosts.includes(host);
 }
 
-/** 只接受单个 http(s) 来源，通配符、路径、账号信息一律视为未配置。 */
-export function parsePreviewOrigin(raw: string | undefined): string | null {
-  const value = raw?.trim();
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-    if (url.username || url.password) return null;
-    return url.origin;
-  } catch {
-    return null;
-  }
-}
-
 function sameHost(origin: string, hostHeader: string | undefined): boolean {
   if (!hostHeader) return false;
   try {
@@ -105,52 +90,6 @@ function sameHost(origin: string, hostHeader: string | undefined): boolean {
   } catch {
     return false;
   }
-}
-
-function refererMatchesHost(referer: string | undefined, hostHeader: string | undefined): boolean {
-  if (!referer || !hostHeader) return false;
-  try {
-    return new URL(referer).host.toLowerCase() === normalizeHostPort(hostHeader);
-  } catch {
-    return false;
-  }
-}
-
-function matchesPreviewOrigin(req: BoundaryRequest, previewOrigin: string | null): boolean {
-  if (!previewOrigin) return false;
-  const origin = header(req, 'origin');
-  if (origin) return origin === previewOrigin;
-  const referer = header(req, 'referer');
-  if (!referer) return false;
-  try {
-    return new URL(referer).origin === previewOrigin;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 预览页面本身是 sandbox 出来的不透明来源，它加载自己的图片 / 样式 / 脚本时
- * 既没有 Referer，Fetch Metadata 也只能报 cross-site。这类 no-cors 子资源
- * 请求拿不到可读响应（没有 CORS 头就是一坨不透明字节），放行不会给外部站点
- * 读出预览内容的能力，但不放行的话技能写的 HTML 连自己的图片都显示不出来。
- */
-const PREVIEW_SUBRESOURCE_DESTS = new Set([
-  'image',
-  'imageset',
-  'style',
-  'script',
-  'font',
-  'audio',
-  'video',
-  'track',
-  'manifest',
-]);
-
-function isPreviewSubresource(req: BoundaryRequest): boolean {
-  const mode = (header(req, 'sec-fetch-mode') ?? '').toLowerCase();
-  const dest = (header(req, 'sec-fetch-dest') ?? '').toLowerCase();
-  return mode === 'no-cors' && PREVIEW_SUBRESOURCE_DESTS.has(dest);
 }
 
 export function evaluateBoundary(req: BoundaryRequest, options: BoundaryOptions): BoundaryDecision {
@@ -162,22 +101,16 @@ export function evaluateBoundary(req: BoundaryRequest, options: BoundaryOptions)
 
   const fetchSite = header(req, 'sec-fetch-site');
   const isPreview = path.startsWith(PREVIEW_PREFIX);
+  const method = (req.method ?? 'GET').toUpperCase();
 
-  // 预览默认只服务本来源：同源读取、地址栏直开，以及本应用页面（含 sandbox 里变为
-  // opaque origin 的技能 HTML）加载的 /api-v2/preview 子资源。外部站点需显式配置来源。
-  if (fetchSite === 'cross-site' || (isPreview && fetchSite === 'same-site')) {
-    if (
-      isPreview
-      && (matchesPreviewOrigin(req, options.previewOrigin)
-        || refererMatchesHost(header(req, 'referer'), hostHeader)
-        || isPreviewSubresource(req))
-    ) {
-      return { ok: true };
-    }
+  // sandbox 预览页是 opaque origin，其相对 fetch 也会被浏览器标记为 cross-site。
+  // 预览只提供 GET/HEAD 文件读取，保持既有跨源读取能力；其他 API 仍严格拒绝 cross-site。
+  if (isPreview && PREVIEW_READ_METHODS.has(method)) return { ok: true };
+
+  if (fetchSite === 'cross-site') {
     return deny('cross-site', 'Blocked: cross-site request');
   }
 
-  const method = (req.method ?? 'GET').toUpperCase();
   if (SAFE_METHODS.has(method)) return { ok: true };
 
   // 浏览器简单请求带不了 JSON，也不该用来改状态；跨站表单 CSRF 在这里终止。
@@ -186,26 +119,16 @@ export function evaluateBoundary(req: BoundaryRequest, options: BoundaryOptions)
   }
 
   const origin = header(req, 'origin');
-  if (!origin) {
-    // 无 Origin 的本机脚本按应用惯例提交 JSON；其他类型无法通过浏览器发起。
-    return /^application\/json\b/i.test(header(req, 'content-type') ?? '')
-      ? { ok: true }
-      : deny('content-type', 'Blocked: requests without Origin must use application/json');
-  }
+  if (!origin) return { ok: true };
   if (origin === 'null') return deny('opaque-origin', 'Blocked: opaque origin cannot access local APIs');
   return sameHost(origin, hostHeader)
     ? { ok: true }
     : deny('origin-mismatch', 'Blocked: Origin does not match this server');
 }
 
-/** 预览响应头：未配置来源时不发 CORS 头，同源读取无需它。 */
-export function previewCorsHeaders(originHeader: string | undefined, previewOrigin: string | null): Record<string, string> {
-  if (!previewOrigin) return {};
-  const headers: Record<string, string> = { Vary: 'Origin' };
-  if (originHeader && originHeader.trim() === previewOrigin) {
-    headers['Access-Control-Allow-Origin'] = previewOrigin;
-  }
-  return headers;
+/** sandbox 预览为 opaque origin；保留通配符 CORS 以支持同目录 fetch。 */
+export function previewCorsHeaders(): Record<string, string> {
+  return { 'Access-Control-Allow-Origin': '*' };
 }
 
 /** /api、/api-v2、/api-v3 及预览都在边界之内。 */

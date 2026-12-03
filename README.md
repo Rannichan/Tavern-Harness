@@ -89,10 +89,6 @@ Download the gameplay file below. Click **Import** in the upper-left corner, the
 
 Tavern data is stored locally on the host and shared by browsers that open the same Tavern Harness instance. Language and theme remain browser-specific.
 
-### Network Access and Origins
-
-Localhost and LAN IP addresses are accepted automatically; a custom hostname (for example an mDNS name) must be listed in `TAVERN_ALLOWED_HOSTS` before start (wildcards are ignored). Preview files stay same-origin by default — set `TAVERN_PREVIEW_CORS_ORIGIN` to the single origin that may read them cross-origin. Local scripts calling the internal API without an `Origin` header must send `Content-Type: application/json`.
-
 <a id="features"></a>
 ## 3 · Features
 

@@ -5,18 +5,17 @@ import {
   createApiBoundary,
   evaluateBoundary,
   parseAllowedHosts,
-  parsePreviewOrigin,
   previewCorsHeaders,
 } from '../src/core/apiBoundary.ts';
 
-const DEFAULT_OPTIONS = { allowedHosts: [], previewOrigin: null };
+const DEFAULT_OPTIONS = { allowedHosts: [] };
 
 /** 起一个只挂边界中间件的服务：放行时回 200，拦截时回 403。 */
 async function startServer(options) {
   const boundary = createApiBoundary(options);
   const server = http.createServer((req, res) => {
     boundary(req, res, () => {
-      res.writeHead(200, { 'Content-Type': 'application/json', ...previewCorsHeaders(req.headers.origin, options.previewOrigin) });
+      res.writeHead(200, { 'Content-Type': 'application/json', ...previewCorsHeaders() });
       res.end(JSON.stringify({ ok: true, path: req.url }));
     });
   });
@@ -49,7 +48,7 @@ test('Host：回环名、局域网 IP、显式域名放行，其余拒绝', () =
   assert.deepEqual(parseAllowedHosts('http://foo, foo/bar, evil@host, tavern-box.local, tavern-box.local'), ['tavern-box.local']);
   assert.deepEqual(parseAllowedHosts(undefined), []);
 
-  const withDomain = { allowedHosts: parseAllowedHosts('evil.example, tavern-box.local'), previewOrigin: null };
+  const withDomain = { allowedHosts: parseAllowedHosts('evil.example, tavern-box.local') };
   for (const host of ['evil.example', 'tavern-box.local:5173']) {
     assert.ok(evaluateBoundary({ ...base, headers: { host } }, withDomain).ok, host);
   }
@@ -129,27 +128,22 @@ test('Fetch Metadata：cross-site 与 no-cors 的写请求拒绝', async () => {
   }
 });
 
-test('Content-Type：本机脚本无 Origin 时必须提交 JSON', async () => {
+test('无 Origin 的非浏览器客户端不受 Content-Type 限制', async () => {
   const { port, close } = await startServer(DEFAULT_OPTIONS);
   try {
     const host = `localhost:${port}`;
-    const json = await send(port, '/api-v2/exec', {
-      method: 'POST',
-      headers: { Host: host, 'Content-Type': 'application/json; charset=utf-8' },
-    });
-    assert.equal(json.status, 200);
-
-    for (const contentType of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data']) {
-      const res = await send(port, '/api-v2/exec', { method: 'POST', headers: { Host: host, 'Content-Type': contentType } });
-      assert.equal(res.status, 403, contentType);
-      assert.match(res.body, /content-type/);
+    for (const contentType of [undefined, 'application/json', 'text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data']) {
+      const headers = { Host: host };
+      if (contentType) headers['Content-Type'] = contentType;
+      const res = await send(port, '/api-v2/exec', { method: 'POST', headers });
+      assert.equal(res.status, 200, String(contentType));
     }
   } finally {
     await close();
   }
 });
 
-test('预览：同源与地址栏直开放行，外部站点默认拒绝', async () => {
+test('预览：保留跨源 GET/HEAD 与通配符 CORS，支持 sandbox HTML 相对 fetch', async () => {
   const { port, close } = await startServer(DEFAULT_OPTIONS);
   try {
     const host = `localhost:${port}`;
@@ -157,103 +151,59 @@ test('预览：同源与地址栏直开放行，外部站点默认拒绝', async
       { Host: host, 'Sec-Fetch-Site': 'same-origin' },
       { Host: host, 'Sec-Fetch-Site': 'none' },
       { Host: host },
+      {
+        Host: host,
+        Origin: 'null',
+        'Sec-Fetch-Site': 'cross-site',
+        'Sec-Fetch-Mode': 'cors',
+        'Sec-Fetch-Dest': 'empty',
+      },
+      {
+        Host: host,
+        Origin: 'https://external.example',
+        'Sec-Fetch-Site': 'cross-site',
+        'Sec-Fetch-Mode': 'cors',
+        'Sec-Fetch-Dest': 'empty',
+      },
     ]) {
-      const res = await send(port, '/api-v2/preview/session-1/a.png', { headers });
+      const res = await send(port, '/api-v2/preview/session-1/data.json', { headers });
       assert.equal(res.status, 200, JSON.stringify(headers));
+      assert.equal(res.headers['access-control-allow-origin'], '*');
     }
 
-    const crossSite = await send(port, '/api-v2/preview/session-1/a.png', {
-      headers: { Host: host, Origin: 'http://evil.example', 'Sec-Fetch-Site': 'cross-site' },
+    const head = await send(port, '/api-v2/preview/session-1/data.json', {
+      method: 'HEAD',
+      headers: { Host: host, Origin: 'null', 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'cors' },
     });
-    assert.equal(crossSite.status, 403);
+    assert.equal(head.status, 200);
 
-    const noReferer = await send(port, '/api-v2/preview/session-1/a.png', {
-      headers: { Host: host, 'Sec-Fetch-Site': 'cross-site' },
+    const write = await send(port, '/api-v2/preview/session-1/data.json', {
+      method: 'POST',
+      headers: { Host: host, Origin: 'null', 'Sec-Fetch-Site': 'cross-site', 'Content-Type': 'application/json' },
     });
-    assert.equal(noReferer.status, 403);
-
-    // sandbox 技能 HTML 变为 opaque origin，加载同站子资源时靠 Referer 识别
-    const sandboxed = await send(port, '/api-v2/preview/session-1/a.png', {
-      headers: { Host: host, Referer: `http://${host}/api-v2/preview/session-1/page.html`, 'Sec-Fetch-Site': 'cross-site' },
-    });
-    assert.equal(sandboxed.status, 200);
-    assert.equal(sandboxed.headers['access-control-allow-origin'], undefined);
+    assert.equal(write.status, 403);
+    assert.match(write.body, /cross-site/);
   } finally {
     await close();
   }
 });
 
-test('预览：sandbox 页面的图片/样式/脚本按 no-cors 子资源放行，文档导航仍拒绝', async () => {
+test('预览例外不放宽其他 API 的 cross-site 拦截', async () => {
   const { port, close } = await startServer(DEFAULT_OPTIONS);
   try {
     const host = `localhost:${port}`;
-    // 这是浏览器从 opaque origin 的技能页面加载自己资源时真实发出的组合：
-    // 没有 Referer，Fetch Metadata 只能报 cross-site
-    for (const dest of ['image', 'imageset', 'style', 'script', 'font']) {
-      const res = await send(port, '/api-v2/preview/session-1/a.png', {
-        headers: { Host: host, 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Dest': dest },
+    for (const path of ['/api-v2/file_read', '/api-v3/records/list']) {
+      const res = await send(port, path, {
+        headers: {
+          Host: host,
+          Origin: 'null',
+          'Sec-Fetch-Site': 'cross-site',
+          'Sec-Fetch-Mode': 'cors',
+        },
       });
-      assert.equal(res.status, 200, dest);
-      assert.equal(res.headers['access-control-allow-origin'], undefined, dest);
+      assert.equal(res.status, 403, path);
+      assert.match(res.body, /cross-site/);
     }
-
-    // 文档 / iframe / object 导航不在此列：外部站点不能把预览当页面嵌进来
-    for (const dest of ['document', 'iframe', 'embed', 'object']) {
-      const res = await send(port, '/api-v2/preview/session-1/page.html', {
-        headers: { Host: host, 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': dest },
-      });
-      assert.equal(res.status, 403, dest);
-    }
-
-    // CORS 读取要显式配置来源，no-cors 子资源豁免不能顺带放开它
-    const corsRead = await send(port, '/api-v2/preview/session-1/data.json', {
-      headers: { Host: host, 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'empty' },
-    });
-    assert.equal(corsRead.status, 403);
-
-    // 非预览路径不享受子资源豁免
-    const elsewhere = await send(port, '/api-v2/file_read', {
-      method: 'POST',
-      headers: {
-        Host: host,
-        'Sec-Fetch-Site': 'cross-site',
-        'Sec-Fetch-Mode': 'no-cors',
-        'Sec-Fetch-Dest': 'image',
-        'Content-Type': 'application/json',
-      },
-    });
-    assert.equal(elsewhere.status, 403);
-  } finally {
-    await close();
-  }
-});
-
-test('预览：显式配置来源后仅该来源可跨源读取，并只对它回 ACAO', async () => {
-  const options = { allowedHosts: [], previewOrigin: parsePreviewOrigin('https://guest.example') };
-  const { port, close } = await startServer(options);
-  try {
-    const host = `localhost:${port}`;
-    const allowed = await send(port, '/api-v2/preview/session-1/a.png', {
-      headers: { Host: host, Origin: 'https://guest.example', 'Sec-Fetch-Site': 'cross-site' },
-    });
-    assert.equal(allowed.status, 200);
-    assert.equal(allowed.headers['access-control-allow-origin'], 'https://guest.example');
-    assert.match(String(allowed.headers.vary), /Origin/);
-
-    const blocked = await send(port, '/api-v2/preview/session-1/a.png', {
-      headers: { Host: host, Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site' },
-    });
-    assert.equal(blocked.status, 403);
-
-    const sameOrigin = await send(port, '/api-v2/preview/session-1/a.png', { headers: { Host: host, 'Sec-Fetch-Site': 'same-origin' } });
-    assert.equal(sameOrigin.status, 200);
-    assert.equal(sameOrigin.headers['access-control-allow-origin'], undefined);
-
-    for (const raw of ['*', 'https://user:pass@guest.example', 'ftp://guest.example', 'guest.example']) {
-      assert.equal(parsePreviewOrigin(raw), null, raw);
-    }
-    assert.equal(parsePreviewOrigin('https://guest.example/'), 'https://guest.example');
-    assert.equal(parsePreviewOrigin(' https://guest.example/path '), 'https://guest.example');
   } finally {
     await close();
   }

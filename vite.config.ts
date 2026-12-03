@@ -11,14 +11,13 @@ import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { injectTavernDisplayBridge } from './src/core/displayBridgeScript';
-import { createApiBoundary, parseAllowedHosts, parsePreviewOrigin, previewCorsHeaders, type BoundaryOptions } from './src/core/apiBoundary';
+import { createApiBoundary, parseAllowedHosts, previewCorsHeaders, type BoundaryOptions } from './src/core/apiBoundary';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 
 /** 边界配置在启动时解析一次；环境变量改动后需要重启服务。 */
 const boundaryOptions: BoundaryOptions = {
   allowedHosts: parseAllowedHosts(process.env.TAVERN_ALLOWED_HOSTS),
-  previewOrigin: parsePreviewOrigin(process.env.TAVERN_PREVIEW_CORS_ORIGIN),
 };
 
 // 运行时版本号只在构建时从 package.json 注入，避免应用读文件或请求 npm registry
@@ -59,7 +58,7 @@ function trackChildProcess(child: ChildProcess): void {
 }
 
 /**
- * 浏览器边界：所有 /api* 请求先过 Host / Origin / Fetch Metadata / Content-Type 检查。
+ * 浏览器边界：所有 /api* 请求先过 Host / Origin / Fetch Metadata 检查。
  * 规则实现在 src/core/apiBoundary.ts，与 tests/api-boundary.test.mjs 共用同一份代码。
  */
 function apiBoundaryPlugin(): Plugin {
@@ -369,7 +368,7 @@ function workspacePreviewPlugin(): Plugin {
           'Content-Type': previewMimeType(path),
           'Content-Length': responseContent.byteLength,
           'Cache-Control': 'no-store',
-          ...previewCorsHeaders(req.headers.origin, boundaryOptions.previewOrigin),
+          ...previewCorsHeaders(),
           'X-Content-Type-Options': 'nosniff',
         });
         res.end(responseContent);
