@@ -37,6 +37,8 @@
     "test:persistence-service": "node tests/persistence-server.test.mjs",
     "test:yolo-mode": "node tests/yolo-mode.test.mjs",
     "test:tool-arguments": "node tests/tool-arguments.test.mjs",
+    "test:script-sandbox": "node --experimental-strip-types --test tests/worker-sandbox.test.mjs",
+    "test:preview-sandbox": "node --experimental-strip-types --test tests/preview-sandbox.test.mjs",
     "test:long-press": "node --experimental-strip-types --test tests/long-press.test.mjs",
     "build": "tsc --noEmit && vite build",
     "desktop:dev": "electron electron/main.mjs",
