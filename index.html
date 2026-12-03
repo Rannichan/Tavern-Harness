@@ -2,6 +2,12 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <!-- 只允许本应用的脚本：远程脚本、远程 import() 与插件式 CDN 一律进不来。
+         'unsafe-inline' 是 Vite 注入的启动脚本与首屏主题脚本所需；
+         'unsafe-eval' 是技能 Worker 里的 new Function 所需；
+         blob: 是技能 Worker 自己的 URL。
+         连接、图片仍放开 http(s)，因为用户会直连自己的推理服务或引用远程图。 -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' http: https: ws: wss:; object-src 'none'; base-uri 'none'; form-action 'self'" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <!-- Edge Android 只有在显式声明 interactive-widget=resizes-content 时才随软键盘
          收缩布局视口；否则 position: fixed 的 app-shell 不收缩，输入框会被键盘盖住。 -->

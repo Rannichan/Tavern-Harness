@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { injectTavernDisplayBridge } from './src/core/displayBridgeScript';
+import { previewSecurityHeaders } from './src/core/previewSecurity';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 
@@ -378,6 +379,7 @@ function workspacePreviewPlugin(): Plugin {
           'Cache-Control': 'no-store',
           'Access-Control-Allow-Origin': '*',
           'X-Content-Type-Options': 'nosniff',
+          ...previewSecurityHeaders(path),
         });
         res.end(responseContent);
       }).catch(() => {

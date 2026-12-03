@@ -1,5 +1,6 @@
 import type { GeneratedSkillExecution, ToolConfirmationRequest } from '../../types/models';
 import { sanitizeRelativePath } from './generatedWorkspace';
+import { createScriptWorkerSource } from './scriptSandbox';
 import { translate } from '../i18n';
 import { normalizeDisplaySubmissionOptions, type PostSubmitBehavior } from '../displaySubmission';
 
@@ -160,66 +161,29 @@ async function execHttpGet(execution: GeneratedSkillExecution, args: Record<stri
 
 // ---------- javascript（Web Worker 沙箱，async/await + 受限桥接 API）----------
 /**
- * Worker 内注入的受限桥接函数（$read / $write / $append / $list）。
- * 实现通过 postMessage 与主线程通信，实际能力全部复用主线程中已验证的
- * 文件读写沙箱（路径校验、大小上限、磁盘/虚拟双模式），技能代码本身
- * 拿不到任意文件系统或网络能力。
+ * 技能代码由模型生成，按不可信代码执行：Worker 启动时清掉网络与存储全局，
+ * 只保留主线程桥接出的 $read / $write / $append / $list / $display。
+ * 沙箱源码在 src/core/tools/scriptSandbox.ts，测试直接执行那一份。
  */
-const JS_INJECT_BOOT = `
-self.__pending = new Map();
-self.__seq = 0;
-self.__bridge = (method, payload) => new Promise((resolve, reject) => {
-  const id = ++self.__seq;
-  self.__pending.set(id, { resolve, reject });
-  self.postMessage({ __bridge__: true, id, method, payload });
-});
-self.__req = async (name, payload) => {
-  const r = await self.__bridge(name, payload);
-  if (r && r.ok === false) throw new Error(r.error || 'Operation failed');
-  return r;
-};
-self.__run = async (ev) => {
-  const input = ev.input;
-  const $read = async (p) => (await self.__req('read', { path: p })).content;
-  const $write = async (p, c) => (await self.__req('write', { path: p, content: c })).result;
-  const $append = async (p, c) => (await self.__req('append', { path: p, content: c })).result;
-  const $list = async () => (await self.__req('list', {})).files;
-  const $display = async (p, options = {}) => (await self.__req('display', { path: p, options })).result;
-  try {
-    const fn = new Function('input', '$read', '$write', '$append', '$list', '$display', CODE_FN);
-    const result = await fn(input, $read, $write, $append, $list, $display);
-    let safe;
-    try {
-      safe = JSON.parse(JSON.stringify(result ?? null));
-    } catch (e) {
-      self.postMessage({ __error__: 'Result is not serializable: ' + String(e) });
-      return;
-    }
-    self.postMessage({ __result__: safe });
-  } catch (e) {
-    self.postMessage({ __error__: String((e && e.message) || e) });
-  }
-};
-self.onmessage = (ev) => {
-  const d = ev.data;
-  if (d && d.__bridge_resp__) {
-    const p = self.__pending.get(d.id);
-    if (!p) return;
-    self.__pending.delete(d.id);
-    if (d.ok) p.resolve(d.result); else p.reject(new Error(d.error));
-    return;
-  }
-  self.__run(d);
-};
-`;
+interface SandboxWorker {
+  worker: Worker;
+  /** 结束 Worker 并释放 blob URL：每次执行都新建一个，不释放会一直累积 */
+  dispose(): void;
+}
 
-function createSandboxWorker(code: string): Worker {
-  // 函数体内声明 let result，兼容旧式 `result = {...}` 用户代码；
-  // 函数体为 async 包装，用户代码可用 await + $read/$write/$append/$list
-  const codeFn = `return (async () => { "use strict";\nlet result;\n${code}\nreturn result; })();`;
-  const src = JS_INJECT_BOOT.replace('CODE_FN', JSON.stringify(codeFn));
-  const blob = new Blob([src], { type: 'application/javascript' });
-  return new Worker(URL.createObjectURL(blob));
+function createSandboxWorker(code: string): SandboxWorker {
+  const url = URL.createObjectURL(new Blob([createScriptWorkerSource(code)], { type: 'application/javascript' }));
+  const worker = new Worker(url);
+  let disposed = false;
+  return {
+    worker,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      worker.terminate();
+      URL.revokeObjectURL(url);
+    },
+  };
 }
 
 const DISPLAY_REF_PREFIX = 'DISPLAY_REF: ';
@@ -246,17 +210,18 @@ async function execJavaScript(
   const input = JSON.parse(JSON.stringify(args ?? {}));
 
   return new Promise((resolve) => {
-    let worker: Worker;
+    let sandbox: SandboxWorker;
     let displayPayload: DisplayPayload | null = null;
     try {
-      worker = createSandboxWorker(code);
+      sandbox = createSandboxWorker(code);
     } catch (e) {
       resolve(`ERROR: Failed to create sandbox: ${(e as Error).message}`);
       return;
     }
+    const worker = sandbox.worker;
     // 单次执行总超时（含所有桥接等待），到点即 terminate
     const timer = setTimeout(() => {
-      worker.terminate();
+      sandbox.dispose();
       resolve('ERROR: Script execution timed out (5000ms)');
     }, 5000);
     // 桥接请求：复用主线程已验证的文件沙箱能力
@@ -275,13 +240,13 @@ async function execJavaScript(
       }
       if (d.__error__) {
         clearTimeout(timer);
-        worker.terminate();
+        sandbox.dispose();
         resolve(`ERROR: ${d.__error__}`);
         return;
       }
       if ('__result__' in d) {
         clearTimeout(timer);
-        worker.terminate();
+        sandbox.dispose();
         const result = truncateToolOutput(JSON.stringify(d.__result__ ?? null));
         resolve(displayPayload ? `${DISPLAY_REF_PREFIX}${JSON.stringify(displayPayload)}\n${result}` : result);
         return;
@@ -289,7 +254,7 @@ async function execJavaScript(
     };
     worker.onerror = (e) => {
       clearTimeout(timer);
-      worker.terminate();
+      sandbox.dispose();
       resolve(`ERROR: ${e.message}`);
     };
     worker.postMessage({ input });
