@@ -90,6 +90,10 @@ npm run dev      # 开发服务器默认端口 5173，被占用时自动顺延
 
 酒馆数据保存在主机本地；访问同一 Tavern Harness 实例的浏览器可共享这些数据。界面语言和主题仍随各自浏览器保存。
 
+### 网络访问与来源
+
+本机地址与局域网 IP 无需配置即可访问；自定义域名（例如 mDNS 名称）需在启动前列入 `TAVERN_ALLOWED_HOSTS`（不支持通配符）。预览文件默认只服务本来源，如需跨源读取，把 `TAVERN_PREVIEW_CORS_ORIGIN` 设为被允许的单一来源。本机脚本直接调用内部 API 且不带 `Origin` 时，需发送 `Content-Type: application/json`。
+
 <a id="features"></a>
 ## 3 · 产品特色
 

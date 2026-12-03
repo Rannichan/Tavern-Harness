@@ -11,8 +11,15 @@ import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { injectTavernDisplayBridge } from './src/core/displayBridgeScript';
+import { createApiBoundary, parseAllowedHosts, parsePreviewOrigin, previewCorsHeaders, type BoundaryOptions } from './src/core/apiBoundary';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
+
+/** 边界配置在启动时解析一次；环境变量改动后需要重启服务。 */
+const boundaryOptions: BoundaryOptions = {
+  allowedHosts: parseAllowedHosts(process.env.TAVERN_ALLOWED_HOSTS),
+  previewOrigin: parsePreviewOrigin(process.env.TAVERN_PREVIEW_CORS_ORIGIN),
+};
 
 // 运行时版本号只在构建时从 package.json 注入，避免应用读文件或请求 npm registry
 const pkg = JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf8')) as { version: string };
@@ -52,27 +59,18 @@ function trackChildProcess(child: ChildProcess): void {
 }
 
 /**
- * 浏览器同源校验：Origin 必须存在且与请求的 Host 一致；`Sec-Fetch-Site` 若存在
- * 必须是 same-origin（部分手机浏览器访问局域网地址时不发 fetch metadata，
- * 所以不能强制要求这个头）。
- *
- * 这只用来挡住"别的站点直接打本机端口"，不是身份认证：Origin / Host 都能被
- * 非浏览器客户端伪造，真正的授权是持久化 / 沙箱服务的 service token。
- * DNS rebinding 也不在本检查的覆盖范围内（它会让 Host 与 Origin 同时变成
- * 攻击者域名），需要的话得在服务侧校验 Host 白名单。
+ * 浏览器边界：所有 /api* 请求先过 Host / Origin / Fetch Metadata / Content-Type 检查。
+ * 规则实现在 src/core/apiBoundary.ts，与 tests/api-boundary.test.mjs 共用同一份代码。
  */
-function isSameOriginRequest(req: IncomingMessage): boolean {
-  const origin = req.headers.origin;
-  if (!origin) return false;
-  const fetchSite = req.headers['sec-fetch-site'];
-  if (fetchSite != null && fetchSite !== 'same-origin') return false;
-  try {
-    // URL 会把 host 归一成小写，Host 头则原样保留，两边都归一后再比
-    const requestHost = String(req.headers.host ?? '').toLowerCase();
-    return new URL(origin).host.toLowerCase() === requestHost;
-  } catch {
-    return false;
-  }
+function apiBoundaryPlugin(): Plugin {
+  const registerMiddleware = (server: ViteDevServer | PreviewServer) => {
+    server.middlewares.use(createApiBoundary(boundaryOptions));
+  };
+  return {
+    name: 'api-boundary',
+    configureServer: registerMiddleware,
+    configurePreviewServer: registerMiddleware,
+  };
 }
 
 function isLoopbackRequest(req: IncomingMessage): boolean {
@@ -261,11 +259,6 @@ function persistenceProxyPlugin(): Plugin {
   const registerMiddleware = (server: ViteDevServer | PreviewServer) => {
     server.middlewares.use((req: IncomingMessage, res: ServerResponse, next) => {
         if (!req.url?.startsWith('/api-v3/')) return next();
-        if (!isSameOriginRequest(req)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: false, message: 'Persistence access requires a same-origin browser request' }));
-          return;
-        }
         void (async () => {
           const port = await ensurePersistence();
           if (port == null) {
@@ -376,7 +369,7 @@ function workspacePreviewPlugin(): Plugin {
           'Content-Type': previewMimeType(path),
           'Content-Length': responseContent.byteLength,
           'Cache-Control': 'no-store',
-          'Access-Control-Allow-Origin': '*',
+          ...previewCorsHeaders(req.headers.origin, boundaryOptions.previewOrigin),
           'X-Content-Type-Options': 'nosniff',
         });
         res.end(responseContent);
@@ -572,11 +565,6 @@ function sandboxProxyPlugin(): Plugin {
         // 转发与沙箱服务相关的端点：/exec 及真实工作区文件端点
         const m = /^\/api-v2\/(exec|approve|file_read|file_write|file_write_base64|file_delete|file_list|preview_read|workspace_open|session_create|session_delete)$/.exec(req.url || '');
         if (!m || req.method !== 'POST') return next();
-        if (!isSameOriginRequest(req)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: false, message: 'sandbox access requires a same-origin browser request' }));
-          return;
-        }
         if (m[1] === 'workspace_open' && !isLoopbackRequest(req)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: false, code: 'workspace_open_local_only', message: 'opening the workspace in the system file manager is only available on this device' }));
@@ -613,7 +601,7 @@ function sandboxProxyPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), lanAddressPlugin(), corsProxyPlugin(), persistenceProxyPlugin(), sandboxProxyPlugin(), workspacePreviewPlugin()],
+  plugins: [apiBoundaryPlugin(), react(), lanAddressPlugin(), corsProxyPlugin(), persistenceProxyPlugin(), sandboxProxyPlugin(), workspacePreviewPlugin()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
