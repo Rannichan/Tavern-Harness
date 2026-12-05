@@ -56,7 +56,16 @@ function normalizeHostPort(hostPort: string): string {
 }
 
 function isIpLiteral(host: string): boolean {
-  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || (host.includes(':') && /^[0-9a-f:.%]+$/i.test(host));
+  if (/^\d+(?:\.\d+){3}$/.test(host)) {
+    return host.split('.').every((part) => Number(part) <= 255);
+  }
+  if (!host.includes(':')) return false;
+  try {
+    new URL(`http://[${host.split('%', 1)[0]}]/`);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -73,7 +82,7 @@ export function parseAllowedHosts(raw: string | undefined): string[] {
   return [...new Set(hosts)];
 }
 
-export function isAllowedHost(hostHeader: string | undefined, allowedHosts: readonly string[]): boolean {
+function isAllowedHost(hostHeader: string | undefined, allowedHosts: readonly string[]): boolean {
   if (!hostHeader) return false;
   const host = hostnameOf(hostHeader);
   if (!host) return false;
@@ -119,7 +128,7 @@ export function evaluateBoundary(req: BoundaryRequest, options: BoundaryOptions)
   }
 
   const origin = header(req, 'origin');
-  if (!origin) return { ok: true };
+  if (!origin) return deny('missing-origin', 'Blocked: state-changing request requires an Origin header');
   if (origin === 'null') return deny('opaque-origin', 'Blocked: opaque origin cannot access local APIs');
   return sameHost(origin, hostHeader)
     ? { ok: true }
@@ -131,7 +140,7 @@ export function previewCorsHeaders(): Record<string, string> {
   return { 'Access-Control-Allow-Origin': '*' };
 }
 
-/** /api、/api-v2、/api-v3 及预览都在边界之内。 */
+/** 以 /api/ 或 /api-vN/ 开头的路径（包括预览）都在边界之内。 */
 const API_PATH = /^\/api(?:\/|-v\d+\/)/;
 
 export function createApiBoundary(options: BoundaryOptions) {

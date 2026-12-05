@@ -15,7 +15,7 @@ async function startServer(options) {
   const boundary = createApiBoundary(options);
   const server = http.createServer((req, res) => {
     boundary(req, res, () => {
-      res.writeHead(200, { 'Content-Type': 'application/json', ...previewCorsHeaders() });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, path: req.url }));
     });
   });
@@ -52,7 +52,7 @@ test('Host：回环名、局域网 IP、显式域名放行，其余拒绝', () =
   for (const host of ['evil.example', 'tavern-box.local:5173']) {
     assert.ok(evaluateBoundary({ ...base, headers: { host } }, withDomain).ok, host);
   }
-  for (const host of ['other.example:5173', 'localhost.evil.example:5173', 'tavern-box.local.evil.example:5173']) {
+  for (const host of ['other.example:5173', 'localhost.evil.example:5173', 'tavern-box.local.evil.example:5173', '999.999.999.999:5173']) {
     assert.equal(evaluateBoundary({ ...base, headers: { host } }, withDomain).ok, false, host);
   }
   assert.equal(evaluateBoundary({ ...base, headers: {} }, DEFAULT_OPTIONS).ok, false);
@@ -128,7 +128,7 @@ test('Fetch Metadata：cross-site 与 no-cors 的写请求拒绝', async () => {
   }
 });
 
-test('无 Origin 的非浏览器客户端不受 Content-Type 限制', async () => {
+test('无 Origin 的写请求无论 Content-Type 均拒绝', async () => {
   const { port, close } = await startServer(DEFAULT_OPTIONS);
   try {
     const host = `localhost:${port}`;
@@ -136,14 +136,19 @@ test('无 Origin 的非浏览器客户端不受 Content-Type 限制', async () =
       const headers = { Host: host };
       if (contentType) headers['Content-Type'] = contentType;
       const res = await send(port, '/api-v2/exec', { method: 'POST', headers });
-      assert.equal(res.status, 200, String(contentType));
+      assert.equal(res.status, 403, String(contentType));
+      assert.match(res.body, /missing-origin/);
     }
   } finally {
     await close();
   }
 });
 
-test('预览：保留跨源 GET/HEAD 与通配符 CORS，支持 sandbox HTML 相对 fetch', async () => {
+test('预览使用通配符 CORS 以支持 sandbox HTML 相对 fetch', () => {
+  assert.deepEqual(previewCorsHeaders(), { 'Access-Control-Allow-Origin': '*' });
+});
+
+test('预览：保留跨源 GET/HEAD，支持 sandbox HTML 相对 fetch', async () => {
   const { port, close } = await startServer(DEFAULT_OPTIONS);
   try {
     const host = `localhost:${port}`;
@@ -168,7 +173,6 @@ test('预览：保留跨源 GET/HEAD 与通配符 CORS，支持 sandbox HTML 相
     ]) {
       const res = await send(port, '/api-v2/preview/session-1/data.json', { headers });
       assert.equal(res.status, 200, JSON.stringify(headers));
-      assert.equal(res.headers['access-control-allow-origin'], '*');
     }
 
     const head = await send(port, '/api-v2/preview/session-1/data.json', {
