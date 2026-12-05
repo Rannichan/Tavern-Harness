@@ -18,7 +18,7 @@ import {
   parseProxyTarget,
   proxyRequestHeaders,
   proxyResponseHeaders,
-  selectPinnedAddress,
+  validatePinnedAddresses,
   type ProxyResolution,
 } from './src/core/proxyPolicy';
 
@@ -132,10 +132,10 @@ function corsProxyPlugin(): Plugin {
           let resolution: ProxyResolution;
           const literal = net.isIP(target.hostname);
           if (literal) {
-            resolution = selectPinnedAddress([{ address: target.hostname, family: literal }]);
+            resolution = validatePinnedAddresses([{ address: target.hostname, family: literal }]);
           } else {
             try {
-              resolution = selectPinnedAddress(await lookup(target.hostname, { all: true }));
+              resolution = validatePinnedAddresses(await lookup(target.hostname, { all: true }));
             } catch {
               resolution = { ok: false, status: 502, code: 'dns-failed', message: `Cannot resolve ${target.hostname}` };
             }
@@ -147,7 +147,7 @@ function corsProxyPlugin(): Plugin {
           }
           const mod = target.protocol === 'https:' ? https : http;
           const proxyReq = mod.request(
-            buildRequestOptions(target, resolution.pinned, req.method, proxyRequestHeaders(req.headers, target)),
+            buildRequestOptions(target, resolution.addresses, req.method, proxyRequestHeaders(req.headers, target)),
             (proxyRes) => {
               res.writeHead(proxyRes.statusCode || 502, proxyResponseHeaders(proxyRes.headers));
               proxyRes.pipe(res);

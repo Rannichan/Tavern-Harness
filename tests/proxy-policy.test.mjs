@@ -8,11 +8,11 @@ import {
   parseProxyTarget,
   proxyRequestHeaders,
   proxyResponseHeaders,
-  selectPinnedAddress,
+  validatePinnedAddresses,
 } from '../src/core/proxyPolicy.ts';
 
 /** 起一个回显请求头的目标服务，模拟用户自己的推理服务。 */
-async function startTarget() {
+async function startTarget(host) {
   const seen = [];
   const server = http.createServer((req, res) => {
     const chunks = [];
@@ -23,8 +23,13 @@ async function startTarget() {
       res.end(JSON.stringify({ ok: true }));
     });
   });
-  // 模拟真实的推理服务：监听全部地址，localhost 解析到 ::1 或 127.0.0.1 都能连上
-  await new Promise((resolve) => server.listen(0, resolve));
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, host, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
   return { port: server.address().port, seen, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
@@ -105,18 +110,23 @@ test('地址分类：拦住链路本地与云元数据，保留真正的私网�
   for (const address of allowed) assert.equal(isBlockedAddress(address), false, address);
 });
 
-test('地址选择：任一解析结果落在禁止段即整体拒绝，空结果不是放行', () => {
-  assert.deepEqual(selectPinnedAddress([{ address: '192.168.1.20', family: 4 }]), {
-    ok: true, pinned: { address: '192.168.1.20', family: 4 },
+test('地址校验：保留完整列表，任一结果落在禁止段即整体拒绝', () => {
+  const source = [
+    { address: '::1', family: 6 },
+    { address: '127.0.0.1', family: 4 },
+  ];
+  assert.deepEqual(validatePinnedAddresses(source), {
+    ok: true,
+    addresses: source,
   });
-  const rebound = selectPinnedAddress([
+  const rebound = validatePinnedAddresses([
     { address: '93.184.216.34', family: 4 },
     { address: '169.254.169.254', family: 4 },
   ]);
   assert.equal(rebound.ok, false);
   assert.equal(rebound.status, 403);
   assert.equal(rebound.code, 'blocked-address');
-  assert.equal(selectPinnedAddress([]).ok, false);
+  assert.equal(validatePinnedAddresses([]).ok, false);
 });
 
 test('请求头策略：不带本应用 Cookie 与来源标记，保留网关需要的 Authorization', () => {
@@ -162,25 +172,75 @@ test('响应头策略：上游 Set-Cookie 不会写进本应用来源', () => {
 
 test('请求参数：连接固定到已校验地址，TLS 仍按域名校验证书', () => {
   const target = parseProxyTarget('/api/https/api.example.com/v1');
-  const options = buildRequestOptions(target, { address: '93.184.216.34', family: 4 }, 'POST', {});
+  const addresses = [
+    { address: '2001:db8::1', family: 6 },
+    { address: '93.184.216.34', family: 4 },
+  ];
+  const options = buildRequestOptions(target, addresses, 'POST', {});
   assert.equal(options.hostname, 'api.example.com');
   assert.equal(options.servername, 'api.example.com');
   assert.equal(options.port, 443);
+  assert.equal(options.autoSelectFamily, true);
   let pinned = null;
-  options.lookup('api.example.com', {}, (error, address, family) => { pinned = { error, address, family }; });
-  assert.deepEqual(pinned, { error: null, address: '93.184.216.34', family: 4 });
+  options.lookup('api.example.com', { all: true }, (error, resolved) => { pinned = { error, resolved }; });
+  assert.deepEqual(pinned, { error: null, resolved: addresses });
+
+  let first = null;
+  options.lookup('api.example.com', {}, (error, address, family) => { first = { error, address, family }; });
+  assert.deepEqual(first, { error: null, address: '2001:db8::1', family: 6 });
 
   // IP 目标不需要 SNI，否则 TLS 会把 IP 当主机名去校验证书
-  const literal = buildRequestOptions(parseProxyTarget('/api/192.168.1.20:8788/v1'), { address: '192.168.1.20', family: 4 }, 'GET', {});
+  const literal = buildRequestOptions(parseProxyTarget('/api/192.168.1.20:8788/v1'), [{ address: '192.168.1.20', family: 4 }], 'GET', {});
   assert.equal(literal.servername, undefined);
 });
 
-test('端到端：经真实 http 请求转发到目标服务，连接走固定地址', async () => {
+test('双栈回退：目标仅监听 IPv4 时跳过排在前面的 IPv6 地址', async () => {
+  const target = await startTarget('127.0.0.1');
+  try {
+    const parsed = parseProxyTarget(`/api/localhost:${target.port}/health`);
+    const addresses = [
+      { address: '::1', family: 6 },
+      { address: '127.0.0.1', family: 4 },
+    ];
+    const response = await requestThrough(buildRequestOptions(parsed, addresses, 'GET', {}));
+    assert.equal(response.status, 200);
+    assert.equal(target.seen.length, 1);
+  } finally {
+    await target.close();
+  }
+});
+
+test('双栈回退：目标仅监听 IPv6 时跳过排在前面的 IPv4 地址', async (t) => {
+  let target;
+  try {
+    target = await startTarget('::1');
+  } catch (error) {
+    if (['EADDRNOTAVAIL', 'EAFNOSUPPORT'].includes(error?.code)) {
+      t.skip('运行环境不支持 IPv6 loopback');
+      return;
+    }
+    throw error;
+  }
+  try {
+    const parsed = parseProxyTarget(`/api/localhost:${target.port}/health`);
+    const addresses = [
+      { address: '127.0.0.1', family: 4 },
+      { address: '::1', family: 6 },
+    ];
+    const response = await requestThrough(buildRequestOptions(parsed, addresses, 'GET', {}));
+    assert.equal(response.status, 200);
+    assert.equal(target.seen.length, 1);
+  } finally {
+    await target.close();
+  }
+});
+
+test('端到端：经真实 http 请求转发到目标服务，连接只走已验证地址', async () => {
   const target = await startTarget();
   try {
     const parsed = parseProxyTarget(`/api/localhost:${target.port}/v1/chat/completions?stream=false`);
     assert.ok(parsed);
-    const resolution = selectPinnedAddress(await lookup(parsed.hostname, { all: true }));
+    const resolution = validatePinnedAddresses(await lookup(parsed.hostname, { all: true }));
     assert.equal(resolution.ok, true);
 
     const payload = JSON.stringify({ model: 'local' });
@@ -194,7 +254,7 @@ test('端到端：经真实 http 请求转发到目标服务，连接走固定�
     }, parsed);
 
     const response = await requestThrough(
-      buildRequestOptions(parsed, resolution.pinned, 'POST', headers),
+      buildRequestOptions(parsed, resolution.addresses, 'POST', headers),
       payload,
     );
 

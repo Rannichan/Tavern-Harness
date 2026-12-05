@@ -25,7 +25,7 @@ export interface PinnedAddress {
 }
 
 export type ProxyResolution =
-  | { ok: true; pinned: PinnedAddress }
+  | { ok: true; addresses: readonly PinnedAddress[] }
   | { ok: false; status: number; code: string; message: string };
 
 const DEFAULT_PORTS: Record<string, number> = { 'http:': 80, 'https:': 443 };
@@ -158,10 +158,10 @@ export function isBlockedAddress(value: string): boolean {
 }
 
 /**
- * 从 DNS 解析结果里挑一个地址：任何一个地址落在禁止段就整体拒绝。
- * 先校验再连接，域名重绑定拿不到「校验时是公网、连接时是内网」的窗口。
+ * 校验 DNS 解析结果：任何一个地址落在禁止段就整体拒绝。
+ * 连接只能使用返回的地址列表，域名重绑定拿不到「校验时是公网、连接时是内网」的窗口。
  */
-export function selectPinnedAddress(addresses: readonly PinnedAddress[]): ProxyResolution {
+export function validatePinnedAddresses(addresses: readonly PinnedAddress[]): ProxyResolution {
   if (addresses.length === 0) {
     return { ok: false, status: 502, code: 'dns-empty', message: 'Proxy target did not resolve to any address' };
   }
@@ -174,7 +174,10 @@ export function selectPinnedAddress(addresses: readonly PinnedAddress[]): ProxyR
       message: `Blocked: ${blocked.address} is a link-local or metadata address`,
     };
   }
-  return { ok: true, pinned: { address: addresses[0].address, family: addresses[0].family } };
+  return {
+    ok: true,
+    addresses: addresses.map(({ address, family }) => ({ address, family })),
+  };
 }
 
 function hostHeaderOf(target: ProxyTarget): string {
@@ -220,9 +223,10 @@ export interface ProxyRequestOptions {
   method: string | undefined;
   headers: Record<string, string | string[]>;
   servername?: string;
+  autoSelectFamily: true;
   /**
-   * Node 的 `net.connect` 在开启 happy-eyeballs 时按 `all: true` 调用，
-   * 其余情况要单个地址；两种形态都必须只回显固定下来的那一个。
+   * Node 的 `net.connect` 在开启地址族自动选择时按 `all: true` 调用并尝试完整列表；
+   * 其余调用形态返回第一项。两种形态都只能使用首次解析并验证的地址。
    */
   lookup: (
     hostname: string,
@@ -237,10 +241,12 @@ export interface ProxyRequestOptions {
  */
 export function buildRequestOptions(
   target: ProxyTarget,
-  pinned: PinnedAddress,
+  addresses: readonly PinnedAddress[],
   method: string | undefined,
   headers: Record<string, string | string[]>,
 ): ProxyRequestOptions {
+  if (addresses.length === 0) throw new Error('At least one validated proxy address is required');
+  const pinned = addresses.map(({ address, family }) => ({ address, family }));
   const options: ProxyRequestOptions = {
     protocol: target.protocol,
     hostname: target.hostname,
@@ -248,12 +254,13 @@ export function buildRequestOptions(
     path: target.path,
     method,
     headers,
+    autoSelectFamily: true,
     lookup: (_hostname, options, callback) => {
       if (options?.all) {
-        callback(null, [{ address: pinned.address, family: pinned.family }]);
+        callback(null, pinned);
         return;
       }
-      callback(null, pinned.address, pinned.family);
+      callback(null, pinned[0].address, pinned[0].family);
     },
   };
   if (target.protocol === 'https:' && !target.hostname.includes(':')) options.servername = target.hostname;
