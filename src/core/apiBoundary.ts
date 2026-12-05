@@ -140,8 +140,8 @@ export function previewCorsHeaders(): Record<string, string> {
   return { 'Access-Control-Allow-Origin': '*' };
 }
 
-/** 以 /api/ 或 /api-vN/ 开头的路径（包括预览）都在边界之内。 */
-const API_PATH = /^\/api(?:\/|-v\d+\/)/;
+/** 以 /api/、/api-vN/ 或 /api-github/ 开头的路径（包括预览）都在边界之内。 */
+const API_PATH = /^\/api(?:\/|-v\d+\/|-github\/)/;
 
 export function createApiBoundary(options: BoundaryOptions) {
   return (req: BoundaryRequest, res: BoundaryResponse, next: () => void): void => {

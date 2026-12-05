@@ -220,6 +220,34 @@ test('预览例外不放宽其他 API 的 cross-site 拦截', async () => {
   }
 });
 
+test('GitHub 设备授权代理同样受边界保护', async () => {
+  const { port, close } = await startServer(DEFAULT_OPTIONS);
+  try {
+    const host = `localhost:${port}`;
+    const missingOrigin = await send(port, '/api-github/device/code', {
+      method: 'POST',
+      headers: { Host: host, 'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Mode': 'cors' },
+    });
+    assert.equal(missingOrigin.status, 403);
+    assert.match(missingOrigin.body, /missing-origin/);
+
+    const crossSite = await send(port, '/api-github/device/token', {
+      method: 'POST',
+      headers: { Host: host, Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'cors' },
+    });
+    assert.equal(crossSite.status, 403);
+    assert.match(crossSite.body, /cross-site/);
+
+    const sameOrigin = await send(port, '/api-github/device/code', {
+      method: 'POST',
+      headers: { Host: host, Origin: `http://${host}`, 'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Mode': 'cors' },
+    });
+    assert.equal(sameOrigin.status, 200);
+  } finally {
+    await close();
+  }
+});
+
 test('非 /api 路径与安全方法不受边界影响', async () => {
   const { port, close } = await startServer(DEFAULT_OPTIONS);
   try {

@@ -11,6 +11,7 @@ import { useT } from '../core/i18n';
 import { APP_VERSION, useHasUnseenVersion } from '../core/version';
 import { IMAGE_MODELS, availableImageProviderKinds, imageProviderModels } from '../core/imageGeneration';
 import { VersionHistoryModal } from './VersionHistoryModal';
+import { requestWelcomeReplay } from '../core/welcome';
 
 const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
 
@@ -371,13 +372,18 @@ export const SettingsView = memo(function SettingsView() {
               </a>
             </p>
           </div>
-          <button
-            className="btn settings-about-button"
-            onClick={() => setShowVersionHistory(true)}
-          >
-            <Icon name="book" size={14} /> {t('settings.viewChangelog')}
-            {hasUnseenVersion && <span className="unseen-dot" title={t('changelog.unseen')} />}
-          </button>
+          <div className="settings-about-actions">
+            <button
+              className="btn settings-about-button"
+              onClick={() => setShowVersionHistory(true)}
+            >
+              <Icon name="book" size={14} /> {t('settings.viewChangelog')}
+              {hasUnseenVersion && <span className="unseen-dot" title={t('changelog.unseen')} />}
+            </button>
+            <button className="btn settings-about-button" onClick={() => requestWelcomeReplay()}>
+              <Icon name="star" size={14} /> {t('settings.welcomeReplayBtn')}
+            </button>
+          </div>
         </div>
 
         <div className="set-section settings-reset-section">

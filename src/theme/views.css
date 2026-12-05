@@ -2341,6 +2341,16 @@
 .settings-about-section > div {
   min-width: 0;
 }
+.settings-about-actions {
+  /* 并排显示，宽度不足时按钮自然换行 */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
 .settings-about-button {
   display: inline-flex;
   align-items: center;
@@ -2484,4 +2494,301 @@
 }
 .changelog-compare:hover {
   color: var(--text-accent);
+}
+
+/* ---------- 首次启动欢迎页 ---------- */
+.welcome-page {
+  position: fixed;
+  inset: 0;
+  z-index: 30000;
+  display: flex;
+  padding: 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background:
+    radial-gradient(circle at 50% 18%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 58%),
+    var(--bg);
+}
+
+.welcome-card {
+  /* 自动外边距在 flex 容器里安全居中：内容高于视口时不会裁掉顶部 */
+  margin: auto;
+  /* 横向翻页轨道的内容很宽，卡片必须显式收缩，不能按 min-content 被撑开 */
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  padding: 30px 32px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+  box-shadow: 0 26px 70px color-mix(in srgb, var(--glow) 40%, transparent), var(--shadow-lg);
+}
+
+.welcome-progress {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+
+.welcome-dot {
+  width: 26px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-muted) 26%, transparent);
+  transition: background-color 0.25s ease, width 0.25s ease;
+}
+
+.welcome-dot.done {
+  background: color-mix(in srgb, var(--primary) 55%, transparent);
+}
+
+.welcome-dot.current {
+  width: 36px;
+  background: var(--primary);
+}
+
+/* 横向翻页：四页并排，容器裁切，轨道按 index 平移 */
+.welcome-slides {
+  overflow: hidden;
+  width: 100%;
+  min-width: 0;
+  /* 让相邻页的缩放不溢出到卡片边框之外 */
+  padding: 2px 0;
+  margin: -2px 0;
+}
+
+.welcome-track {
+  display: flex;
+  width: 100%;
+  transition: transform 0.44s cubic-bezier(0.22, 0.61, 0.36, 1);
+  will-change: transform;
+}
+
+.welcome-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0.25;
+  transform: scale(0.94);
+  transition: opacity 0.3s ease, transform 0.44s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.welcome-slide.current {
+  opacity: 1;
+  transform: none;
+}
+
+.welcome-emoji {
+  align-self: center;
+  font-size: 54px;
+  line-height: 1;
+  filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--glow) 45%, transparent));
+}
+
+.welcome-step-count {
+  margin: 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  letter-spacing: 0.08em;
+}
+
+.welcome-title {
+  margin: 0;
+  text-align: center;
+  font-size: var(--font-size-title-lg);
+  line-height: 1.3;
+}
+
+.welcome-body {
+  margin: 0;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body);
+  line-height: 1.75;
+}
+
+/* 「蓄力破甲」在欢迎页用衬线展示字体 + 渐变色强调，与正文区分 */
+.welcome-feature {
+  font-family: var(--font-family-display);
+  font-size: 1.12em;
+  font-weight: var(--font-weight-bold);
+  font-style: normal;
+  letter-spacing: 0.03em;
+  padding: 0 2px;
+  /* --primary 在浅色主题下更深、深色主题下更亮，两端渐变保证两种主题都清晰 */
+  background-image: linear-gradient(100deg, var(--primary), var(--grad-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: var(--primary);
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--primary) 32%, transparent));
+}
+
+.welcome-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.welcome-next {
+  min-width: 148px;
+}
+
+.welcome-back {
+  /* 替代原先的说明文字位：作为「上一步」文字按钮，保持同一行高避免翻页跳动 */
+  align-self: center;
+  min-height: 1.4em;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--text-muted) 82%, transparent);
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+
+.welcome-back:hover:not(:disabled) {
+  color: var(--text-secondary);
+}
+
+.welcome-back:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.welcome-back.is-hidden {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-track,
+  .welcome-slide,
+  .welcome-dot {
+    transition: none;
+  }
+  .welcome-slide {
+    transform: none;
+  }
+}
+
+/* ---------- 蓄力破甲解锁弹窗 ---------- */
+.star-unlock-modal .modal-head {
+  gap: 10px;
+}
+
+.star-unlock-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  line-height: 1.65;
+}
+
+.star-unlock-hero {
+  font-size: 44px;
+  line-height: 1;
+  text-align: center;
+  filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--glow) 45%, transparent));
+}
+
+.star-unlock-text {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.star-unlock-points {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.7;
+}
+
+.star-unlock-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.star-unlock-code-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.star-unlock-code {
+  padding: 8px 16px;
+  border: 1px dashed color-mix(in srgb, var(--primary) 55%, transparent);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-family: var(--font-family-mono);
+  font-size: 24px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.14em;
+  user-select: all;
+}
+
+.star-unlock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.star-unlock-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.star-unlock-waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.star-unlock-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--text-danger);
+  font-size: var(--font-size-sm);
+}
+
+.star-unlock-success {
+  text-align: center;
+  padding: 6px 0 2px;
+}
+
+.star-unlock-success-icon {
+  font-size: 42px;
+  line-height: 1;
+  margin-bottom: 6px;
+}
+
+.star-unlock-success h3 {
+  margin: 0 0 4px;
+}
+
+.star-unlock-success p {
+  margin: 0;
+  color: var(--text-secondary);
 }

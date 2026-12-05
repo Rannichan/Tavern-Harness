@@ -16,6 +16,8 @@ import { clearTextSelection, shouldSuppressContextMenuWhileTyping, useTouchLongP
 import { fixedViewportPoint } from '../core/viewport';
 import { keepStickyBottom, isNearBottom } from '../core/stickyBottom';
 import { PopoverMenu } from './PopoverMenu';
+import { requestStarUnlock } from './StarUnlockDialog';
+import { useGithubStarUnlock, isGithubStarUnlocked } from '../core/githubStar';
 
 const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
 
@@ -815,6 +817,8 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
   const defaultModel = useStore((s) => s.settings?.defaultModel?.trim() || '');
   const defaultProviderId = useStore((s) => s.settings?.defaultProviderId ?? null);
   const nsfwEnabled = useStore((s) => s.settings?.nsfwMode === true);
+  const starUnlock = useGithubStarUnlock();
+  const starUnlocked = starUnlock !== null;
   const modelLabelRef = useRef<HTMLSpanElement>(null);
   const [isModelLabelTruncated, setIsModelLabelTruncated] = useState(false);
   const displayedModelName = defaultModel ? displayModelName(providers, defaultModel, defaultProviderId) : t('chat.chooseModel');
@@ -890,6 +894,17 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
     setSendChargeState('charging');
     sendChargeTimerRef.current = setTimeout(() => {
       sendChargeTimerRef.current = null;
+      // 蓄力破甲是点亮星星后才开放的功能；交互式引导里的演示不受限制。
+      const guideDemo = document.documentElement.hasAttribute('data-manual-four-require-charge');
+      if (!guideDemo && !isGithubStarUnlocked()) {
+        sendChargedRef.current = false;
+        suppressSendClickRef.current = true;
+        sendPointerStartRef.current = null;
+        if (navigator.vibrate) navigator.vibrate(0);
+        setSendChargeState('idle');
+        requestStarUnlock();
+        return;
+      }
       sendChargedRef.current = true;
       suppressSendClickRef.current = true;
       setSendChargeState('charged');
@@ -1286,8 +1301,8 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
             onContextMenu={(e) => {
               if (nsfwEnabled) e.preventDefault();
             }}
-            title={nsfwEnabled ? t('chat.sendNsfwTip') : t('chat.sendTip')}
-            aria-label={nsfwEnabled ? t('chat.sendNsfwTip') : t('chat.sendTip')}
+            title={nsfwEnabled ? (starUnlocked ? t('chat.sendNsfwTip') : t('chat.sendNsfwLockedTip')) : t('chat.sendTip')}
+            aria-label={nsfwEnabled ? (starUnlocked ? t('chat.sendNsfwTip') : t('chat.sendNsfwLockedTip')) : t('chat.sendTip')}
           >
             <span className="send-charge-ring" aria-hidden="true" />
             <Icon name="send" size={15} />

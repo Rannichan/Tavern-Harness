@@ -14,6 +14,14 @@ import { lookup } from 'node:dns/promises';
 import { injectTavernDisplayBridge } from './src/core/displayBridgeScript';
 import { createApiBoundary, parseAllowedHosts, previewCorsHeaders, type BoundaryOptions } from './src/core/apiBoundary';
 import {
+  GITHUB_DEVICE_CODE_PATH,
+  GITHUB_DEVICE_TOKEN_MAX_BYTES,
+  GITHUB_DEVICE_TOKEN_PATH,
+  deviceCodeForm,
+  deviceTokenForm,
+  parseDeviceCodePayload,
+} from './src/core/githubDeviceFlow';
+import {
   buildRequestOptions,
   parseProxyTarget,
   proxyRequestHeaders,
@@ -101,6 +109,104 @@ function lanAddressPlugin(): Plugin {
         res.end(JSON.stringify({ url: address && port ? `http://${address}:${port}/` : null }));
       });
     },
+  };
+}
+
+/**
+ * GitHub App 设备授权代理：github.com 的 /login/device/code 与 /login/oauth/access_token
+ * 不返回 CORS 头，浏览器无法直连，因此由本机中间件代发。
+ * 只允许这两个固定上游端点，client_id 与 grant_type 由服务端注入，不能当作任意转发代理用。
+ */
+function githubOAuthProxyPlugin(): Plugin {
+  const forwardForm = (res: ServerResponse, upstreamPath: string, form: string, label: string) => {
+    const request = https.request(
+      {
+        hostname: 'github.com',
+        path: upstreamPath,
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Content-Length': Buffer.byteLength(form),
+          'User-Agent': `TavernHarness/${pkg.version}`,
+        },
+      },
+      (upstream) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        upstream.on('data', (chunk: Buffer) => {
+          if (size >= 64 * 1024) return;
+          chunks.push(chunk);
+          size += chunk.length;
+        });
+        upstream.on('end', () => {
+          if (res.headersSent) return;
+          res.writeHead(upstream.statusCode ?? 502, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
+          res.end(Buffer.concat(chunks).toString('utf8') || JSON.stringify({ error: 'empty_upstream_response' }));
+        });
+      }
+    );
+    request.setTimeout(15_000, () => request.destroy(new Error('GitHub request timed out')));
+    request.once('error', (error: Error) => {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'github_unreachable', message: `${label} error: ${error.message}` }));
+    });
+    request.end(form);
+  };
+
+  const reject = (res: ServerResponse, status: number, body: Record<string, unknown>, headers: Record<string, string> = {}) => {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+    res.end(JSON.stringify(body));
+  };
+
+  const registerMiddleware = (server: ViteDevServer | PreviewServer) => {
+    server.middlewares.use((req: IncomingMessage, res: ServerResponse, next) => {
+      const pathname = (req.url ?? '').split('?')[0];
+      if (pathname !== GITHUB_DEVICE_CODE_PATH && pathname !== GITHUB_DEVICE_TOKEN_PATH) return next();
+      if (req.method !== 'POST') return reject(res, 405, { error: 'method_not_allowed' }, { Allow: 'POST' });
+
+      if (pathname === GITHUB_DEVICE_CODE_PATH) {
+        forwardForm(res, '/login/device/code', deviceCodeForm(), 'device code');
+        return;
+      }
+
+      let body = '';
+      let tooLarge = false;
+      req.setEncoding('utf8');
+      req.on('data', (chunk: string) => {
+        if (tooLarge) return;
+        body += chunk;
+        if (body.length > GITHUB_DEVICE_TOKEN_MAX_BYTES) tooLarge = true;
+      });
+      req.once('error', () => {
+        if (!res.headersSent) reject(res, 400, { error: 'invalid_request' });
+      });
+      req.once('end', () => {
+        if (tooLarge) return reject(res, 413, { error: 'payload_too_large' });
+        let payload: unknown = null;
+        try {
+          payload = JSON.parse(body);
+        } catch {
+          return reject(res, 400, { error: 'invalid_request' });
+        }
+        const deviceCode = parseDeviceCodePayload(payload);
+        if (!deviceCode) return reject(res, 400, { error: 'invalid_device_code' });
+        forwardForm(res, '/login/oauth/access_token', deviceTokenForm(deviceCode), 'device token');
+      });
+    });
+  };
+
+  return {
+    name: 'github-oauth-proxy',
+    configureServer: registerMiddleware,
+    configurePreviewServer: registerMiddleware,
   };
 }
 
@@ -613,7 +719,7 @@ function sandboxProxyPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [apiBoundaryPlugin(), react(), lanAddressPlugin(), corsProxyPlugin(), persistenceProxyPlugin(), sandboxProxyPlugin(), workspacePreviewPlugin()],
+  plugins: [apiBoundaryPlugin(), react(), lanAddressPlugin(), githubOAuthProxyPlugin(), corsProxyPlugin(), persistenceProxyPlugin(), sandboxProxyPlugin(), workspacePreviewPlugin()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },

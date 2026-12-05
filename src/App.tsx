@@ -12,6 +12,8 @@ import { FileDisplayModal } from './components/FileDisplayModal';
 import { WorkspaceFileManagerModal } from './components/WorkspaceFileManagerModal';
 import { Toasts } from './components/Toasts';
 import { AchievementModal, showAchievementUnlock } from './components/AchievementModal';
+import { WelcomeGuide } from './components/WelcomeGuide';
+import { StarUnlockDialog } from './components/StarUnlockDialog';
 import { GameplayExportModal, GameplayImportModal } from './components/GameplayDialogs';
 import { ManualChapterFourGuide, ManualChapterThreeGuide, ManualChapterTwoGuide, OpeningGuide } from './components/OpeningGuide';
 import { Icon, SessionVisual, Modal } from './components/shared';
@@ -228,6 +230,8 @@ export default function App() {
           <AchievementModal />
           <FileDisplayModal />
           <OpeningGuide />
+          <WelcomeGuide />
+          <StarUnlockDialog />
           <ManualChapterTwoGuide />
           <ManualChapterThreeGuide />
           <ManualChapterFourGuide />
