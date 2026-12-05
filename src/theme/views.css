@@ -2348,8 +2348,9 @@
   margin-top: 2px;
 }
 .unseen-dot {
-  width: 7px;
-  height: 7px;
+  /* 与品牌 Logo 上的未读光点同尺寸，所有未读提示视觉一致 */
+  width: 9px;
+  height: 9px;
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--primary);

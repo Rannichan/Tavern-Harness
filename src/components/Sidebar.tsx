@@ -11,6 +11,7 @@ import { useT } from '../core/i18n';
 import { useTouchLongPress } from '../core/longPress';
 import { fixedViewportPoint } from '../core/viewport';
 import { useHasUnseenVersion } from '../core/version';
+import { useAllManualChaptersCompleted } from '../core/manualProgress';
 import { PopoverMenu } from './PopoverMenu';
 import { unlockAchievement } from '../core/achievements';
 
@@ -59,6 +60,7 @@ export function Sidebar() {
   const addToast = useStore((s) => s.addToast);
   const t = useT();
   const hasUnseenVersion = useHasUnseenVersion();
+  const allManualChaptersCompleted = useAllManualChaptersCompleted();
 
   const [showNew, setShowNew] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<ChatSession | null>(null);
@@ -329,6 +331,9 @@ export function Sidebar() {
             onClick={returnHome}
           >
             <img src="/tavern-harness-logo.png" alt="" />
+            {!allManualChaptersCompleted && (
+              <span className="unseen-dot start-unread-dot" title={t('nav.manualUnread')} />
+            )}
           </button>
           <button className={`nav-chip ${activeView === 'chat' ? 'active' : ''}`} onClick={() => { setActiveView('chat'); setMobileOpen(false); }}>
             <Icon name="send" size={15} /> <span>{t('nav.chat')}</span>
@@ -363,6 +368,9 @@ export function Sidebar() {
         >
           <div className="brand-logo">
             <img src="/tavern-harness-logo.png" alt="Tavern Harness" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+            {!allManualChaptersCompleted && (
+              <span className="unseen-dot start-unread-dot" title={t('nav.manualUnread')} />
+            )}
           </div>
           <div className="brand-copy">
             <div className="brand-name">Tavern Harness</div>

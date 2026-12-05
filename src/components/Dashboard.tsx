@@ -3,6 +3,7 @@ import { createSession, useStore } from '../store/store';
 import { Avatar, Icon, MasonryGrid } from './shared';
 import { useT } from '../core/i18n';
 import { textPreview } from '../core/textPreview';
+import { useCompletedManualChapters, type ManualChapterId } from '../core/manualProgress';
 import { restartManualChapterFour, restartManualChapterThree, restartManualChapterTwo, restartOpeningGuide } from './OpeningGuide';
 
 // ============================================================
@@ -11,7 +12,15 @@ import { restartManualChapterFour, restartManualChapterThree, restartManualChapt
 
 export const Dashboard = memo(function Dashboard() {
   const npcs = useStore((s) => s.npcs);
+  const completedChapters = useCompletedManualChapters();
   const t = useT();
+
+  const chapters: { id: ManualChapterId; icon: string; title: string; desc: string; start: () => void }[] = [
+    { id: 'one', icon: 'book', title: t('dash.manualChapterOne'), desc: t('dash.manualChapterOneDesc'), start: restartOpeningGuide },
+    { id: 'two', icon: 'users', title: t('dash.manualChapterTwo'), desc: t('dash.manualChapterTwoDesc'), start: restartManualChapterTwo },
+    { id: 'three', icon: 'settings', title: t('dash.manualChapterThree'), desc: t('dash.manualChapterThreeDesc'), start: restartManualChapterThree },
+    { id: 'four', icon: 'shield', title: t('dash.manualChapterFour'), desc: t('dash.manualChapterFourDesc'), start: restartManualChapterFour },
+  ];
 
   const startNpc = async (id: number) => {
     const sid = await createSession('NPC', { associatedId: id });
@@ -44,38 +53,19 @@ export const Dashboard = memo(function Dashboard() {
         <section className="tavern-manual">
           <span className="section-title">{t('dash.manual')}</span>
           <div className="manual-chapter-list">
-            <button className="manual-chapter" onClick={restartOpeningGuide}>
-              <span className="manual-chapter-icon"><Icon name="book" size={18} /></span>
-              <span className="manual-chapter-copy">
-                <strong>{t('dash.manualChapterOne')}</strong>
-                <span>{t('dash.manualChapterOneDesc')}</span>
-              </span>
-              <span className="manual-chapter-action">{t('dash.manualStart')} <Icon name="send" size={13} /></span>
-            </button>
-            <button className="manual-chapter" onClick={restartManualChapterTwo}>
-              <span className="manual-chapter-icon"><Icon name="users" size={18} /></span>
-              <span className="manual-chapter-copy">
-                <strong>{t('dash.manualChapterTwo')}</strong>
-                <span>{t('dash.manualChapterTwoDesc')}</span>
-              </span>
-              <span className="manual-chapter-action">{t('dash.manualStart')} <Icon name="send" size={13} /></span>
-            </button>
-            <button className="manual-chapter" onClick={restartManualChapterThree}>
-              <span className="manual-chapter-icon"><Icon name="settings" size={18} /></span>
-              <span className="manual-chapter-copy">
-                <strong>{t('dash.manualChapterThree')}</strong>
-                <span>{t('dash.manualChapterThreeDesc')}</span>
-              </span>
-              <span className="manual-chapter-action">{t('dash.manualStart')} <Icon name="send" size={13} /></span>
-            </button>
-            <button className="manual-chapter" onClick={restartManualChapterFour}>
-              <span className="manual-chapter-icon"><Icon name="shield" size={18} /></span>
-              <span className="manual-chapter-copy">
-                <strong>{t('dash.manualChapterFour')}</strong>
-                <span>{t('dash.manualChapterFourDesc')}</span>
-              </span>
-              <span className="manual-chapter-action">{t('dash.manualStart')} <Icon name="send" size={13} /></span>
-            </button>
+            {chapters.map((chapter) => (
+              <button key={chapter.id} className="manual-chapter" onClick={chapter.start}>
+                <span className="manual-chapter-icon"><Icon name={chapter.icon} size={18} /></span>
+                <span className="manual-chapter-copy">
+                  <strong>{chapter.title}</strong>
+                  <span>{chapter.desc}</span>
+                </span>
+                {!completedChapters.has(chapter.id) && (
+                  <span className="unseen-dot manual-chapter-dot" title={t('dash.manualUnread')} />
+                )}
+                <span className="manual-chapter-action">{t('dash.manualStart')} <Icon name="send" size={13} /></span>
+              </button>
+            ))}
           </div>
         </section>
 

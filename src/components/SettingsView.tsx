@@ -131,6 +131,7 @@ export const SettingsView = memo(function SettingsView() {
           </button>
           <button type="button" role="tab" aria-selected={tab === 'general'} className={`nav-chip ${tab === 'general' ? 'active' : ''}`} onClick={() => setTab('general')}>
             {t('settings.tabGeneral')}
+            {hasUnseenVersion && <span className="unseen-dot" title={t('changelog.unseen')} />}
           </button>
         </div>
 

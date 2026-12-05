@@ -75,6 +75,7 @@ const MESSAGES: Record<LangKey, Record<string, string>> = {
     'nav.deleteSessionConfirm': '确定删除会话「{title}」？该操作不可恢复，会同时删除其中的全部消息，并清理会话的专属工作目录。',
     'nav.resize': '拖动调整宽度',
     'nav.home': '回到首页',
+    'nav.manualUnread': '酒馆说明书还没读完',
     'nav.qrHint': '扫描二维码，在手机上继续',
 
     // ---- 会话头部（App） ----
@@ -194,6 +195,7 @@ const MESSAGES: Record<LangKey, Record<string, string>> = {
     'dash.manualChapterFour': '第四章：如何进行蓄力破甲',
     'dash.manualChapterFourDesc': '开启 NSFW 模式、了解破甲指令，并通过长按发送按钮进行蓄力破甲。',
     'dash.manualStart': '开始',
+    'dash.manualUnread': '本章节尚未阅读',
     'dash.regulars': '酒馆常客',
     'dash.startChat': '开始对话',
 
@@ -764,6 +766,7 @@ const MESSAGES: Record<LangKey, Record<string, string>> = {
     'nav.deleteSessionConfirm': '確定刪除會話「{title}」？此操作無法復原，會同時刪除其中的全部訊息，並清理會話的專屬工作目錄。',
     'nav.resize': '拖動調整寬度',
     'nav.home': '回到首頁',
+    'nav.manualUnread': '酒館說明書還沒讀完',
     'nav.qrHint': '掃描二維碼，在手機上繼續',
     'header.moreActions': '更多操作',
     'header.workspaceAction': '工作區檔案',
@@ -879,6 +882,7 @@ const MESSAGES: Record<LangKey, Record<string, string>> = {
     'dash.manualChapterFour': '第四章：如何進行蓄力破甲',
     'dash.manualChapterFourDesc': '開啟 NSFW 模式、了解破甲指令，並透過長按傳送按鈕進行蓄力破甲。',
     'dash.manualStart': '開始',
+    'dash.manualUnread': '本章節尚未閱讀',
     'dash.regulars': '酒館常客',
     'dash.startChat': '開始對話',
 
@@ -1439,6 +1443,7 @@ const MESSAGES: Record<LangKey, Record<string, string>> = {
     'nav.deleteSessionConfirm': 'Delete session "{title}"? This cannot be undone and will delete all its messages and its dedicated workspace folder.',
     'nav.resize': 'Drag to resize',
     'nav.home': 'Back to home',
+    'nav.manualUnread': 'Tavern manual not finished yet',
     'nav.qrHint': 'Scan the QR code to continue on your phone',
     'header.moreActions': 'More actions',
     'header.workspaceAction': 'Workspace files',
@@ -1554,6 +1559,7 @@ const MESSAGES: Record<LangKey, Record<string, string>> = {
     'dash.manualChapterFour': 'Chapter 4: Charge a jailbreak send',
     'dash.manualChapterFourDesc': 'Enable NSFW mode, review the jailbreak instruction, and charge it by holding the send button.',
     'dash.manualStart': 'Start',
+    'dash.manualUnread': 'Chapter not read yet',
     'dash.regulars': 'Tavern regulars',
     'dash.startChat': 'Start chat',
 

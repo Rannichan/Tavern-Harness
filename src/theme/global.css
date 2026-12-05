@@ -605,6 +605,7 @@ body.resizing {
   background: color-mix(in srgb, var(--text) 9%, transparent);
 }
 .brand-logo {
+  position: relative;
   width: 38px;
   height: 38px;
   border-radius: 50%;
@@ -620,6 +621,13 @@ body.resizing {
 }
 .brand:hover .brand-logo {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 60%, transparent), 0 0 30px var(--glow);
+}
+/* 说明书未读完时，首页开始按钮（品牌 Logo）右上角的未读光点 */
+.start-unread-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 7px var(--glow);
 }
 .brand-name {
   font-family: var(--font-family-display);
@@ -1516,6 +1524,7 @@ body.resizing {
 }
 
 .manual-chapter {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -1528,6 +1537,12 @@ body.resizing {
   text-align: left;
   cursor: pointer;
   transition: border-color .18s ease, background-color .18s ease, transform .18s ease;
+}
+/* 章节尚未阅读（或跳过）时的未读光点 */
+.manual-chapter-dot {
+  position: absolute;
+  top: 11px;
+  right: 12px;
 }
 
 .manual-chapter:hover {
@@ -2011,6 +2026,7 @@ hr.sep {
   }
 
   .mobile-home-button {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;

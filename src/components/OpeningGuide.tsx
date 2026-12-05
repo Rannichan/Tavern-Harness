@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useT } from '../core/i18n';
+import { markManualChapterCompleted, type ManualChapterId } from '../core/manualProgress';
 
 const RESTART_EVENT = 'th-opening-restart';
 const RESTART_CHAPTER_TWO_EVENT = 'th-manual-chapter-two-restart';
@@ -84,6 +85,20 @@ const CHAPTER_TWO_INFO_NEXT: Partial<Record<ChapterTwoStep, ChapterTwoStep>> = {
 };
 
 type GuideTargetAttribute = 'data-opening-target' | 'data-manual-two-target' | 'data-manual-three-target' | 'data-manual-four-target';
+
+/** 章节指引关闭（读完或跳过）后记为已读，用于消除首页与 Logo 的未读光点。 */
+function useMarkChapterCompletedOnClose(chapter: ManualChapterId, step: string | null) {
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (step) {
+      wasOpen.current = true;
+      return;
+    }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    markManualChapterCompleted(chapter);
+  }, [chapter, step]);
+}
 
 function getVisibleTarget(attribute: GuideTargetAttribute, step: string) {
   return [...document.querySelectorAll<HTMLElement>(`[${attribute}="${step}"]`)]
@@ -204,6 +219,7 @@ export function OpeningGuide() {
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [savedProviderId, setSavedProviderId] = useState<number | null>(null);
   const question = t('opening.question');
+  useMarkChapterCompletedOnClose('one', step);
   useGuideInteractionGuard('data-opening-target', step, true);
 
   useEffect(() => {
@@ -357,6 +373,7 @@ export function ManualChapterThreeGuide() {
   const [step, setStep] = useState<ChapterThreeStep | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const interactive = step === 'workshop' || step === 'skills-tab';
+  useMarkChapterCompletedOnClose('three', step);
   useGuideInteractionGuard('data-manual-three-target', step, interactive);
 
   useEffect(() => {
@@ -483,6 +500,7 @@ export function ManualChapterFourGuide() {
   const t = useT();
   const [step, setStep] = useState<ChapterFourStep | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
+  useMarkChapterCompletedOnClose('four', step);
   useGuideInteractionGuard('data-manual-four-target', step, step !== 'guidance');
 
   useEffect(() => {
@@ -649,6 +667,7 @@ export function ManualChapterTwoGuide() {
   const [rect, setRect] = useState<DOMRect | null>(null);
   const infoNext = step ? CHAPTER_TWO_INFO_NEXT[step] : undefined;
   const introductionOnly = step !== null && Object.hasOwn(CHAPTER_TWO_INFO_NEXT, step);
+  useMarkChapterCompletedOnClose('two', step);
   useGuideInteractionGuard('data-manual-two-target', step, !introductionOnly);
 
   useEffect(() => {
