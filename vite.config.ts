@@ -10,8 +10,17 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { lookup } from 'node:dns/promises';
 import { injectTavernDisplayBridge } from './src/core/displayBridgeScript';
 import { createApiBoundary, parseAllowedHosts, previewCorsHeaders, type BoundaryOptions } from './src/core/apiBoundary';
+import {
+  buildRequestOptions,
+  parseProxyTarget,
+  proxyRequestHeaders,
+  proxyResponseHeaders,
+  validatePinnedAddresses,
+  type ProxyResolution,
+} from './src/core/proxyPolicy';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 
@@ -101,6 +110,10 @@ function lanAddressPlugin(): Plugin {
  * HTTPS 目标格式为 /api/https/<host>/，例如：
  * http://localhost:5173/api/https/ark.cn-beijing.volces.com/api/v3。
  * /api/<host>/ 之后的路径（含 query）原样转发到目标服务。
+ *
+ * 目标是用户自己的推理服务，所以私网地址仍然放行（这是代理存在的理由）；
+ * 解析与校验规则在 src/core/proxyPolicy.ts，DNS 只解析一次并固定到校验过的
+ * 地址，域名重绑定拿不到「校验时公网、连接时内网」的窗口。
  */
 function corsProxyPlugin(): Plugin {
   return {
@@ -108,44 +121,44 @@ function corsProxyPlugin(): Plugin {
     configureServer(server) {
       server.middlewares.use((req: IncomingMessage, res: ServerResponse, next) => {
         const url = req.url || '';
-        const m = /^\/api\/([^/]+)(\/[^?]*)?(\?.*)?$/.exec(url);
-        if (!m) return next();
-
-        const rawHost = m[1]; // e.g. 192.168.50.175:8788 or https
-        const path = (m[2] || '') + (m[3] || '');
-        const isHttps = rawHost === 'https';
-        const host = isHttps ? (m[2] || '').split('/')[1] : rawHost;
-        const forwardedPath = isHttps
-          ? `/${(m[2] || '').split('/').slice(2).join('/')}${m[3] || ''}`
-          : path;
-        const [hostname, portStr] = host.split(':');
-        const port = portStr ? parseInt(portStr, 10) : isHttps ? 443 : 80;
-
-        const mod = isHttps ? https : http;
-        const forwardedHeaders: Record<string, string | string[] | undefined> = {
-          ...(req.headers as Record<string, string | string[] | undefined>),
-          host: host,
-        };
-
-        const proxyReq = mod.request(
-          {
-            protocol: isHttps ? 'https:' : 'http:',
-            hostname,
-            port,
-            path: forwardedPath,
-            method: req.method,
-            headers: forwardedHeaders,
-          },
-          (proxyRes) => {
-            res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
-            proxyRes.pipe(res);
+        if (!url.startsWith('/api/')) return next();
+        const target = parseProxyTarget(url);
+        if (!target) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, code: 'invalid-proxy-target', message: 'Invalid proxy target' }));
+          return;
+        }
+        void (async () => {
+          let resolution: ProxyResolution;
+          const literal = net.isIP(target.hostname);
+          if (literal) {
+            resolution = validatePinnedAddresses([{ address: target.hostname, family: literal }]);
+          } else {
+            try {
+              resolution = validatePinnedAddresses(await lookup(target.hostname, { all: true }));
+            } catch {
+              resolution = { ok: false, status: 502, code: 'dns-failed', message: `Cannot resolve ${target.hostname}` };
+            }
           }
-        );
-        proxyReq.on('error', (e: Error) => {
-          res.writeHead(502, { 'Content-Type': 'text/plain' });
-          res.end(`proxy error: ${e.message}`);
-        });
-        req.pipe(proxyReq);
+          if (!resolution.ok) {
+            res.writeHead(resolution.status, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, code: resolution.code, message: resolution.message }));
+            return;
+          }
+          const mod = target.protocol === 'https:' ? https : http;
+          const proxyReq = mod.request(
+            buildRequestOptions(target, resolution.addresses, req.method, proxyRequestHeaders(req.headers, target)),
+            (proxyRes) => {
+              res.writeHead(proxyRes.statusCode || 502, proxyResponseHeaders(proxyRes.headers));
+              proxyRes.pipe(res);
+            },
+          );
+          proxyReq.on('error', (e: Error) => {
+            res.writeHead(502, { 'Content-Type': 'text/plain' });
+            res.end(`proxy error: ${e.message}`);
+          });
+          req.pipe(proxyReq);
+        })();
       });
     },
   };
