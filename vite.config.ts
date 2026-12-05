@@ -316,15 +316,33 @@ function persistenceProxyPlugin(): Plugin {
     request.end();
   });
 
+  /**
+   * 终止持久化子进程：先 SIGTERM，1 秒后仍未退出就 SIGKILL。
+   * 服务若卡在数据库收尾会忽略 SIGTERM，残留进程会一直占着端口，
+   * 攒够 20 个后新的 Vite 实例就再也拉不起服务（界面报 Persistence server not running）。
+   */
+  const terminateChild = (child: ChildProcess) => {
+    try {
+      child.kill();
+    } catch {
+      /* ignore */
+    }
+    const force = setTimeout(() => {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        /* ignore */
+      }
+    }, 1000);
+    force.unref();
+    child.once('exit', () => clearTimeout(force));
+  };
+
   const stopPersistence = () => {
     const child = persistenceChild;
     persistenceChild = null;
     childPort = null;
-    try {
-      child?.kill();
-    } catch {
-      /* ignore */
-    }
+    if (child) terminateChild(child);
   };
 
   const ensurePersistence = async (): Promise<number | null> => {
@@ -362,9 +380,11 @@ function persistenceProxyPlugin(): Plugin {
           await new Promise((resolve) => setTimeout(resolve, 100));
           if (await serviceReady(port)) return port;
         }
-        child.kill();
-        persistenceChild = null;
-        childPort = null;
+        terminateChild(child);
+        if (persistenceChild === child) {
+          persistenceChild = null;
+          childPort = null;
+        }
         return null;
       }
       return null;
@@ -390,16 +410,17 @@ function persistenceProxyPlugin(): Plugin {
             path: req.url!.slice('/api-v3'.length),
             method: req.method,
             headers: { ...req.headers, 'x-persistence-service-token': serviceToken },
+            // 不复用 keep-alive 连接：全局 agent 的保活连接可能已被服务端关闭，
+            // 复用会偶发 ECONNRESET，被误判成服务掉线。
+            agent: false,
           }, (proxyRes) => {
             res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
             proxyRes.pipe(res);
           });
-          proxyReq.once('error', (error: Error) => {
-            // 连接错误才说明端口失效；下一个请求会清理并重新拉起服务。
-            if (childPort === port) {
-              persistenceChild = null;
-              childPort = null;
-            }
+          proxyReq.once('error', (error: NodeJS.ErrnoException) => {
+            // 只丢弃引用而不结束子进程会留下僵尸：它仍在监听，却再也没人跟踪，
+            // 每次误判都会再拉起一个，最终把端口段占满。连接被拒才说明端口真的失效。
+            if (childPort === port && error.code === 'ECONNREFUSED') stopPersistence();
             res.writeHead(502, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ ok: false, message: `Persistence proxy error: ${error.message}` }));
           });

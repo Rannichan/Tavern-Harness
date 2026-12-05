@@ -2683,11 +2683,51 @@
   gap: 10px;
 }
 
+.star-unlock-modal .btn-primary {
+  box-shadow: none;
+}
+
 .star-unlock-body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding-bottom: 10px;
   line-height: 1.65;
+}
+
+/* 横向翻页：各页并排放在轨道上，视口按当前页内容高度过渡 */
+.star-unlock-viewport {
+  /* clip 不产生滚动容器：聚焦视口外的页面时不会被浏览器滚动，翻页定位才不会错位 */
+  overflow: hidden;
+  overflow: clip;
+  width: 100%;
+  transition: height 0.36s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.star-unlock-track {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  transition: transform 0.44s cubic-bezier(0.22, 0.61, 0.36, 1);
+  will-change: transform;
+}
+
+.star-unlock-page {
+  flex: 0 0 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  line-height: 1.65;
+  /* 主按钮的辉光会扩展到元素外，留少量内边距避免被视口硬切。 */
+  padding: 4px 0 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .star-unlock-viewport,
+  .star-unlock-track {
+    transition: none;
+  }
 }
 
 .star-unlock-hero {
@@ -2700,6 +2740,14 @@
 .star-unlock-text {
   margin: 0;
   color: var(--text-secondary);
+}
+
+.star-unlock-step {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
 }
 
 .star-unlock-points {
@@ -2719,22 +2767,23 @@
 .star-unlock-code-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  justify-content: center;
-  flex-wrap: wrap;
+  width: 100%;
 }
 
 .star-unlock-code {
-  padding: 8px 16px;
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
   border: 1px dashed color-mix(in srgb, var(--primary) 55%, transparent);
   border-radius: 10px;
   background: var(--surface-2);
   color: var(--text-primary);
   font-family: var(--font-family-mono);
-  font-size: 24px;
+  font-size: 32px;
   font-weight: var(--font-weight-bold);
+  line-height: 1.2;
   letter-spacing: 0.14em;
-  user-select: all;
+  text-align: center;
 }
 
 .star-unlock-actions {

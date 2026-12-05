@@ -707,8 +707,16 @@ server.listen(PORT, '127.0.0.1', () => {
 });
 
 function shutdown() {
-  database.close();
+  // 数据库关闭失败（例如被另一个实例锁住）时也不能卡住：至少要让进程退出，
+  // 否则 SIGTERM 已被消费，进程会永久残留在端口上。
+  try {
+    database.close();
+  } catch {
+    /* 打不开/已关闭都仍然继续退出 */
+  }
   server.close(() => process.exit(0));
+  server.closeAllConnections?.();
+  setTimeout(() => process.exit(0), 2000).unref();
 }
 process.once('SIGINT', shutdown);
 process.once('SIGTERM', shutdown);
