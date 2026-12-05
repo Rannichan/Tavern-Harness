@@ -82,6 +82,13 @@ test('Origin：同源放行，跨源、空来源、opaque origin 拒绝', async 
     });
     assert.equal(sameOrigin.status, 200);
 
+    const dottedHost = `localhost.:${port}`;
+    const dottedSameOrigin = await send(port, '/api-v3/records/bulk-update', {
+      method: 'POST',
+      headers: { Host: dottedHost, Origin: `http://${dottedHost}`, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
+    });
+    assert.equal(dottedSameOrigin.status, 200);
+
     const crossOrigin = await send(port, '/api-v3/records/bulk-update', {
       method: 'POST',
       headers: { Host: host, Origin: 'http://evil.example', 'Content-Type': 'application/json' },

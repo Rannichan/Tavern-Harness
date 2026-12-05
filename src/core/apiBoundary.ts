@@ -95,7 +95,7 @@ function isAllowedHost(hostHeader: string | undefined, allowedHosts: readonly st
 function sameHost(origin: string, hostHeader: string | undefined): boolean {
   if (!hostHeader) return false;
   try {
-    return new URL(origin).host.toLowerCase() === normalizeHostPort(hostHeader);
+    return normalizeHostPort(new URL(origin).host) === normalizeHostPort(hostHeader);
   } catch {
     return false;
   }
