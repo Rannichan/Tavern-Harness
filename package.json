@@ -34,6 +34,7 @@
     "test:silly-tavern-world-info": "node --test tests/silly-tavern-world-info.test.mjs",
     "test:openai-request": "node --test tests/openai-request.test.mjs",
     "test:command-service": "node tests/sandbox-server.test.mjs",
+    "test:api-boundary": "node --experimental-strip-types --test tests/api-boundary.test.mjs",
     "test:persistence-service": "node tests/persistence-server.test.mjs",
     "test:yolo-mode": "node tests/yolo-mode.test.mjs",
     "test:tool-arguments": "node tests/tool-arguments.test.mjs",
