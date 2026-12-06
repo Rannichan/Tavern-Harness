@@ -51,6 +51,20 @@ try {
 
   const sameOrigin = await post({ Origin: baseUrl, 'Sec-Fetch-Site': 'same-origin' });
   assert.equal(sameOrigin.status, 200, 'explicit same-origin fetch metadata must be accepted');
+
+  const proxiedModels = await fetch(`${baseUrl}/api/127.0.0.1:${port}/`, {
+    headers: { Origin: baseUrl, 'Sec-Fetch-Site': 'same-origin' },
+  });
+  assert.equal(proxiedModels.status, 200, 'vite preview must register the model-provider proxy');
+  assert.match(proxiedModels.headers.get('content-type') ?? '', /^text\/html/);
+
+  const workspaceResponse = await fetch(`${baseUrl}/api-v2/file_list`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: baseUrl, 'Sec-Fetch-Site': 'same-origin' },
+    body: JSON.stringify({ session: 'preview-test-session' }),
+  });
+  assert.equal(workspaceResponse.status, 200, 'vite preview must register the local workspace proxy');
+  assert.equal((await workspaceResponse.json()).ok, true);
 } finally {
   server.kill('SIGTERM');
   rmSync(dataDir, { recursive: true, force: true });

@@ -457,7 +457,8 @@ async function fetchModelsSmart(baseUrl: string, apiKey: string): Promise<Models
         signal: ctrl.signal,
       });
       if (!resp.ok) {
-        throw new Error(`HTTP ${resp.status}`);
+        const detail = (await resp.text()).trim();
+        throw new Error(detail ? `HTTP ${resp.status}: ${detail.slice(0, 240)}` : `HTTP ${resp.status}`);
       }
       const json = (await resp.json()) as { data?: Array<{ id: string }> };
       const models = (json.data ?? []).map((m: { id: string }) => m.id).sort();

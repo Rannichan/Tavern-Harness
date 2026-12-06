@@ -85,6 +85,7 @@
   "build": {
     "appId": "com.rannichan.tavern-harness",
     "productName": "Tavern Harness",
+    "afterPack": "scripts/ensure-macos-uuid.mjs",
     "extraMetadata": {
       "main": "electron/main.mjs"
     },
@@ -110,10 +111,15 @@
     "mac": {
       "category": "public.app-category.entertainment",
       "icon": "build/tavern-harness.icns",
+      "identity": "-",
+      "hardenedRuntime": false,
       "target": [
         "dmg",
         "dir"
-      ]
+      ],
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Tavern Harness connects to model providers running on your local network."
+      }
     },
     "dmg": {
       "artifactName": "${productName}-${version}-${arch}.${ext}"

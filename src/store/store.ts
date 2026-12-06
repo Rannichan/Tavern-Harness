@@ -59,7 +59,8 @@ import { CHARACTER_BOOK_TOOL, hasUsableCharacterBook, injectCharacterBookToolCon
 import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir } from '../core/tools/generatedSkillExecutor';
 import { applyTheme as applyThemeManual, cacheTheme, watchSystemTheme } from '../theme/theme';
 import { setLanguage, translate } from '../core/i18n';
-import { hasBrowserUiPreferences, readBrowserUiPreferences, saveBrowserUiPreferences } from '../core/browserPreferences';
+import { DEFAULT_BROWSER_UI_PREFERENCES, hasBrowserUiPreferences, parseBrowserUiPreferences, readBrowserUiPreferences, saveBrowserUiPreferences } from '../core/browserPreferences';
+import { SHARED_UI_STATE_KEYS, readSharedUiState, writeSharedUiState } from '../core/sharedUiState';
 import { trimEdgeNewlines } from '../core/strings';
 import {
   isBuiltinTavernHandbook,
@@ -380,11 +381,15 @@ export const useStore = create<AppState>((set, get) => ({
           saveSharedUiState,
         );
         const serverSettings = snapshot.collections.settings[0]?.value ?? DEFAULT_SETTINGS;
-        const browserPreferences = hasBrowserUiPreferences()
-          ? readBrowserUiPreferences()
-          : readOnly
-            ? { language: serverSettings.language, themeMode: serverSettings.themeMode, themePalette: serverSettings.themePalette ?? 'amber' }
-            : saveBrowserUiPreferences({ language: serverSettings.language, themeMode: serverSettings.themeMode, themePalette: serverSettings.themePalette ?? 'amber' });
+        const sharedBrowserPreferences = parseBrowserUiPreferences(readSharedUiState(SHARED_UI_STATE_KEYS.browserUiPreferences));
+        const legacyBrowserPreferences = hasBrowserUiPreferences() ? readBrowserUiPreferences() : null;
+        const browserPreferences = sharedBrowserPreferences
+          ?? legacyBrowserPreferences
+          ?? { ...DEFAULT_BROWSER_UI_PREFERENCES, language: serverSettings.language, themeMode: serverSettings.themeMode, themePalette: serverSettings.themePalette ?? 'amber' };
+        saveBrowserUiPreferences(browserPreferences);
+        if (!readOnly && !sharedBrowserPreferences) {
+          writeSharedUiState(SHARED_UI_STATE_KEYS.browserUiPreferences, JSON.stringify(browserPreferences));
+        }
         const settings = { ...serverSettings, ...browserPreferences };
         setLanguage(settings.language);
         const providers = snapshot.collections.providers.map((record) => record.value);
@@ -465,11 +470,12 @@ export const useStore = create<AppState>((set, get) => ({
     const next = { ...current, ...partial };
     const { language, themeMode, themePalette, ...sharedChanges } = partial;
     if (language !== undefined || themeMode !== undefined || themePalette !== undefined) {
-      saveBrowserUiPreferences({
+      const browserPreferences = saveBrowserUiPreferences({
         language: language !== undefined ? language : current.language,
         themeMode: themeMode ?? current.themeMode,
         themePalette: themePalette ?? current.themePalette,
       });
+      writeSharedUiState(SHARED_UI_STATE_KEYS.browserUiPreferences, JSON.stringify(browserPreferences));
     }
     if (Object.keys(sharedChanges).length > 0) {
       await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'amber' });

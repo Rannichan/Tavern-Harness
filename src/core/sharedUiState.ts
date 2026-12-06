@@ -3,6 +3,7 @@ export const SHARED_UI_STATE_KEYS = {
   manualProgress: 'manual-progress',
   githubStarUnlock: 'github-star-unlock',
   lastSeenVersion: 'last-seen-version',
+  browserUiPreferences: 'browser-ui-preferences',
 } as const;
 
 const LEGACY_KEYS: Record<string, string> = {
@@ -10,6 +11,7 @@ const LEGACY_KEYS: Record<string, string> = {
   [SHARED_UI_STATE_KEYS.manualProgress]: 'tavern-harness:manual-progress',
   [SHARED_UI_STATE_KEYS.githubStarUnlock]: 'tavern-harness:github-star-unlock',
   [SHARED_UI_STATE_KEYS.lastSeenVersion]: 'tavern-harness:last-seen-version',
+  [SHARED_UI_STATE_KEYS.browserUiPreferences]: 'th-browser-ui-preferences',
 };
 
 const values = new Map<string, string>();

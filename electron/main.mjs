@@ -2,6 +2,7 @@ import { app, BrowserWindow, shell } from 'electron';
 import { preview } from 'vite';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { requestLocalNetworkPermission } from './local-network-permission.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 let webServer;
@@ -71,7 +72,10 @@ function hideWindowBeforeClose(window) {
   });
 }
 
-app.whenReady().then(createWindow).catch((error) => {
+app.whenReady().then(() => {
+  requestLocalNetworkPermission();
+  return createWindow();
+}).catch((error) => {
   console.error('[desktop] startup failed', error);
   app.quit();
 });

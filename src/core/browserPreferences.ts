@@ -8,7 +8,7 @@ export interface BrowserUiPreferences {
   themePalette: ThemePaletteId;
 }
 
-const DEFAULT_BROWSER_UI_PREFERENCES: BrowserUiPreferences = {
+export const DEFAULT_BROWSER_UI_PREFERENCES: BrowserUiPreferences = {
   language: null,
   themeMode: 'system',
   themePalette: 'amber',
@@ -22,18 +22,27 @@ export function hasBrowserUiPreferences(): boolean {
   }
 }
 
-export function readBrowserUiPreferences(): BrowserUiPreferences {
+export function parseBrowserUiPreferences(value: string | null | undefined): BrowserUiPreferences | null {
+  if (!value) return null;
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(BROWSER_UI_PREFERENCES_KEY) || '{}');
-    if (!parsed || typeof parsed !== 'object') return DEFAULT_BROWSER_UI_PREFERENCES;
-    const value = parsed as Partial<BrowserUiPreferences>;
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const preferences = parsed as Partial<BrowserUiPreferences>;
     return {
-      language: value.language === 'zh-CN' || value.language === 'zh-TW' || value.language === 'en' ? value.language : null,
-      themeMode: value.themeMode === 'light' || value.themeMode === 'dark' || value.themeMode === 'system' ? value.themeMode : 'system',
-      themePalette: value.themePalette === 'jade' || value.themePalette === 'rose' || value.themePalette === 'indigo'
-        ? value.themePalette
+      language: preferences.language === 'zh-CN' || preferences.language === 'zh-TW' || preferences.language === 'en' ? preferences.language : null,
+      themeMode: preferences.themeMode === 'light' || preferences.themeMode === 'dark' || preferences.themeMode === 'system' ? preferences.themeMode : 'system',
+      themePalette: preferences.themePalette === 'jade' || preferences.themePalette === 'rose' || preferences.themePalette === 'indigo'
+        ? preferences.themePalette
         : 'amber',
     };
+  } catch {
+    return null;
+  }
+}
+
+export function readBrowserUiPreferences(): BrowserUiPreferences {
+  try {
+    return parseBrowserUiPreferences(localStorage.getItem(BROWSER_UI_PREFERENCES_KEY)) ?? DEFAULT_BROWSER_UI_PREFERENCES;
   } catch {
     return DEFAULT_BROWSER_UI_PREFERENCES;
   }

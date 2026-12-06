@@ -222,51 +222,54 @@ function githubOAuthProxyPlugin(): Plugin {
  * 地址，域名重绑定拿不到「校验时公网、连接时内网」的窗口。
  */
 function corsProxyPlugin(): Plugin {
-  return {
-    name: 'cors-proxy',
-    configureServer(server) {
-      server.middlewares.use((req: IncomingMessage, res: ServerResponse, next) => {
-        const url = req.url || '';
-        if (!url.startsWith('/api/')) return next();
-        const target = parseProxyTarget(url);
-        if (!target) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: false, code: 'invalid-proxy-target', message: 'Invalid proxy target' }));
+  const registerMiddleware = (server: ViteDevServer | PreviewServer) => {
+    server.middlewares.use((req: IncomingMessage, res: ServerResponse, next) => {
+      const url = req.url || '';
+      if (!url.startsWith('/api/')) return next();
+      const target = parseProxyTarget(url);
+      if (!target) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, code: 'invalid-proxy-target', message: 'Invalid proxy target' }));
+        return;
+      }
+      void (async () => {
+        let resolution: ProxyResolution;
+        const literal = net.isIP(target.hostname);
+        if (literal) {
+          resolution = validatePinnedAddresses([{ address: target.hostname, family: literal }]);
+        } else {
+          try {
+            resolution = validatePinnedAddresses(await lookup(target.hostname, { all: true }));
+          } catch {
+            resolution = { ok: false, status: 502, code: 'dns-failed', message: `Cannot resolve ${target.hostname}` };
+          }
+        }
+        if (!resolution.ok) {
+          res.writeHead(resolution.status, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, code: resolution.code, message: resolution.message }));
           return;
         }
-        void (async () => {
-          let resolution: ProxyResolution;
-          const literal = net.isIP(target.hostname);
-          if (literal) {
-            resolution = validatePinnedAddresses([{ address: target.hostname, family: literal }]);
-          } else {
-            try {
-              resolution = validatePinnedAddresses(await lookup(target.hostname, { all: true }));
-            } catch {
-              resolution = { ok: false, status: 502, code: 'dns-failed', message: `Cannot resolve ${target.hostname}` };
-            }
-          }
-          if (!resolution.ok) {
-            res.writeHead(resolution.status, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ ok: false, code: resolution.code, message: resolution.message }));
-            return;
-          }
-          const mod = target.protocol === 'https:' ? https : http;
-          const proxyReq = mod.request(
-            buildRequestOptions(target, resolution.addresses, req.method, proxyRequestHeaders(req.headers, target)),
-            (proxyRes) => {
-              res.writeHead(proxyRes.statusCode || 502, proxyResponseHeaders(proxyRes.headers));
-              proxyRes.pipe(res);
-            },
-          );
-          proxyReq.on('error', (e: Error) => {
-            res.writeHead(502, { 'Content-Type': 'text/plain' });
-            res.end(`proxy error: ${e.message}`);
-          });
-          req.pipe(proxyReq);
-        })();
-      });
-    },
+        const mod = target.protocol === 'https:' ? https : http;
+        const proxyReq = mod.request(
+          buildRequestOptions(target, resolution.addresses, req.method, proxyRequestHeaders(req.headers, target)),
+          (proxyRes) => {
+            res.writeHead(proxyRes.statusCode || 502, proxyResponseHeaders(proxyRes.headers));
+            proxyRes.pipe(res);
+          },
+        );
+        proxyReq.on('error', (e: Error) => {
+          res.writeHead(502, { 'Content-Type': 'text/plain' });
+          res.end(`proxy error: ${e.message}`);
+        });
+        req.pipe(proxyReq);
+      })();
+    });
+  };
+
+  return {
+    name: 'cors-proxy',
+    configureServer: registerMiddleware,
+    configurePreviewServer: registerMiddleware,
   };
 }
 
@@ -689,6 +692,44 @@ function sandboxProxyPlugin(): Plugin {
     });
   };
 
+  const registerMiddleware = (server: ViteDevServer | PreviewServer) => {
+    server.middlewares.use((req: IncomingMessage, res: ServerResponse, next) => {
+      // 转发与沙箱服务相关的端点：/exec 及真实工作区文件端点
+      const m = /^\/api-v2\/(exec|approve|file_read|file_write|file_write_base64|file_delete|file_list|preview_read|workspace_open|session_create|session_delete)$/.exec(req.url || '');
+      if (!m || req.method !== 'POST') return next();
+      if (m[1] === 'workspace_open' && !isLoopbackRequest(req)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, code: 'workspace_open_local_only', message: 'opening the workspace in the system file manager is only available on this device' }));
+        return;
+      }
+      void (async () => {
+        const port = await ensureSandbox();
+        if (!port) {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, message: 'sandbox server not running' }));
+          return;
+        }
+        const forwardedHeaders = {
+          ...req.headers,
+          'x-command-service-token': serviceToken,
+          ...(m[1] === 'approve' ? { 'x-command-approval-token': approvalToken } : {}),
+        };
+        const proxyReq = http.request(
+          { protocol: 'http:', hostname: '127.0.0.1', port, path: `/${m[1]}`, method: 'POST', headers: forwardedHeaders },
+          (proxyRes) => {
+            res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+            proxyRes.pipe(res);
+          }
+        );
+        proxyReq.on('error', (e: Error) => {
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, message: `sandbox proxy error: ${e.message}` }));
+        });
+        req.pipe(proxyReq);
+      })();
+    });
+  };
+
   return {
     name: 'sandbox-proxy',
     previewFile,
@@ -700,42 +741,9 @@ function sandboxProxyPlugin(): Plugin {
       server.watcher.on('change', (path) => {
         if (path === SANDBOX_SCRIPT) stopSandbox();
       });
-      server.middlewares.use((req: IncomingMessage, res: ServerResponse, next) => {
-        // 转发与沙箱服务相关的端点：/exec 及真实工作区文件端点
-        const m = /^\/api-v2\/(exec|approve|file_read|file_write|file_write_base64|file_delete|file_list|preview_read|workspace_open|session_create|session_delete)$/.exec(req.url || '');
-        if (!m || req.method !== 'POST') return next();
-        if (m[1] === 'workspace_open' && !isLoopbackRequest(req)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: false, code: 'workspace_open_local_only', message: 'opening the workspace in the system file manager is only available on this device' }));
-          return;
-        }
-        void (async () => {
-          const port = await ensureSandbox();
-          if (!port) {
-            res.writeHead(503, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ ok: false, message: 'sandbox server not running' }));
-            return;
-          }
-          const forwardedHeaders = {
-            ...req.headers,
-            'x-command-service-token': serviceToken,
-            ...(m[1] === 'approve' ? { 'x-command-approval-token': approvalToken } : {}),
-          };
-          const proxyReq = http.request(
-            { protocol: 'http:', hostname: '127.0.0.1', port, path: `/${m[1]}`, method: 'POST', headers: forwardedHeaders },
-            (proxyRes) => {
-              res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
-              proxyRes.pipe(res);
-            }
-          );
-          proxyReq.on('error', (e: Error) => {
-            res.writeHead(502, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ ok: false, message: `sandbox proxy error: ${e.message}` }));
-          });
-          req.pipe(proxyReq);
-        })();
-      });
+      registerMiddleware(server);
     },
+    configurePreviewServer: registerMiddleware,
   };
 }
 
