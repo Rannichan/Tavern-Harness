@@ -354,7 +354,11 @@ export function installAutoHideScrollbars(): void {
         deactivate(el, true);
         continue;
       }
-      if (relevant.some((record) => record.type === 'attributes' && record.target instanceof Element && record.target.contains(el))) {
+      if (relevant.some((record) => {
+        if (record.type !== 'attributes' || !(record.target instanceof Element) || !record.target.contains(el)) return false;
+        // 横向导航滚动时会更新自身的溢出提示 class；这不应中断正在显示的滚动条。
+        return record.target !== el || !(el instanceof HTMLElement) || !el.matches('[data-hscroll]');
+      })) {
         deactivate(el);
       }
     }
