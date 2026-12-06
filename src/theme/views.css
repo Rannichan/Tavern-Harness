@@ -2508,6 +2508,27 @@
   background:
     radial-gradient(circle at 50% 18%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 58%),
     var(--bg);
+  opacity: 1;
+  transition: opacity 0.46s ease, background-color 0.46s ease;
+}
+
+.welcome-page.is-leaving {
+  pointer-events: none;
+  opacity: 0;
+}
+
+body.welcome-active .app-shell {
+  transform: scale(0.985);
+  filter: blur(2px);
+}
+
+body.welcome-revealing .app-shell {
+  transform: none;
+  filter: none;
+}
+
+body.welcome-active .app-shell {
+  transition: transform 0.52s cubic-bezier(0.22, 0.61, 0.36, 1), filter 0.42s ease;
 }
 
 .welcome-card {
@@ -2523,6 +2544,14 @@
   gap: 10px;
   border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
   box-shadow: 0 26px 70px color-mix(in srgb, var(--glow) 40%, transparent), var(--shadow-lg);
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  transition: transform 0.5s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.32s ease;
+}
+
+.welcome-page.is-leaving .welcome-card {
+  transform: translateY(-18px) scale(0.965);
+  opacity: 0;
 }
 
 .welcome-progress {
@@ -2668,10 +2697,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .welcome-page,
+  .welcome-card,
+  body.welcome-active .app-shell,
   .welcome-track,
   .welcome-slide,
   .welcome-dot {
     transition: none;
+  }
+  body.welcome-active .app-shell {
+    transform: none;
+    filter: none;
   }
   .welcome-slide {
     transform: none;

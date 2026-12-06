@@ -45,8 +45,10 @@ export function WelcomeGuide() {
 function WelcomeFlow() {
   const t = useT();
   const [index, setIndex] = useState(0);
+  const [isLeaving, setIsLeaving] = useState(false);
   const overlayRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
+  const leaveTimerRef = useRef<number>();
 
   useEffect(() => {
     nextRef.current?.focus();
@@ -57,6 +59,7 @@ function WelcomeFlow() {
     const root = document.documentElement;
     const previousOverflow = root.style.overflow;
     root.style.overflow = 'hidden';
+    document.body.classList.add('welcome-active');
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -85,7 +88,9 @@ function WelcomeFlow() {
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
+      if (leaveTimerRef.current !== undefined) window.clearTimeout(leaveTimerRef.current);
       root.style.overflow = previousOverflow;
+      document.body.classList.remove('welcome-active', 'welcome-revealing');
       window.removeEventListener('keydown', onKeyDown, true);
     };
   }, []);
@@ -93,21 +98,28 @@ function WelcomeFlow() {
   const isLast = index === STEPS.length - 1;
 
   const next = () => {
+    if (isLeaving) return;
     if (isLast) {
-      markWelcomeCompleted();
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        markWelcomeCompleted();
+        return;
+      }
+      setIsLeaving(true);
+      document.body.classList.add('welcome-revealing');
+      leaveTimerRef.current = window.setTimeout(markWelcomeCompleted, 520);
       return;
     }
-    setIndex(index + 1);
+    setIndex((current) => current + 1);
   };
 
   const prev = () => {
-    if (index === 0) return;
-    setIndex(index - 1);
+    if (index === 0 || isLeaving) return;
+    setIndex((current) => current - 1);
   };
 
   return (
     <div
-      className="welcome-page"
+      className={`welcome-page${isLeaving ? ' is-leaving' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={`welcome-title-${index}`}
@@ -143,7 +155,13 @@ function WelcomeFlow() {
           </div>
         </div>
         <div className="welcome-actions">
-          <button ref={nextRef} type="button" className="btn btn-primary welcome-next" onClick={next}>
+          <button
+            ref={nextRef}
+            type="button"
+            className="btn btn-primary welcome-next"
+            onClick={next}
+            disabled={isLeaving}
+          >
             {isLast ? t('welcome.start') : t('welcome.next')}
           </button>
         </div>
@@ -151,8 +169,8 @@ function WelcomeFlow() {
           type="button"
           className={`welcome-back${index === 0 ? ' is-hidden' : ''}`}
           onClick={prev}
-          disabled={index === 0}
-          tabIndex={index === 0 ? -1 : undefined}
+          disabled={index === 0 || isLeaving}
+          tabIndex={index === 0 || isLeaving ? -1 : undefined}
         >
           {t('welcome.prev')}
         </button>
