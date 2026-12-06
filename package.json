@@ -108,6 +108,15 @@
       "package.json",
       "node_modules/**/*"
     ],
+    "win": {
+      "icon": "public/tavern-harness-logo.png",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "artifactName": "${productName} Setup ${version}.${ext}"
+    },
     "mac": {
       "category": "public.app-category.entertainment",
       "icon": "build/tavern-harness.icns",

@@ -31,6 +31,7 @@ async function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'Tavern Harness',
+    icon: join(root, 'public', 'tavern-harness-logo.png'),
     show: false,
     opacity: 0,
     backgroundColor: '#17120f',
