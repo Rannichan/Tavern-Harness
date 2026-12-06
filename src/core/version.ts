@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { readSharedUiState, SHARED_UI_STATE_KEYS, subscribeSharedUiState, writeSharedUiState } from './sharedUiState.ts';
 
 // ============================================================
 // 版本号与「版本记录已读」状态
@@ -8,16 +9,11 @@ import { useSyncExternalStore } from 'react';
 
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0';
 
-const STORAGE_KEY = 'tavern-harness:last-seen-version';
+const STORAGE_KEY = SHARED_UI_STATE_KEYS.lastSeenVersion;
 const listeners = new Set<() => void>();
 
 function readLastSeen(): string | null {
-  try {
-    return localStorage.getItem(STORAGE_KEY);
-  } catch {
-    // 隐私模式 / 禁用存储时当作未读处理，只是多一个提示点
-    return null;
-  }
+  return readSharedUiState(STORAGE_KEY);
 }
 
 export function hasUnseenVersion(): boolean {
@@ -25,11 +21,7 @@ export function hasUnseenVersion(): boolean {
 }
 
 export function markVersionSeen(): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, APP_VERSION);
-  } catch {
-    /* 写入失败不影响使用 */
-  }
+  writeSharedUiState(STORAGE_KEY, APP_VERSION);
   listeners.forEach((listener) => listener());
 }
 
@@ -39,6 +31,8 @@ function subscribe(listener: () => void): () => void {
     listeners.delete(listener);
   };
 }
+
+subscribeSharedUiState(STORAGE_KEY, () => listeners.forEach((listener) => listener()));
 
 /** 当前版本是否有尚未查看的版本记录（设置入口的小圆点） */
 export function useHasUnseenVersion(): boolean {

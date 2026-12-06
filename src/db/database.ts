@@ -265,9 +265,11 @@ export class TavernDB extends Dexie {
 }
 
 const COLLECTIONS = [
-  'settings', 'providers', 'voiceProviders', 'imageProviders', 'npcs', 'sessions', 'participants', 'messages',
+  'settings', 'uiState', 'providers', 'voiceProviders', 'imageProviders', 'npcs', 'sessions', 'participants', 'messages',
   'contextCompressions', 'tools', 'worldBooks', 'careerStats', 'careerNpcStats', 'achievementUnlocks',
 ] as const;
+
+type UiStateRecord = { key: string; value: string };
 
 type CollectionName = typeof COLLECTIONS[number];
 type Row = Record<string, unknown>;
@@ -379,6 +381,7 @@ type StartupSnapshot = {
   lock: { writable: boolean; held: boolean };
   collections: {
     settings: Array<{ value: AppSettings }>;
+    uiState: Array<{ value: UiStateRecord }>;
     providers: Array<{ value: ApiProvider }>;
     voiceProviders: Array<{ value: VoiceProvider }>;
     imageProviders: Array<{ value: ImageProvider }>;
@@ -401,8 +404,9 @@ export async function loadStartupSnapshot(): Promise<StartupSnapshot> {
     if (!(error instanceof Error) || !error.message.includes('Unknown persistence endpoint: /startup/snapshot')) throw error;
     await initDatabase();
     const readOnly = await isWriteLocked();
-    const [settings, providers, voiceProviders, imageProviders, npcs, sessions, worldBooks, tools, achievementUnlocks] = await Promise.all([
+    const [settings, uiState, providers, voiceProviders, imageProviders, npcs, sessions, worldBooks, tools, achievementUnlocks] = await Promise.all([
       db.settings.toArray(),
+      db.uiState.toArray(),
       db.providers.toArray(),
       db.voiceProviders.toArray(),
       db.imageProviders.toArray(),
@@ -416,6 +420,7 @@ export async function loadStartupSnapshot(): Promise<StartupSnapshot> {
       lock: { writable: !readOnly, held: readOnly || hasWriteLock },
       collections: {
         settings: settings.map((value) => ({ value })),
+        uiState: uiState.map((value) => ({ value })),
         providers: providers.map((value) => ({ value })),
         voiceProviders: voiceProviders.map((value) => ({ value })),
         imageProviders: imageProviders.map((value) => ({ value })),
@@ -473,6 +478,7 @@ export async function takeOverWriteLock(): Promise<void> {
 
 function primaryKey(collection: CollectionName, value: Row): string {
   if (collection === 'participants') return `${value.sessionId}:${value.participantId}`;
+  if (collection === 'uiState') return String(value.key);
   if (collection === 'settings' || collection === 'careerStats') return '1';
   if (collection === 'careerNpcStats') return String(value.npcId);
   if (value.id == null) throw new Error(`Missing id for ${collection}`);
@@ -707,6 +713,7 @@ class RemoteTable<T extends object> {
 
 class RemoteTavernDB {
   settings = new RemoteTable<AppSettings>('settings');
+  uiState = new RemoteTable<UiStateRecord>('uiState');
   providers = new RemoteTable<ApiProvider>('providers');
   voiceProviders = new RemoteTable<VoiceProvider>('voiceProviders');
   imageProviders = new RemoteTable<ImageProvider>('imageProviders');
@@ -735,7 +742,7 @@ class RemoteTavernDB {
     return (args.at(-1) as () => Promise<T>)();
   }
   async delete(): Promise<void> {
-    for (const table of [this.settings, this.providers, this.voiceProviders, this.imageProviders, this.npcs, this.sessions, this.participants, this.messages, this.contextCompressions, this.tools, this.worldBooks, this.careerStats, this.careerNpcStats, this.achievementUnlocks]) await table.clear();
+    for (const table of [this.settings, this.uiState, this.providers, this.voiceProviders, this.imageProviders, this.npcs, this.sessions, this.participants, this.messages, this.contextCompressions, this.tools, this.worldBooks, this.careerStats, this.careerNpcStats, this.achievementUnlocks]) await table.clear();
   }
   close(): void {
     if (lockHeartbeat != null && typeof window !== 'undefined') {
@@ -749,6 +756,10 @@ class RemoteTavernDB {
 }
 
 export const db = new RemoteTavernDB();
+
+export async function saveSharedUiState(key: string, value: string): Promise<void> {
+  await db.uiState.put({ key, value });
+}
 
 async function importLegacyCollection<T extends object>(collection: CollectionName, rows: T[]): Promise<void> {
   const remote = db[collection] as unknown as RemoteTable<T>;

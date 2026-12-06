@@ -195,7 +195,7 @@ const listRecordsByJsonField = database.prepare(`
 const listStartupRecords = database.prepare(`
   SELECT collection, record_key, value_json, updated_at
   FROM app_records
-  WHERE collection IN ('settings', 'providers', 'voiceProviders', 'imageProviders', 'npcs', 'sessions', 'worldBooks', 'tools', 'achievementUnlocks')
+  WHERE collection IN ('settings', 'uiState', 'providers', 'voiceProviders', 'imageProviders', 'npcs', 'sessions', 'worldBooks', 'tools', 'achievementUnlocks')
   ORDER BY collection, record_key
 `);
 const deleteRecord = database.prepare('DELETE FROM app_records WHERE collection = ? AND record_key = ?');
@@ -408,6 +408,7 @@ const server = createServer(async (req, res) => {
       if (!writeLock) setWriteLock({ clientId, leaseId: randomBytes(24).toString('base64url') });
       const collections = {
         settings: [],
+        uiState: [],
         providers: [],
         voiceProviders: [],
         imageProviders: [],
@@ -707,9 +708,10 @@ server.listen(PORT, '127.0.0.1', () => {
 });
 
 function shutdown() {
-  // 数据库关闭失败（例如被另一个实例锁住）时也不能卡住：至少要让进程退出，
-  // 否则 SIGTERM 已被消费，进程会永久残留在端口上。
+  // 写锁只用于协调当前服务进程连接的浏览器；服务退出后原 clientId 不会再心跳，
+  // 必须清除，否则下次启动（尤其随机端口桌面端）会永久落入只读模式。
   try {
+    setWriteLock(null);
     database.close();
   } catch {
     /* 打不开/已关闭都仍然继续退出 */

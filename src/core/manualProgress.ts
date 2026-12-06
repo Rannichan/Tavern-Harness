@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { readSharedUiState, SHARED_UI_STATE_KEYS, subscribeSharedUiState, writeSharedUiState } from './sharedUiState.ts';
 
 // ============================================================
 // 酒馆说明书章节阅读进度
@@ -10,7 +11,7 @@ export type ManualChapterId = 'one' | 'two' | 'three' | 'four';
 
 export const MANUAL_CHAPTER_IDS: readonly ManualChapterId[] = ['one', 'two', 'three', 'four'];
 
-const STORAGE_KEY = 'tavern-harness:manual-progress';
+const STORAGE_KEY = SHARED_UI_STATE_KEYS.manualProgress;
 const EMPTY: ReadonlySet<ManualChapterId> = new Set();
 const listeners = new Set<() => void>();
 
@@ -19,12 +20,7 @@ function isChapterId(value: unknown): value is ManualChapterId {
 }
 
 function readRaw(): string | null {
-  try {
-    return localStorage.getItem(STORAGE_KEY);
-  } catch {
-    // 隐私模式 / 禁用存储时按未读处理
-    return null;
-  }
+  return readSharedUiState(STORAGE_KEY);
 }
 
 // 以原始字符串为缓存键：存储未变化时返回同一个 Set，
@@ -62,11 +58,7 @@ export function markManualChapterCompleted(id: ManualChapterId): void {
   const completed = new Set(completedManualChapters());
   if (completed.has(id)) return;
   completed.add(id);
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(MANUAL_CHAPTER_IDS.filter((chapter) => completed.has(chapter))));
-  } catch {
-    /* 写入失败时本次仍通知，避免界面卡在未读状态 */
-  }
+  writeSharedUiState(STORAGE_KEY, JSON.stringify(MANUAL_CHAPTER_IDS.filter((chapter) => completed.has(chapter))));
   listeners.forEach((listener) => listener());
 }
 
@@ -77,11 +69,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (event) => {
-    if (event.key === STORAGE_KEY) listeners.forEach((listener) => listener());
-  });
-}
+subscribeSharedUiState(STORAGE_KEY, () => listeners.forEach((listener) => listener()));
 
 export function useCompletedManualChapters(): ReadonlySet<ManualChapterId> {
   return useSyncExternalStore(subscribe, completedManualChapters, () => EMPTY);

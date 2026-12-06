@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { readSharedUiState, SHARED_UI_STATE_KEYS, subscribeSharedUiState, writeSharedUiState } from './sharedUiState.ts';
 
 // ============================================================
 // 首次启动欢迎流程进度
@@ -6,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 // - 读完后记为已完成并写入 localStorage，之后启动直接进入应用
 // ============================================================
 
-const STORAGE_KEY = 'tavern-harness:welcome-completed';
+const STORAGE_KEY = SHARED_UI_STATE_KEYS.welcomeCompleted;
 const listeners = new Set<() => void>();
 /** localStorage 不可用（隐私模式）时的会话内兜底，避免用户卡在欢迎流程里。 */
 let memoryCompleted = false;
@@ -14,12 +15,7 @@ let memoryCompleted = false;
 let replayRequested = false;
 
 function readRaw(): string | null {
-  try {
-    return localStorage.getItem(STORAGE_KEY);
-  } catch {
-    // 隐私模式 / 禁用存储时按未完成处理
-    return null;
-  }
+  return readSharedUiState(STORAGE_KEY);
 }
 
 /** 只有写入过 '1' 才算完成；其他脏数据一律视为未完成。 */
@@ -36,11 +32,7 @@ export function markWelcomeCompleted(): void {
     return;
   }
   memoryCompleted = true;
-  try {
-    localStorage.setItem(STORAGE_KEY, '1');
-  } catch {
-    /* 写入失败时本次仍通知，避免界面卡在欢迎流程 */
-  }
+  writeSharedUiState(STORAGE_KEY, '1');
   listeners.forEach((listener) => listener());
 }
 
@@ -65,11 +57,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (event) => {
-    if (event.key === STORAGE_KEY) listeners.forEach((listener) => listener());
-  });
-}
+subscribeSharedUiState(STORAGE_KEY, () => listeners.forEach((listener) => listener()));
 
 export function useWelcomeCompleted(): boolean {
   return useSyncExternalStore(subscribe, isWelcomeCompleted, () => false);

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { db, DEFAULT_SETTINGS, initDatabase, isWriteLocked, loadStartupSnapshot, takeOverWriteLock } from '../db/database';
+import { db, DEFAULT_SETTINGS, initDatabase, isWriteLocked, loadStartupSnapshot, saveSharedUiState, takeOverWriteLock } from '../db/database';
 import { activeDisplayIdentity } from '../core/displayIdentity';
 import {
   createDisplayInstanceId,
@@ -373,6 +373,12 @@ export const useStore = create<AppState>((set, get) => ({
         // 首屏只读取一个快照；迁移、种子和本地化随后在后台完成。
         const snapshot = await withStartupTimeout(loadStartupSnapshot());
         const readOnly = snapshot.lock.held && !snapshot.lock.writable;
+        const { initializeSharedUiState } = await import('../core/sharedUiState.ts');
+        await initializeSharedUiState(
+          (snapshot.collections.uiState ?? []).map((record) => record.value),
+          !readOnly,
+          saveSharedUiState,
+        );
         const serverSettings = snapshot.collections.settings[0]?.value ?? DEFAULT_SETTINGS;
         const browserPreferences = hasBrowserUiPreferences()
           ? readBrowserUiPreferences()

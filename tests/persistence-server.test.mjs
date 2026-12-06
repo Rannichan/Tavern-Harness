@@ -86,6 +86,7 @@ try {
   assert.equal((await request('/lock/status', { clientId: clientA })).body.lock.writable, false);
   assert.equal((await request('/records/put', { clientId: clientA, collection: 'settings', key: '1', value: { themeMode: 'light' } })).status, 423);
   assert.equal((await request('/records/put', { clientId: clientB, collection: 'settings', key: '1', value: { themeMode: 'dark' } })).status, 200);
+  assert.equal((await request('/records/put', { clientId: clientB, collection: 'uiState', key: 'welcome-completed', value: { key: 'welcome-completed', value: '1' } })).status, 200);
   assert.equal((await request('/records/bulk-update', {
     clientId: clientB,
     collection: 'settings',
@@ -117,6 +118,7 @@ try {
   assert.equal(snapshot.status, 200);
   assert.equal(snapshot.body.lock.writable, true);
   assert.deepEqual(snapshot.body.collections.settings.map((record) => record.value), [{ themeMode: 'system' }]);
+  assert.deepEqual(snapshot.body.collections.uiState.map((record) => record.value), [{ key: 'welcome-completed', value: '1' }]);
   assert.deepEqual(snapshot.body.collections.providers.map((record) => record.value), [{ id: 1, name: 'Primary provider' }]);
   assert.deepEqual(snapshot.body.collections.voiceProviders, []);
   assert.deepEqual(snapshot.body.collections.imageProviders, []);
@@ -211,8 +213,10 @@ try {
       }
     }
     assert.equal(health?.status, 200, 'restarted persistence service must start');
-    assert.equal((await request('/lock/acquire', { clientId: clientA })).status, 423);
-    assert.equal((await request('/lock/takeover', { clientId: clientA })).status, 200);
+    const restartedSnapshot = await request('/startup/snapshot', { clientId: clientA });
+    assert.equal(restartedSnapshot.status, 200);
+    assert.equal(restartedSnapshot.body.lock.writable, true, 'a clean service restart must not retain a stale browser lock');
+    assert.deepEqual(restartedSnapshot.body.collections.uiState.map((record) => record.value), [{ key: 'welcome-completed', value: '1' }]);
   } finally {
     restarted.kill('SIGTERM');
   }

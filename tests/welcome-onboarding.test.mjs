@@ -11,9 +11,18 @@ globalThis.localStorage = {
 
 const WELCOME_KEY = 'tavern-harness:welcome-completed';
 const STAR_KEY = 'tavern-harness:github-star-unlock';
+const VERSION_KEY = 'tavern-harness:last-seen-version';
 
 const { isWelcomeCompleted, markWelcomeCompleted } = await import('../src/core/welcome.ts');
 const { githubStarUnlock, isGithubStarUnlocked, markGithubStarUnlocked } = await import('../src/core/githubStar.ts');
+const { APP_VERSION, hasUnseenVersion, markVersionSeen } = await import('../src/core/version.ts');
+
+test('version history read state is persisted', () => {
+  assert.equal(hasUnseenVersion(), true);
+  markVersionSeen();
+  assert.equal(hasUnseenVersion(), false);
+  assert.equal(storage.get(VERSION_KEY), APP_VERSION);
+});
 
 test('welcome ignores corrupted completion data', () => {
   storage.set(WELCOME_KEY, 'yes');

@@ -30,6 +30,8 @@ async function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'Tavern Harness',
+    show: false,
+    opacity: 0,
     backgroundColor: '#17120f',
     webPreferences: {
       contextIsolation: true,
@@ -41,7 +43,32 @@ async function createWindow() {
     if (/^https?:\/\//i.test(target)) void shell.openExternal(target);
     return { action: 'deny' };
   });
+  hideWindowBeforeClose(mainWindow);
   await mainWindow.loadURL(url);
+  await Promise.race([
+    mainWindow.webContents.executeJavaScript(`new Promise((resolve) => {
+      const ready = () => document.querySelector('.app-shell, .init-error');
+      if (ready()) return resolve();
+      const observer = new MutationObserver(() => {
+        if (!ready()) return;
+        observer.disconnect();
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    })`),
+    new Promise((resolve) => setTimeout(resolve, 15_000)),
+  ]);
+  mainWindow.showInactive();
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  mainWindow.setOpacity(1);
+  mainWindow.focus();
+}
+
+function hideWindowBeforeClose(window) {
+  window.on('close', () => {
+    window.setOpacity(0);
+    window.hide();
+  });
 }
 
 app.whenReady().then(createWindow).catch((error) => {

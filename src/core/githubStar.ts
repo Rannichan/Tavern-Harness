@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { readSharedUiState, SHARED_UI_STATE_KEYS, subscribeSharedUiState, writeSharedUiState } from './sharedUiState.ts';
 import {
   GITHUB_DEVICE_CODE_PATH,
   GITHUB_DEVICE_TOKEN_PATH,
@@ -20,7 +21,7 @@ export const GITHUB_REPO_NAME = 'Tavern-Harness';
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}`;
 
 const API_BASE = 'https://api.github.com';
-const STORAGE_KEY = 'tavern-harness:github-star-unlock';
+const STORAGE_KEY = SHARED_UI_STATE_KEYS.githubStarUnlock;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export interface GithubStarUnlock {
@@ -45,11 +46,7 @@ let cached: GithubStarUnlock | null = null;
 let memoryUnlock: GithubStarUnlock | null = null;
 
 function readRaw(): string | null {
-  try {
-    return localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
+  return readSharedUiState(STORAGE_KEY);
 }
 
 function parseUnlock(raw: string | null): GithubStarUnlock | null {
@@ -68,8 +65,8 @@ function parseUnlock(raw: string | null): GithubStarUnlock | null {
 
 /** 读取已记录的点亮状态；localStorage 损坏时按未点亮处理。 */
 export function githubStarUnlock(): GithubStarUnlock | null {
-  if (memoryUnlock) return memoryUnlock;
   const raw = readRaw();
+  if (memoryUnlock) return memoryUnlock;
   if (raw === cachedRaw) return cached;
   cachedRaw = raw;
   cached = parseUnlock(raw);
@@ -83,12 +80,7 @@ export function isGithubStarUnlocked(): boolean {
 export function markGithubStarUnlocked(username: string): void {
   const record: GithubStarUnlock = { username: username.trim() || 'GitHub', starredAt: Date.now() };
   const raw = JSON.stringify(record);
-  try {
-    localStorage.setItem(STORAGE_KEY, raw);
-  } catch {
-    // 写入失败（隐私模式）：只在本次会话内记住，避免界面卡在未解锁状态
-    memoryUnlock = record;
-  }
+  if (!writeSharedUiState(STORAGE_KEY, raw)) memoryUnlock = record;
   cachedRaw = raw;
   cached = record;
   listeners.forEach((listener) => listener());
@@ -101,11 +93,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (event) => {
-    if (event.key === STORAGE_KEY) listeners.forEach((listener) => listener());
-  });
-}
+subscribeSharedUiState(STORAGE_KEY, () => listeners.forEach((listener) => listener()));
 
 export function useGithubStarUnlock(): GithubStarUnlock | null {
   return useSyncExternalStore(subscribe, githubStarUnlock, () => null);
