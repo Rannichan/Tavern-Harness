@@ -765,15 +765,16 @@
 .theme-palette-preview i:nth-child(3) { background: var(--palette-deep); }
 .theme-mode-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(150px, 240px);
-  align-items: center;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
   color: var(--text-secondary);
   font-size: var(--font-size-body-sm);
 }
+.theme-mode-row .select {
+  width: 100%;
+}
 @media (max-width: 620px) {
   .theme-palette-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .theme-mode-row { grid-template-columns: 1fr; }
 }
 .settings-reset-section {
   flex-direction: row;
@@ -2342,11 +2343,11 @@
   min-width: 0;
 }
 .settings-about-actions {
-  /* 并排显示，宽度不足时按钮自然换行 */
+  /* 并排显示，宽度不足时按钮自然换行并从左侧排列 */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 8px;
   min-width: 0;
   max-width: 100%;
