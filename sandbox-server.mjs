@@ -1303,8 +1303,10 @@ async function walkWorkspace(dir, prefix, out) {
 // ---- 锁文件 + 启动 ----
 // 确保工作区根目录存在
 mkdirSync(WORKSPACE_ROOT, { recursive: true });
-writeFileSync(LOCK_FILE, String(PORT));
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`[sandbox-server] listening on http://127.0.0.1:${PORT} (lock: ${LOCK_FILE})`);
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Sandbox server did not bind a TCP port');
+  writeFileSync(LOCK_FILE, String(address.port));
+  console.log(`[sandbox-server] listening on http://127.0.0.1:${address.port} (lock: ${LOCK_FILE})`);
   console.log(`[sandbox-server] workspace: ${WORKSPACE_ROOT}`);
 });

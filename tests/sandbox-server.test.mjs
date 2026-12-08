@@ -12,9 +12,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const forward = (p) => p.replace(/\\/g, '/');
 const serverSource = readFileSync(join(root, 'sandbox-server.mjs'), 'utf8');
 assert.doesNotMatch(serverSource, /cmd(?:\.exe)?[^\n]*['"]\/c['"]/, 'the service must not execute commands through cmd /c');
-const lockFile = join(root, '.sandbox-port');
-const previousLock = existsSync(lockFile) ? readFileSync(lockFile, 'utf8') : null;
-const port = 19000 + Math.floor(Math.random() * 1000);
+let port;
 const serviceToken = `test-token-${process.pid}`;
 const approvalToken = `test-approval-token-${process.pid}`;
 const fakeBin = mkdtempSync(join(tmpdir(), 'command-service-path-'));
@@ -29,7 +27,7 @@ const publicFile = `public-test-${process.pid}.txt`;
 const missingPublicTarget = `missing-public-${process.pid}.txt`;
 const timeoutMarker = `timeout-grandchild-${process.pid}.txt`;
 const hostSecret = `host-secret-${process.pid}`;
-const server = spawn(process.execPath, ['sandbox-server.mjs', String(port)], {
+const server = spawn(process.execPath, ['sandbox-server.mjs', '0'], {
   cwd: root,
   stdio: ['ignore', 'pipe', 'pipe'],
   env: {
@@ -78,6 +76,14 @@ async function approve(confirmationRequestId, token = approvalToken) {
 
 async function waitUntilReady() {
   for (let attempt = 0; attempt < 50; attempt++) {
+    if (port === undefined) {
+      try {
+        port = Number(readFileSync(join(runtimeRoot, '.sandbox-port'), 'utf8'));
+      } catch {
+        await delay(50);
+        continue;
+      }
+    }
     try {
       const result = await post({ script: 'echo ready', session });
       if (result.ok) return;
@@ -591,8 +597,6 @@ try {
   rmSync(fakeBin, { recursive: true, force: true });
   rmSync(runtimeRoot, { recursive: true, force: true });
   rmSync(workspaceRoot, { recursive: true, force: true });
-  if (previousLock === null) rmSync(lockFile, { force: true });
-  else writeFileSync(lockFile, previousLock);
 }
 
 console.log('local command policy tests passed');
