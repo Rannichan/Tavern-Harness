@@ -111,11 +111,17 @@
     "win": {
       "icon": "public/tavern-harness-logo.png",
       "target": [
-        "nsis"
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
       ]
     },
     "nsis": {
-      "artifactName": "${productName} Setup ${version}.${ext}"
+      "artifactName": "${productName} Setup ${version}-${arch}.${ext}"
     },
     "mac": {
       "category": "public.app-category.entertainment",

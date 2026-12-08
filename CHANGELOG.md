@@ -28,6 +28,7 @@
 
 - 将测试套件统一迁移到 `tests/` 目录
 - 将 npm 许可证标识规范为 `AGPL-3.0-only`
+- 新增基于 Git tag 的桌面版自动构建流程，为 macOS 和 Windows 的 x64、ARM64 架构生成安装包及校验文件，并创建 GitHub Release 草稿
 
 ### English
 
@@ -52,6 +53,7 @@
 
 - Consolidated test suites under the `tests/` directory
 - Standardized the npm license identifier as `AGPL-3.0-only`
+- Added tag-based desktop release automation that builds macOS and Windows installers for x64 and ARM64, generates checksums, and creates a draft GitHub Release
 
 ## [1.0.0] - 2026-12-01
 

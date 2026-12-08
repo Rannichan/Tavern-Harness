@@ -110,6 +110,17 @@ npm run changelog:check:release                     # now the tag is required an
 git push --follow-tags && npm publish               # prepublishOnly re-runs build + release check
 ```
 
+Pushing a `vX.Y.Z` tag starts the **Desktop Release** GitHub Actions workflow. It validates that the tag matches `package.json`, runs the full test/build/release checks, and builds these unsigned installers:
+
+- macOS Apple Silicon (`arm64`) DMG
+- macOS Intel (`x64`) DMG
+- Windows `x64` NSIS installer
+- Windows `arm64` NSIS installer
+
+After every build succeeds, the workflow creates a **draft** GitHub Release for the existing tag, uploads the installers, blockmaps/update metadata, and `SHA256SUMS.txt`, and uses `changelog/vX.Y.Z.md` as its release notes. Review the draft and its assets before publishing it. The workflow can also be started manually with an existing tag from **Actions → Desktop Release → Run workflow**.
+
+The current workflow intentionally disables code-signing certificate discovery. macOS Gatekeeper and Windows SmartScreen may therefore warn users about an unidentified publisher. Do not publish the draft as a signed build unless signing and macOS notarization have been configured and verified separately.
+
 If a release has to be aborted before the commit, restore `package.json` and delete the draft file; nothing is published until the final step.
 
 Guidelines for entries:
