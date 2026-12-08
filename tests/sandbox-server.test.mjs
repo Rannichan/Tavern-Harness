@@ -42,6 +42,14 @@ const server = spawn(process.execPath, ['sandbox-server.mjs', '0'], {
     TAVERN_HARNESS_WORKSPACE: workspaceRoot,
   },
 });
+let serverStderr = '';
+server.stderr.setEncoding('utf8');
+server.stderr.on('data', (chunk) => {
+  serverStderr += chunk;
+});
+server.once('exit', (code, signal) => {
+  if (code !== 0 && !signal) process.stderr.write(`sandbox service exited with ${code}: ${serverStderr}`);
+});
 
 async function post(payload) {
   const response = await fetch(`http://127.0.0.1:${port}/exec`, {
@@ -75,6 +83,7 @@ async function approve(confirmationRequestId, token = approvalToken) {
 }
 
 async function waitUntilReady() {
+  let lastFailure = 'lock file was not created';
   for (let attempt = 0; attempt < 50; attempt++) {
     if (port === undefined) {
       try {
@@ -85,13 +94,19 @@ async function waitUntilReady() {
       }
     }
     try {
-      const result = await post({ script: 'echo ready', session });
-      if (result.ok) return;
-    } catch {
-      await delay(50);
+      const response = await fetch(`http://127.0.0.1:${port}/exec`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      if (response.status === 401) return;
+      lastFailure = `unexpected readiness status ${response.status}`;
+    } catch (error) {
+      lastFailure = error instanceof Error ? error.message : String(error);
     }
+    await delay(50);
   }
-  throw new Error('local command service did not start');
+  throw new Error(`local command service did not start: ${lastFailure}${serverStderr ? `; stderr: ${serverStderr.trim()}` : ''}`);
 }
 
 try {
