@@ -29,7 +29,7 @@
   "scripts": {
     "start": "vite",
     "dev": "vite",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test": "node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs",
     "test:character-book": "node --test tests/character-book.test.mjs",
     "test:silly-tavern-world-info": "node --test tests/silly-tavern-world-info.test.mjs",
     "test:openai-request": "node --test tests/openai-request.test.mjs",
