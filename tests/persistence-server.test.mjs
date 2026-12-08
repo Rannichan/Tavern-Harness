@@ -196,19 +196,22 @@ try {
   assert.equal((await request('/records/delete', { clientId: clientB, collection: 'settings', key: '1' })).status, 200);
   assert.equal((await request('/records/get', { collection: 'settings', key: '1' })).body.record, null);
 
+  const stopped = new Promise((resolve) => server.once('exit', resolve));
   server.kill('SIGTERM');
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await stopped;
   const restarted = spawn(process.execPath, ['persistence-server.mjs', String(port)], {
     cwd: root,
     stdio: 'ignore',
     env: { ...process.env, PERSISTENCE_SERVICE_TOKEN: token, TAVERN_HARNESS_DATA_DIR: dataDir },
   });
   try {
+    health = undefined;
     for (let attempt = 0; attempt < 50; attempt++) {
       try {
         health = await request('/health', {}, 'GET');
         if (health.status === 200) break;
       } catch {
+        health = undefined;
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
     }
