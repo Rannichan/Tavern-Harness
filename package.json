@@ -1,6 +1,6 @@
 {
   "name": "tavern-harness",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "An agent framework built for role-play — local-first, with any OpenAI-compatible model.",
   "private": false,
   "license": "AGPL-3.0-only",

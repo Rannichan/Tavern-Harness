@@ -3,6 +3,56 @@
 > 本文件由 `scripts/changelog.mjs` 从 `changelog/v*.md` 生成，请勿手动编辑。
 > 版本对比链接见文末；源文件位于仓库 `changelog/` 目录。
 
+## [1.0.1] - 2026-12-09
+
+### 中文
+
+#### 新增
+
+- 新增首次运行欢迎引导，并支持通过 GitHub Star 解锁完整功能
+- 酒馆说明书会记录章节阅读进度，并用未读圆点提示新内容
+
+#### 改进
+
+- 优化欢迎页过渡动画、GitHub 解锁流程和设置页响应式布局
+- 优化 HTML 展示窗口的刷新、标签页与提交反馈体验
+
+#### 修复
+
+- 修复桌面版服务集成、状态持久化、启动闪烁以及局域网访问问题
+- 修复 Windows 应用图标配置
+- 修复标签栏横向滚动条闪烁问题
+- 加固本地 API 请求边界与代理目标校验，同时保留双栈回退和预览兼容性
+
+#### 内部
+
+- 将测试套件统一迁移到 `tests/` 目录
+- 将 npm 许可证标识规范为 `AGPL-3.0-only`
+
+### English
+
+#### Added
+
+- Added a first-run welcome tour and support for unlocking the full experience with a GitHub Star
+- The Tavern Manual now tracks chapter reading progress and marks unread content with notification dots
+
+#### Changed
+
+- Refined the welcome transition, GitHub unlock flow, and responsive Settings layout
+- Improved HTML display refresh, tabs, and submission feedback
+
+#### Fixed
+
+- Fixed desktop service integration, state persistence, startup flashing, and LAN access
+- Fixed Windows application icon configuration
+- Fixed horizontal tab scrollbar flicker
+- Hardened local API boundaries and proxy target validation while preserving dual-stack fallback and preview compatibility
+
+#### Internal
+
+- Consolidated test suites under the `tests/` directory
+- Standardized the npm license identifier as `AGPL-3.0-only`
+
 ## [1.0.0] - 2026-12-01
 
 > ⚠️ 本版本包含需要手动处理的变更，升级前请先备份数据。
@@ -1287,6 +1337,7 @@
 - Vite + React + Zustand + Dexie stack with browser-side local persistence
 
 <!-- 链接定义 -->
+[1.0.1]: https://github.com/Rannichan/Tavern-Harness/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Rannichan/Tavern-Harness/compare/v0.2.5...v1.0.0
 [0.2.5]: https://github.com/Rannichan/Tavern-Harness/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/Rannichan/Tavern-Harness/compare/v0.2.3...v0.2.4
