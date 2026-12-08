@@ -258,9 +258,9 @@ try {
   assert.equal(existsSync(join(externalDir, 'new')), false, 'unapproved writes must not create directories outside the workspace');
   rmSync(externalDir, { recursive: true, force: true });
 
-  const allowlisted = await post({ script: 'echo allowlisted', session });
+  const allowlisted = await post({ script: 'pwd', session });
   assert.equal(allowlisted.ok, true, 'allowlisted commands must execute directly');
-  assert.equal(allowlisted.output, 'allowlisted');
+  assert.equal(realpathSync(allowlisted.output), realpathSync(join(workspaceRoot, session)));
 
   const internalAbsoluteFile = join(workspaceRoot, session, 'internal-absolute.txt');
   const internalAbsolute = await post({ script: `touch ${forward(internalAbsoluteFile)}`, session });
