@@ -18,6 +18,7 @@ const port = 19000 + Math.floor(Math.random() * 1000);
 const serviceToken = `test-token-${process.pid}`;
 const approvalToken = `test-approval-token-${process.pid}`;
 const fakeBin = mkdtempSync(join(tmpdir(), 'command-service-path-'));
+const runtimeRoot = realpathSync(mkdtempSync(join(tmpdir(), 'tavern-harness-runtime-')));
 const workspaceRoot = realpathSync(mkdtempSync(join(tmpdir(), 'tavern-harness-workspace-')));
 writeFileSync(join(fakeBin, 'echo'), '#!/bin/sh\nprintf "PATH_HIJACKED\\n"\n');
 chmodSync(join(fakeBin, 'echo'), 0o755);
@@ -39,6 +40,7 @@ const server = spawn(process.execPath, ['sandbox-server.mjs', String(port)], {
     HOST_SECRET_SENTINEL: hostSecret,
     SSH_AUTH_SOCK: `/tmp/test-ssh-agent-${process.pid}`,
     GIT_ASKPASS: `/tmp/test-git-askpass-${process.pid}`,
+    TAVERN_HARNESS_RUNTIME_DIR: runtimeRoot,
     TAVERN_HARNESS_WORKSPACE: workspaceRoot,
   },
 });
@@ -587,6 +589,7 @@ try {
 } finally {
   server.kill('SIGKILL');
   rmSync(fakeBin, { recursive: true, force: true });
+  rmSync(runtimeRoot, { recursive: true, force: true });
   rmSync(workspaceRoot, { recursive: true, force: true });
   if (previousLock === null) rmSync(lockFile, { force: true });
   else writeFileSync(lockFile, previousLock);
