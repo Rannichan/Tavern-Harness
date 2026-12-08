@@ -38,6 +38,11 @@ try {
   assert.equal(response?.status, 200, 'vite preview must proxy persistence requests');
   assert.deepEqual((await response.json()).lock, { writable: false, held: false });
 
+  const lanAddress = await fetch(`${baseUrl}/api-v2/lan-address`);
+  assert.equal(lanAddress.status, 200, 'vite preview must expose the LAN address used by the QR code');
+  const { url: lanUrl } = await lanAddress.json();
+  assert.match(lanUrl, new RegExp(`^http://(?!127\\.0\\.0\\.1)[^:]+:${port}/$`));
+
   // Negative cases: the proxy must keep rejecting non-browser / cross-site
   // callers even though Sec-Fetch-Site is now optional.
   const missingOrigin = await post();

@@ -12,7 +12,7 @@ async function startWebServer() {
   webServer = await preview({
     root,
     configFile: join(root, 'vite.config.ts'),
-    preview: { host: '127.0.0.1', port: 0, strictPort: false, open: false },
+    preview: { host: '0.0.0.0', port: 0, strictPort: false, open: false },
   });
   const address = webServer.httpServer?.address();
   if (!address || typeof address === 'string') throw new Error('Unable to determine desktop server port');

@@ -95,20 +95,23 @@ function isLoopbackRequest(req: IncomingMessage): boolean {
 }
 
 function lanAddressPlugin(): Plugin {
+  const registerMiddleware = (server: ViteDevServer | PreviewServer) => {
+    server.middlewares.use('/api-v2/lan-address', (req: IncomingMessage, res: ServerResponse, next) => {
+      if (req.method !== 'GET') return next();
+      const host = req.headers.host || '';
+      const port = host.split(':').at(-1);
+      const address = Object.values(networkInterfaces())
+        .flat()
+        .find((network) => network?.family === 'IPv4' && !network.internal)?.address;
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ url: address && port ? `http://${address}:${port}/` : null }));
+    });
+  };
+
   return {
     name: 'lan-address',
-    configureServer(server) {
-      server.middlewares.use('/api-v2/lan-address', (req: IncomingMessage, res: ServerResponse, next) => {
-        if (req.method !== 'GET') return next();
-        const host = req.headers.host || '';
-        const port = host.split(':').at(-1);
-        const address = Object.values(networkInterfaces())
-          .flat()
-          .find((network) => network?.family === 'IPv4' && !network.internal)?.address;
-        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ url: address && port ? `http://${address}:${port}/` : null }));
-      });
-    },
+    configureServer: registerMiddleware,
+    configurePreviewServer: registerMiddleware,
   };
 }
 
