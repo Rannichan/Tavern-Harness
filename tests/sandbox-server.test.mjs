@@ -85,13 +85,13 @@ async function approve(confirmationRequestId, token = approvalToken) {
 async function waitUntilReady() {
   let lastFailure = 'lock file was not created';
   for (let attempt = 0; attempt < 50; attempt++) {
-    if (port === undefined) {
-      try {
-        port = Number(readFileSync(join(runtimeRoot, '.sandbox-port'), 'utf8'));
-      } catch {
-        await delay(50);
-        continue;
-      }
+    try {
+      const lockValue = Number(readFileSync(join(runtimeRoot, '.sandbox-port'), 'utf8'));
+      if (Number.isInteger(lockValue) && lockValue > 0 && lockValue <= 65535) port = lockValue;
+      else lastFailure = `invalid lock file port ${lockValue}`;
+    } catch {
+      await delay(50);
+      continue;
     }
     try {
       const response = await fetch(`http://127.0.0.1:${port}/exec`, {
