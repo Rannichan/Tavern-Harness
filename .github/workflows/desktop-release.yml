@@ -197,11 +197,11 @@ jobs:
               --title "Tavern Harness ${RELEASE_TAG#v}" \
               --notes-file "$notes_file"
             mapfile -t obsolete_assets < <(
-              gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
-                --jq '.assets[] | select(.name | endswith(".blockmap")) | .id'
+              gh release view "$RELEASE_TAG" --json assets \
+                --jq '.assets[] | select(.name | endswith(".blockmap")) | .name'
             )
-            for asset_id in "${obsolete_assets[@]}"; do
-              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}"
+            for asset_name in "${obsolete_assets[@]}"; do
+              gh release delete-asset "$RELEASE_TAG" "$asset_name" --yes
             done
             gh release upload "$RELEASE_TAG" release-assets/* --clobber
           else
