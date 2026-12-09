@@ -352,6 +352,17 @@ const TRUSTED_COMMAND_DIRS = (IS_WIN
   })
   .filter(Boolean);
 
+function isRootOwnedPath(path) {
+  let current = path;
+  while (true) {
+    const entry = statSync(current);
+    if (entry.uid !== 0 || (entry.mode & 0o022) !== 0) return false;
+    const parent = dirname(current);
+    if (parent === current) return true;
+    current = parent;
+  }
+}
+
 function resolveTrustedCommand(command) {
   const names = IS_WIN ? [`${command}.exe`, command] : [command];
   for (const trustedDir of TRUSTED_COMMAND_DIRS) {
@@ -360,12 +371,12 @@ function resolveTrustedCommand(command) {
       if (!existsSync(candidate)) continue;
       try {
         const resolved = realpathSync(candidate);
-        if (!resolved.startsWith(trustedDir + sep)) return null;
         if (IS_WIN) return candidate; // Windows 无 POSIX 权限位（Git usr/bin 的 exe 显示 666），跳过 uid/writable 校验
         const executable = statSync(resolved);
         const writableByNonOwner = (executable.mode & 0o022) !== 0;
-        const trustedSystemExecutable = executable.uid === 0 && !writableByNonOwner;
+        const trustedSystemExecutable = executable.uid === 0 && !writableByNonOwner && isRootOwnedPath(dirname(resolved));
         const trustedTermuxExecutable = trustedDir === TERMUX_BIN
+          && isInside(trustedDir, resolved)
           && executable.uid === process.getuid()
           && !writableByNonOwner;
         // Preserve the applet path: resolving /system/bin/head to toybox loses the applet name.

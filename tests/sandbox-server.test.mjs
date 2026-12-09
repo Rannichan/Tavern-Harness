@@ -264,7 +264,7 @@ try {
 
   const internalAbsoluteFile = join(workspaceRoot, session, 'internal-absolute.txt');
   const internalAbsolute = await post({ script: `touch ${forward(internalAbsoluteFile)}`, session });
-  assert.equal(internalAbsolute.ok, true, 'an absolute path inside the session must not require confirmation');
+  assert.equal(internalAbsolute.ok, true, `an absolute path inside the session must not require confirmation: ${JSON.stringify(internalAbsolute)}`);
   assert.equal(existsSync(internalAbsoluteFile), true);
 
   const traversalPath = `../outside-${process.pid}.txt`;
