@@ -87,6 +87,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install icon tooling
+        run: brew install ffmpeg
+
       - name: Build web application and icon
         run: |
           npm run build
