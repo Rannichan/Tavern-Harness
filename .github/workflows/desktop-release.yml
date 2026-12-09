@@ -180,8 +180,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          notes_file="changelog/${RELEASE_TAG}.md"
+          set -euo pipefail
+          notes_source="changelog/${RELEASE_TAG}.md"
+          notes_file="$(mktemp)"
+          awk '
+            /^---[[:space:]]*$/ { separators++; next }
+            separators >= 2 { print }
+          ' "$notes_source" > "$notes_file"
+          if [[ ! -s "$notes_file" ]]; then
+            echo "Release notes are empty after removing frontmatter from $notes_source" >&2
+            exit 1
+          fi
+
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" \
+              --title "Tavern Harness ${RELEASE_TAG#v}" \
+              --notes-file "$notes_file"
+            mapfile -t obsolete_assets < <(
+              gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+                --jq '.assets[] | select(.name | endswith(".blockmap")) | .id'
+            )
+            for asset_id in "${obsolete_assets[@]}"; do
+              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}"
+            done
             gh release upload "$RELEASE_TAG" release-assets/* --clobber
           else
             gh release create "$RELEASE_TAG" release-assets/* \
