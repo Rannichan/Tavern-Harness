@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using these metadata."
+title: "Tavern Harness: Harness for Role-Play"
+authors:
+  - name: Rannichan
+version: 1.0.1
+license: AGPL-3.0-only
+repository-code: "https://github.com/Rannichan/Tavern-Harness"
+url: "https://github.com/Rannichan/Tavern-Harness"

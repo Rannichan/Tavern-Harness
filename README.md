@@ -153,3 +153,18 @@ Tavern Harness is licensed under [GNU AGPL-3.0-only](LICENSE). You may use, modi
 Versions v0.1.6 through v0.2.5 were released under the MIT License. Copies of those historical releases remain available under MIT.
 
 "Tavern Harness" and its logo are trademarks of the project owner; see [TRADEMARK.md](TRADEMARK.md).
+
+## Citation
+
+If you use Tavern Harness in your research or project, please cite it as:
+
+```bibtex
+@misc{tavern-harness2026,
+  title        = {Tavern Harness: Harness for Role-Play},
+  author       = {Rannichan},
+  year         = {2026},
+  publisher    = {GitHub},
+  howpublished = {\url{https://github.com/Rannichan/Tavern-Harness}},
+  url          = {https://github.com/Rannichan/Tavern-Harness}
+}
+```

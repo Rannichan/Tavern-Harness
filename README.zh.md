@@ -154,3 +154,18 @@ Tavern Harness 仅采用 [GNU AGPL-3.0-only](LICENSE) 授权。你可以自由�
 v0.1.6 至 v0.2.5 曾采用 MIT License；这些历史版本的已发布副本仍适用 MIT License。
 
 "Tavern Harness" 名称与 Logo 属于商标，详见 [TRADEMARK.md](TRADEMARK.md)。
+
+## 引用
+
+如果 Tavern Harness 对你的研究或项目有所帮助，请按以下格式引用：
+
+```bibtex
+@misc{tavern-harness2026,
+  title        = {Tavern Harness: Harness for Role-Play},
+  author       = {Rannichan},
+  year         = {2026},
+  publisher    = {GitHub},
+  howpublished = {\url{https://github.com/Rannichan/Tavern-Harness}},
+  url          = {https://github.com/Rannichan/Tavern-Harness}
+}
+```
