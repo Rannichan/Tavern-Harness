@@ -114,6 +114,30 @@
     });
   }
 
+  /* ── 主页命令复制按钮 ── */
+  function initCodeCopy() {
+    document.querySelectorAll('.code-copy-button').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const code = button.parentElement.querySelector('code');
+        if (!code) return;
+        try {
+          await navigator.clipboard.writeText(code.textContent.trim());
+          button.dataset.status = 'copied';
+          button.setAttribute('aria-label', button.dataset.copiedLabel || '已复制');
+          button.classList.add('copied');
+        } catch (_error) {
+          button.dataset.status = 'error';
+          button.setAttribute('aria-label', button.dataset.copyErrorLabel || '复制失败');
+        }
+        window.setTimeout(() => {
+          button.dataset.status = '';
+          button.setAttribute('aria-label', button.dataset.copyLabel || '复制命令');
+          button.classList.remove('copied');
+        }, 1600);
+      });
+    });
+  }
+
   /* ── 游戏文件下载：用 Blob 强制下载，避免浏览器直接展示 JSON ── */
   function initGameplayDownloads() {
     document.querySelectorAll('.demo-download-link').forEach((link) => {
@@ -144,5 +168,6 @@
   initTopbar();
   initNavSpy();
   initVideo();
+  initCodeCopy();
   initGameplayDownloads();
 })();

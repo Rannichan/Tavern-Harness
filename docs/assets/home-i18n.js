@@ -8,10 +8,11 @@
   var original = new Map();
   var text = {
     en: {
-      brandHome: 'Tavern Harness home', mainNavigation: 'Main navigation', navStart: 'Get started', navFeatures: 'Feature 1', navWorld: 'Feature 2', navDemo: 'Gameplay showcase', readWiki: 'Read the Wiki'
+      brandHome: 'Tavern Harness home', mainNavigation: 'Main navigation', navStart: 'Get started', navFeatures: 'Feature 1', navWorld: 'Feature 2', navDemo: 'Gameplay showcase', readWiki: 'Read the Wiki', copy: 'Copy', copied: 'Copied ✓', copyFailed: 'Copy failed', copyCode: 'Copy commands'
+
     },
     zh: {
-      brandHome: 'Tavern Harness 首页', mainNavigation: '主导航', navStart: '启动方式', navFeatures: '核心特点1', navWorld: '核心特点2', navDemo: '玩法展示', readWiki: '阅读 Wiki'
+      brandHome: 'Tavern Harness 首页', mainNavigation: '主导航', navStart: '启动方式', navFeatures: '核心特点1', navWorld: '核心特点2', navDemo: '玩法展示', readWiki: '阅读 Wiki', copy: '复制', copied: '已复制 ✓', copyFailed: '复制失败', copyCode: '复制命令'
     }
   };
   var englishHtml = new Map([
@@ -21,9 +22,12 @@
     ['.hero-cta .btn-ghost:nth-child(2) .btn-label', 'Project on GitHub'],
     ['.hero-cta .btn-ghost:nth-child(3) .btn-label', 'Watch a demo first'],
 ['#start .kicker-text', 'Begin with a warm drink'], ['#start .section-title', 'Getting started'],
-    ['#start .step-card:nth-child(1) h3', 'Install and start'], ['#start .step-card:nth-child(1) > p:not(.step-note)', 'Install globally, then start the tavern from any directory:'], ['#start .step-card:nth-child(1) .c-dim', '# Install and start the tavern'], ['#start .step-card:nth-child(1) .step-note', 'The first launch starts a local server and opens your browser automatically.'],
-    ['#start .step-card:nth-child(2) h3', 'Connect your model'], ['#start .step-card:nth-child(2) > p', 'In <strong>Settings → Model Provider</strong>, add any <strong>OpenAI-compatible</strong> endpoint:'], ['#start .step-card:nth-child(2) li:nth-child(1)', 'Enter a name, Base URL, and API key'], ['#start .step-card:nth-child(2) li:nth-child(2)', 'Select “Test connection” to retrieve models'], ['#start .step-card:nth-child(2) li:nth-child(3)', 'Choose a model at the top of chat and start talking!'],
-    ['#start .step-card:nth-child(3) h3', 'Keep data local'], ['#start .step-card:nth-child(3) > p:not(.step-note)', 'This app does not provide network services; all generated data stays local. Use your own API key or a locally deployed model service to protect your privacy.'],
+    ['#start .desktop-download-badge', 'Recommended · v1.0.1'], ['#start .desktop-download h3', 'Download the desktop app'], ['#start .desktop-download-head p', 'Choose your operating system and processor architecture to download the installer directly.'], ['#start .desktop-download-all', 'View all releases'],
+    ['#start .download-platform:nth-child(1) .download-option:nth-child(1) strong', 'Apple silicon'], ['#start .download-platform:nth-child(1) .download-option:nth-child(1) span', 'M1 / M2 / M3 / M4'], ['#start .download-platform:nth-child(1) .download-option:nth-child(2) strong', 'Intel processor'], ['#start .download-platform:nth-child(1) .download-option:nth-child(2) span', 'x64'],
+    ['#start .download-platform:nth-child(2) .download-option:nth-child(1) strong', 'Windows x64'], ['#start .download-platform:nth-child(2) .download-option:nth-child(1) span', 'Most PCs'], ['#start .download-platform:nth-child(2) .download-option:nth-child(2) strong', 'Windows ARM64'], ['#start .download-platform:nth-child(2) .download-option:nth-child(2) span', 'ARM devices'],
+    ['#start .desktop-download-note', 'The installers are currently unsigned, so your system may display a security warning. Use the <a href="https://github.com/Rannichan/Tavern-Harness/releases/download/v1.0.1/SHA256SUMS.txt">SHA256 checksums</a> to verify file integrity.'],
+    ['#start .step-card:nth-child(1) h3', 'Install from npm'], ['#start .step-card:nth-child(1) > p:not(.step-note)', 'Install globally, then start the tavern from any directory:'], ['#start .step-card:nth-child(1) code', '<span class="c-am">npm install -g tavern-harness</span>\n<span class="c-am">tavern-harness</span>'], ['#start .step-card:nth-child(1) .step-note', 'The first launch starts a local server and opens your browser automatically.'],
+    ['#start .step-card:nth-child(2) h3', 'Install from source'], ['#start .step-card:nth-child(2) > p:not(.step-note)', 'For contributors or users who want to build the app themselves:'], ['#start .step-card:nth-child(2) code', '<span class="c-am">git clone https://github.com/Rannichan/Tavern-Harness.git</span>\n<span class="c-am">cd Tavern-Harness</span>\n<span class="c-am">npm install</span>\n<span class="c-am">npm run dev</span>'], ['#start .step-card:nth-child(2) .step-note', 'Requires Node.js 22.6.0 or later.'],
 ['#magic .kicker-text', 'A steward who handles it all'], ['#magic .section-title', 'The tavern keeper'], ['#magic .quote-text', 'You are here! Take a seat~<br />Why wait around?<br /><em>Let the tavern keeper handle everything....</em>'], ['#magic .quote-owner', '— The tavern keeper, always there when you need them'],
     ['#magic .center-text:nth-of-type(1)', 'The keeper has a whole shelf of <strong>built-in skills</strong> ready for you: <span class="skill-chip">run_shell_script</span>, <span class="skill-chip">roll_dice</span>, <span class="skill-chip">file_read</span>, <span class="skill-chip">file_write</span>, <span class="skill-chip">file_edit</span>, <span class="skill-chip">file_display</span>, <span class="skill-chip">create_character</span>…'],
     ['#magic .center-text:nth-of-type(2)', 'You can also have the keeper create new skills on the spot <em>and configure them for characters</em>—run local commands, roll dice, read, write, and display files, and manage characters, conversations, and world settings. Apron on, sleeves rolled up: <strong>they can do it all</strong>.'],
@@ -53,6 +57,13 @@
     });
     document.querySelectorAll('[data-i18n-title]').forEach(function (element) {
       element.setAttribute('title', text[language][element.getAttribute('data-i18n-title')]);
+    });
+    document.querySelectorAll('[data-copy-label], [data-copied-label], [data-copy-error-label]').forEach(function (element) {
+      ['copy-label', 'copied-label', 'copy-error-label'].forEach(function (key) {
+        var attribute = 'data-' + key;
+        var translation = text[language][element.getAttribute(attribute)];
+        if (translation) element.setAttribute(attribute, translation);
+      });
     });
     englishHtml.forEach(function (english, selector) {
       var element = document.querySelector(selector);
