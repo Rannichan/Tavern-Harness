@@ -1367,6 +1367,13 @@ body.resizing {
   padding: 3px;
   gap: 2px;
 }
+.chat-header-identity {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
 .chat-header .tinfo {
   flex: 1;
   min-width: 0;
@@ -2122,6 +2129,10 @@ hr.sep {
     right: var(--chat-header-offset);
   }
 
+  .chat-header-identity {
+    gap: 8px;
+  }
+
   .chat-header .tinfo {
     flex: 1 1 auto;
     min-width: 0;
@@ -2163,7 +2174,7 @@ hr.sep {
     width: min(272px, calc(100vw - 40px));
   }
 
-  .chat-header:has(.chat-actions.expanded) .tinfo {
+  .chat-header:has(.chat-actions.expanded) .chat-header-identity {
     -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - min(272px, calc(100vw - 40px)) - 20px), transparent calc(100% - min(272px, calc(100vw - 40px))));
     mask-image: linear-gradient(to right, #000 0, #000 calc(100% - min(272px, calc(100vw - 40px)) - 20px), transparent calc(100% - min(272px, calc(100vw - 40px))));
   }

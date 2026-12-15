@@ -388,9 +388,10 @@ function SessionHeader({
         return range.getBoundingClientRect().width;
       });
       const desiredTitleWidth = Math.min(260, Math.max(0, ...contentWidths));
+      const titleOffset = titleInfo.getBoundingClientRect().left - header.getBoundingClientRect().left;
       const availableWidth = header.clientWidth
         - parseFloat(headerStyle.paddingRight)
-        - titleInfo.offsetLeft
+        - titleOffset
         - desiredTitleWidth
         - 8;
       const nextCount = Math.max(0, Math.min(7, Math.floor((availableWidth - toggleWidth) / actionWidth)));
@@ -435,14 +436,16 @@ function SessionHeader({
 
   return (
     <div ref={headerRef} className={`chat-header${session.mode === 'GROUP' ? ' chat-header-group' : ''}`}>
-      <SessionVisual mode={session.mode} npcName={npcRef?.name ?? undefined} hue={npcRef?.avatarColorOrdinal ?? 0} imageUrl={npcRef?.avatarDataUrl} members={session.mode === 'GROUP' ? groupMemberAvatars : undefined} size="lg" />
-      <div ref={titleInfoRef} className="tinfo">
-        <div className="ttitle">{session.title}</div>
-        {contextTokens != null && (
-          <div className="tsub">
-            <span className="tsub-mode">{t('nav.contextUsage', { tokens: formatContextTokens(contextTokens) })}</span>
-          </div>
-        )}
+      <div className="chat-header-identity">
+        <SessionVisual mode={session.mode} npcName={npcRef?.name ?? undefined} hue={npcRef?.avatarColorOrdinal ?? 0} imageUrl={npcRef?.avatarDataUrl} members={session.mode === 'GROUP' ? groupMemberAvatars : undefined} size="lg" />
+        <div ref={titleInfoRef} className="tinfo">
+          <div className="ttitle">{session.title}</div>
+          {contextTokens != null && (
+            <div className="tsub">
+              <span className="tsub-mode">{t('nav.contextUsage', { tokens: formatContextTokens(contextTokens) })}</span>
+            </div>
+          )}
+        </div>
       </div>
       <div className={`chat-actions${showMobileActions ? ' expanded' : ''}`} ref={mobileActionsRef} style={mobileActionStyle}>
         {visibleMobileActionCount < 7 && <button
