@@ -2163,16 +2163,9 @@ hr.sep {
     width: min(272px, calc(100vw - 40px));
   }
 
-  .chat-actions.expanded::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    border-radius: 10px;
-    background: linear-gradient(to right, color-mix(in srgb, var(--surface) 82%, transparent), var(--surface) 24px);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
-    backdrop-filter: blur(14px) saturate(140%);
-    animation: chat-actions-scrim-in 0.2s ease both;
+  .chat-header:has(.chat-actions.expanded) .tinfo {
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - min(272px, calc(100vw - 40px)) - 20px), transparent calc(100% - min(272px, calc(100vw - 40px))));
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - min(272px, calc(100vw - 40px)) - 20px), transparent calc(100% - min(272px, calc(100vw - 40px))));
   }
 
   .chat-actions .icon-tooltip {
@@ -2198,18 +2191,9 @@ hr.sep {
     display: inline-flex;
   }
 
-  @keyframes chat-actions-scrim-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .chat-actions {
       transition: none;
-    }
-
-    .chat-actions.expanded::before {
-      animation: none;
     }
   }
 
