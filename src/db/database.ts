@@ -1062,6 +1062,10 @@ const RENAMED_BUILTIN_TOOLS: Record<string, string> = {
   update_skill: 'update_tool',
   delete_skill: 'delete_tool',
   get_skill_info: 'get_tool_info',
+  create_tool_plugin: 'create_tool',
+  update_tool_plugin: 'update_tool',
+  delete_tool_plugin: 'delete_tool',
+  get_tool_plugin_info: 'get_tool_info',
 };
 
 async function migrateBuiltinToolRenames(): Promise<void> {
