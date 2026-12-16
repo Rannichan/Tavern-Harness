@@ -12,7 +12,7 @@ import {
 } from '../core/displaySubmission';
 import { useT } from '../core/i18n';
 import { highlightCode } from '../core/markdown';
-import { readWorkspaceFileText } from '../core/tools/generatedSkillExecutor';
+import { readWorkspaceFileText } from '../core/tools/generatedToolExecutor';
 import { applySessionWorkspace } from '../core/tools/toolExecutor';
 import { fixedViewportBounds, isMobileViewport } from '../core/viewport';
 

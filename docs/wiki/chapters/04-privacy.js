@@ -8,7 +8,7 @@ window.WIKI.chapters.push({
   lead: '你的数据只在你的设备上。',
   html: `
     <ul class="plain">
-      <li><b>存在哪</b>：浏览器 <code>IndexedDB</code>（会话、配置、角色卡、世界书、技能、统计、API Key）——<span class="mono">不上传任何服务器</span>。</li>
+      <li><b>存在哪</b>：浏览器 <code>IndexedDB</code>（会话、配置、角色卡、世界书、工具、统计、API Key）——<span class="mono">不上传任何服务器</span>。</li>
       <li><b>和什么绑定</b>：浏览器 + 站点 + <span class="mono">端口</span>。换浏览器 / 开隐身窗 / 换端口都会看不到旧数据——这是浏览器安全机制，不是 Bug。</li>
       <li><b>如何迁移</b>：会话页右上角「分享对话」导出会话 JSON（自定义文件名与保存位置）；或整局「导出游戏」（见「导出 & 导入」）。</li>
     </ul>

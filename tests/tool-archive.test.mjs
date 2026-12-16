@@ -10,9 +10,9 @@ const vite = await createServer({
 after(() => vite.close());
 
 const {
-  createTavernHarnessSkillFile,
-  parseSkillArchiveJson,
-} = await vite.ssrLoadModule('/src/core/skillArchive.ts');
+  createTavernHarnessToolRecordFile,
+  parseToolRecordArchiveJson,
+} = await vite.ssrLoadModule('/src/core/toolArchive.ts');
 
 const tool = {
   id: 9,
@@ -32,13 +32,13 @@ const tool = {
   displayOrder: 2,
 };
 
-test('round-trips Tavern Harness skill share files', () => {
-  const payload = createTavernHarnessSkillFile(tool);
-  assert.equal(payload.format, 'tavern-harness-skill');
-  assert.equal(payload.skill.name, 'roll_dice');
-  assert.equal('id' in payload.skill, false);
+test('round-trips Tavern Harness tool share files', () => {
+  const payload = createTavernHarnessToolRecordFile(tool);
+  assert.equal(payload.format, 'tavern-harness-tool');
+  assert.equal(payload.toolRecord.name, 'roll_dice');
+  assert.equal('id' in payload.toolRecord, false);
 
-  const parsed = parseSkillArchiveJson(JSON.stringify(payload));
+  const parsed = parseToolRecordArchiveJson(JSON.stringify(payload));
   assert.equal(parsed.name, 'roll_dice');
   assert.equal(parsed.isBuiltIn, false);
   assert.equal(parsed.origin, 'imported');
@@ -49,8 +49,8 @@ test('round-trips Tavern Harness skill share files', () => {
   assert.deepEqual(definition.function.parameters, { type: 'object', properties: { sides: { type: 'number' } } });
 });
 
-test('imports raw OpenAI tool definitions as skill drafts', () => {
-  const parsed = parseSkillArchiveJson(JSON.stringify({
+test('imports raw OpenAI tool definitions as tool drafts', () => {
+  const parsed = parseToolRecordArchiveJson(JSON.stringify({
     type: 'function',
     function: {
       name: 'weather_lookup',
@@ -64,7 +64,10 @@ test('imports raw OpenAI tool definitions as skill drafts', () => {
   assert.equal(parsed.origin, 'imported');
 });
 
-test('rejects JSON without skill data', () => {
-  assert.throws(() => parseSkillArchiveJson('{invalid'), /不是合法的 JSON 文件/);
-  assert.throws(() => parseSkillArchiveJson('{"foo":"bar"}'), /未找到技能数据/);
+test('accepts legacy skill envelopes and rejects JSON without tool data', () => {
+  const payload = createTavernHarnessToolRecordFile(tool);
+  const legacySkill = parseToolRecordArchiveJson(JSON.stringify({ format: 'tavern-harness-skill', skill: payload.toolRecord }));
+  assert.equal(legacySkill.name, 'roll_dice');
+  assert.throws(() => parseToolRecordArchiveJson('{invalid'), /不是合法的 JSON 文件/);
+  assert.throws(() => parseToolRecordArchiveJson('{"foo":"bar"}'), /未找到工具数据/);
 });

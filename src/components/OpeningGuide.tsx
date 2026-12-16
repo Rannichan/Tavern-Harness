@@ -61,7 +61,7 @@ type ChapterTwoStep =
   | 'prompt'
   | 'greeting'
   | 'add-greeting'
-  | 'skills'
+  | 'tools'
   | 'close-character'
   | 'png-import'
   | 'new-chat';
@@ -78,8 +78,8 @@ const CHAPTER_TWO_INFO_NEXT: Partial<Record<ChapterTwoStep, ChapterTwoStep>> = {
   name: 'prompt',
   prompt: 'greeting',
   greeting: 'add-greeting',
-  'add-greeting': 'skills',
-  skills: 'close-character',
+  'add-greeting': 'tools',
+  tools: 'close-character',
   'png-import': 'new-chat',
   'new-chat': undefined,
 };
@@ -349,22 +349,22 @@ export function OpeningGuide() {
 
 type ChapterThreeStep =
   | 'workshop'
-  | 'skills-tab'
-  | 'custom-skills'
+  | 'tools-tab'
+  | 'custom-tools'
   | 'memory'
-  | 'builtin-skills'
+  | 'builtin-tools'
   | 'roll-dice'
-  | 'import-skill'
+  | 'import-tool'
   | 'tavern-keeper';
 
 const CHAPTER_THREE_NEXT: Record<ChapterThreeStep, ChapterThreeStep | null> = {
-  workshop: 'skills-tab',
-  'skills-tab': 'custom-skills',
-  'custom-skills': 'memory',
-  memory: 'builtin-skills',
-  'builtin-skills': 'roll-dice',
-  'roll-dice': 'import-skill',
-  'import-skill': 'tavern-keeper',
+  workshop: 'tools-tab',
+  'tools-tab': 'custom-tools',
+  'custom-tools': 'memory',
+  memory: 'builtin-tools',
+  'builtin-tools': 'roll-dice',
+  'roll-dice': 'import-tool',
+  'import-tool': 'tavern-keeper',
   'tavern-keeper': null,
 };
 
@@ -372,7 +372,7 @@ export function ManualChapterThreeGuide() {
   const t = useT();
   const [step, setStep] = useState<ChapterThreeStep | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
-  const interactive = step === 'workshop' || step === 'skills-tab';
+  const interactive = step === 'workshop' || step === 'tools-tab';
   useMarkChapterCompletedOnClose('three', step);
   useGuideInteractionGuard('data-manual-three-target', step, interactive);
 
@@ -403,7 +403,7 @@ export function ManualChapterThreeGuide() {
         const element = getVisibleTarget('data-manual-three-target', step);
         if (element) {
           element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-          if (step === 'builtin-skills') {
+          if (step === 'builtin-tools') {
             const scroller = element.closest<HTMLElement>('.view-page');
             if (scroller) {
               const scrollerRect = scroller.getBoundingClientRect();
@@ -444,7 +444,7 @@ export function ManualChapterThreeGuide() {
       return;
     }
     const nextStep = CHAPTER_THREE_NEXT[step];
-    if (step === 'import-skill') {
+    if (step === 'import-tool') {
       window.dispatchEvent(new CustomEvent('th-manual-three-show-home'));
       window.setTimeout(() => setStep(nextStep), 0);
       return;

@@ -437,7 +437,7 @@ html.wechat-android .model-option-name {
 }
 /* 拖拽排序的卡片：任何指针下都不希望拖动过程选中文本。 */
 .sort-item,
-.list-item.sortable-skill {
+.list-item.sortable-tool {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;

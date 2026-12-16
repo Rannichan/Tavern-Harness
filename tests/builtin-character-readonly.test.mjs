@@ -4,7 +4,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
-// 内置角色（酒馆老板）只有技能可调：名称/人设/开场白/头像/知识库都是只读内置内容。
+// 内置角色（酒馆老板）只有工具可调：名称/人设/开场白/头像/知识库都是只读内置内容。
 // persistence 服务用内存字典模拟，只覆盖本用例需要的记录接口。
 const storage = new Map();
 globalThis.localStorage = {
@@ -106,7 +106,7 @@ test('built-in character is seeded with the fixed avatar', async () => {
   assert.equal(npc.characterBook, undefined);
 });
 
-test('built-in character rejects every write except skills', async () => {
+test('built-in character rejects every write except tools', async () => {
   const npc = await keeper();
 
   for (const changes of [
@@ -137,12 +137,12 @@ test('built-in character rejects every write except skills', async () => {
   assert.equal(stored.greeting, npc.greeting);
   assert.equal(stored.avatarDataUrl, BUILTIN_NPC_AVATAR_URL);
 
-  // 技能是唯一允许的改动，但内置技能不能停用
+  // 工具启用列表是唯一允许的改动，但内置工具不能停用
   await assert.rejects(
     () => db.npcs.update(npc.id, { enabledToolNames: ['roll_dice'] }),
-    /built-in skills cannot be disabled/,
+    /built-in tools cannot be disabled/,
   );
-  const withCustom = [...ALL_BUILTIN_TOOL_NAMES, 'my_custom_skill'];
+  const withCustom = [...ALL_BUILTIN_TOOL_NAMES, 'my_custom_tool'];
   await db.npcs.update(npc.id, { enabledToolNames: withCustom });
   assert.deepEqual((await db.npcs.get(npc.id)).enabledToolNames, withCustom);
 });
@@ -169,7 +169,7 @@ test('startup sync rewrites legacy custom content', async () => {
   assert.equal(stored.avatarDataUrl, BUILTIN_NPC_AVATAR_URL);
 });
 
-test('update_character only allows skill changes on the built-in character', async () => {
+test('update_character only allows tool changes on the built-in character', async () => {
   const npc = await keeper();
   const ctx = { sessionId: 1, npcId: null, requestConfirmation: async () => true };
 
@@ -181,37 +181,37 @@ test('update_character only allows skill changes on the built-in character', asy
     { new_name: 'Renamed' },
   ]) {
     const result = await executeToolCall('update_character', JSON.stringify({ name: npc.name, ...args }), ctx);
-    assert.match(result, /^ERROR: Built-in character .* read-only except for skills/);
+    assert.match(result, /^ERROR: Built-in character .* read-only except for tools/);
   }
 
-  // 内置技能不可停用（忽略该请求，不报错也不生效）
-  const disabled = await executeToolCall('update_character', JSON.stringify({ name: npc.name, disable_skills: ['roll_dice'] }), ctx);
+  // 内置工具不可停用（忽略该请求，不报错也不生效）
+  const disabled = await executeToolCall('update_character', JSON.stringify({ name: npc.name, disable_tools: ['roll_dice'] }), ctx);
   assert.match(disabled, /^OK: Updated character/);
   assert.ok((await db.npcs.get(npc.id)).enabledToolNames.includes('roll_dice'));
 
-  // 自定义技能可以开关
+  // 自定义工具可以开关
   await db.tools.add({
-    name: 'my_custom_skill', isBuiltIn: false, origin: 'custom',
-    jsonContent: JSON.stringify({ type: 'function', function: { name: 'my_custom_skill', description: 'x', parameters: { type: 'object', properties: {} } } }),
+    name: 'my_custom_tool', isBuiltIn: false, origin: 'custom',
+    jsonContent: JSON.stringify({ type: 'function', function: { name: 'my_custom_tool', description: 'x', parameters: { type: 'object', properties: {} } } }),
     createdAt: Date.now(),
   });
-  const enabled = await executeToolCall('update_character', JSON.stringify({ name: npc.name, enable_skills: ['my_custom_skill'] }), ctx);
+  const enabled = await executeToolCall('update_character', JSON.stringify({ name: npc.name, enable_tools: ['my_custom_tool'] }), ctx);
   assert.match(enabled, /^OK: Updated character/);
-  assert.ok((await db.npcs.get(npc.id)).enabledToolNames.includes('my_custom_skill'));
+  assert.ok((await db.npcs.get(npc.id)).enabledToolNames.includes('my_custom_tool'));
 
-  const removed = await executeToolCall('update_character', JSON.stringify({ name: npc.name, disable_skills: ['my_custom_skill'] }), ctx);
+  const removed = await executeToolCall('update_character', JSON.stringify({ name: npc.name, disable_tools: ['my_custom_tool'] }), ctx);
   assert.match(removed, /^OK: Updated character/);
-  assert.ok(!(await db.npcs.get(npc.id)).enabledToolNames.includes('my_custom_skill'));
+  assert.ok(!(await db.npcs.get(npc.id)).enabledToolNames.includes('my_custom_tool'));
   for (const name of ALL_BUILTIN_TOOL_NAMES) {
     assert.ok((await db.npcs.get(npc.id)).enabledToolNames.includes(name));
   }
 
-  // 删除自定义技能时的引用清理也必须通过只读保护（内置技能保留）
-  await executeToolCall('update_character', JSON.stringify({ name: npc.name, enable_skills: ['my_custom_skill'] }), ctx);
-  const deleted = await executeToolCall('delete_skill', JSON.stringify({ name: 'my_custom_skill' }), ctx);
-  assert.match(deleted, /^OK: Deleted skill/);
+  // 删除自定义工具时的引用清理也必须通过只读保护（内置工具保留）
+  await executeToolCall('update_character', JSON.stringify({ name: npc.name, enable_tools: ['my_custom_tool'] }), ctx);
+  const deleted = await executeToolCall('delete_tool', JSON.stringify({ name: 'my_custom_tool' }), ctx);
+  assert.match(deleted, /^OK: Deleted tool/);
   const afterDelete = await db.npcs.get(npc.id);
-  assert.ok(!afterDelete.enabledToolNames.includes('my_custom_skill'));
+  assert.ok(!afterDelete.enabledToolNames.includes('my_custom_tool'));
   for (const name of ALL_BUILTIN_TOOL_NAMES) {
     assert.ok(afterDelete.enabledToolNames.includes(name), `${name} must stay enabled`);
   }
@@ -221,12 +221,12 @@ test('update_character only allows skill changes on the built-in character', asy
   assert.equal(stored.greeting, npc.greeting);
 });
 
-test('built-in skills are restored on startup and custom skills persist', async () => {
+test('built-in tools are restored on startup and custom tools persist', async () => {
   const npc = await keeper();
-  // 模拟旧数据：内置技能缺失、自定义技能已启用
+  // 模拟旧数据：内置工具缺失、自定义工具已启用
   records.set(`npcs:${npc.id}`, {
     ...npc,
-    enabledToolNames: ['my_custom_skill'],
+    enabledToolNames: ['my_custom_tool'],
   });
 
   await initDatabase();
@@ -235,7 +235,7 @@ test('built-in skills are restored on startup and custom skills persist', async 
   for (const name of ALL_BUILTIN_TOOL_NAMES) {
     assert.ok(restored.enabledToolNames.includes(name), `${name} must be re-enabled`);
   }
-  assert.ok(restored.enabledToolNames.includes('my_custom_skill'), 'custom skill stays enabled');
+  assert.ok(restored.enabledToolNames.includes('my_custom_tool'), 'custom tool stays enabled');
 });
 
 test('custom characters stay fully editable', async () => {

@@ -81,7 +81,7 @@ After starting the app, open **Settings → Model Service Provider**:
 
 ### Import a Gameplay and Start Playing
 
-Download the gameplay file below. Click **Import** in the upper-left corner, then import the file you downloaded to create a complete game environment—including characters, lorebooks, skills, and more—and start playing right away:
+Download the gameplay file below. Click **Import** in the upper-left corner, then import the file you downloaded to create a complete game environment—including characters, lorebooks, tools, and more—and start playing right away:
 
 [th-demo-affinity-gameplay-en.json](./docs/assets/gameplay/th-demo-affinity-gameplay-en.json)
 
@@ -98,11 +98,11 @@ Whether you are creating a character card, designing a tabletop RPG scenario, or
 
 The tavern is designed around AI assistance to make creating and playing games easier.
 
-### 🛠️ Skill System
+### 🛠️ Tools and Tool Plugins
 
-Characters are more than chat partners: they are **agents with extensible skills**. Equip each character with the abilities needed for richer gameplay.
+Characters are more than chat partners: they are **agents with extensible tools**. Equip each character with the abilities needed for richer gameplay.
 
-The tavern includes essential skills such as dice rolling and a default, editable **Memory** skill. Memory lets characters keep important preferences, world details, plot progress, and agreements in a local long-term-memory store. You can also ask the Tavern Keeper to **create any skill you need**.
+The tavern includes essential tools such as dice rolling and a default, editable **Memory** tool. Memory lets characters keep important preferences, world details, plot progress, and agreements in a local long-term-memory store. You can also ask the Tavern Keeper to **create any tool you need**.
 
 ### 💬 Multi-Character Group Chats
 
@@ -118,7 +118,7 @@ With **NSFW mode** enabled in Settings, the send button supports **hold-to-charg
 
 Compatible with the **Tavern ecosystem**, including one-click PNG character-card imports.
 
-You can also export and share an entire game: recipients can import it and play immediately without manually creating characters, skills, or conversation settings.
+You can also export and share an entire game: recipients can import it and play immediately without manually creating characters, tools, or conversation settings.
 
 ### 🍃 Fully Local / High Cache Hit Rates / Clean
 
@@ -132,7 +132,7 @@ Tavern Harness has no external harness dependency, and its UI is designed for a 
 ## 4 · Community and Feedback
 
 - 🐛 Found a bug or have a feature request? Open a [GitHub Issue](https://github.com/Rannichan/Tavern-Harness/issues). You are welcome to attach exported game JSON or browser-console logs, but always remove API keys first.
-- 🟣 For usage discussions, gameplay ideas, character and skill sharing, or development updates, join the [Discord community](https://discord.gg/kPSWGeaHx).
+- 🟣 For usage discussions, gameplay ideas, character and tool sharing, or development updates, join the [Discord community](https://discord.gg/kPSWGeaHx).
 - 🤝 Pull requests are welcome.
 - 📣 Star or watch the repository to receive updates.
 

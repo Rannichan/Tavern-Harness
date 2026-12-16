@@ -3,12 +3,12 @@
 // ============================================================
 // 把一次「游戏局」完整导出为独立 JSON 文件：
 // - 会话设置（模式 / 标题 / 世界书关联 / 用户人设 / 发言顺序 / 开场白开关 / 队列&循环历史）
-// - 全部参与 NPC（角色卡：人设 / 开场白 / 头像 / 启用的技能）
-// - 全部涉及的工具（生成式技能：OpenAI tool JSON + 声明式实现）
+// - 全部参与 NPC（角色卡：人设 / 开场白 / 头像 / 启用的工具）
+// - 全部涉及的工具（生成式工具：OpenAI tool JSON + 声明式实现）
 // - 对话历史（可选）：消息 / 参与者 / 队列与循环索引完全复原
 // 导入时反向重建：先建工具 → 再建角色与回调映射 → 再建世界书（会话引用其新 id）→
 // 再建会话与参与者 → 最后批量写入消息（保留顺序与相对间隔）。
-// 幂等：技能 / 角色 / 世界书 / 用户人设不与现有对象合并——名称冲突时创建「 (2)」副本，
+// 幂等：工具 / 角色 / 世界书 / 用户人设不与现有对象合并——名称冲突时创建「 (2)」副本，
 // 绝不覆盖用户已有数据；会话始终新建。
 // 格式版本号：1
 // ============================================================
@@ -18,15 +18,15 @@ import type {
   ChatMessage,
   ChatParticipant,
   ChatSession,
-  McpTool,
+  ToolRecord,
   NpcCharacter,
   WorldBook,
 } from '../types/models';
 import { saveJsonFile, type SaveResult } from './fileDownload';
 import { TAVERN_HARNESS_CHARACTER_FORMAT } from './sillyTavernImporter';
 import { TAVERN_HARNESS_WORLDBOOK_FORMAT } from './sillyTavernWorldInfo';
-import { TAVERN_HARNESS_SKILL_FORMAT } from './skillArchive';
-import { createSessionWorkspaceDir, ensureSessionWorkspaceDir } from './tools/generatedSkillExecutor';
+import { LEGACY_TAVERN_HARNESS_SKILL_FORMAT, TAVERN_HARNESS_TOOL_FORMAT } from './toolArchive';
+import { createSessionWorkspaceDir, ensureSessionWorkspaceDir } from './tools/generatedToolExecutor';
 import { seedOpeningGreeting } from './openingGreeting';
 
 const GAMEPLAY_EXPORT_VERSION = 1;
@@ -59,8 +59,8 @@ interface GameplayExportPayload {
   worldBook?: WorldBook;
   /** 会话引用的用户人设（userPersonaNpcId 关联） */
   userPersona?: NpcCharacter;
-  /** 会话涉及的生成式技能（NPC 启用列表 ∪ 历史消息工具记录；不含内置技能） */
-  tools: McpTool[];
+  /** 会话涉及的生成式工具（NPC 启用列表 ∪ 历史消息工具记录；不含内置工具） */
+  tools: ToolRecord[];
 }
 
 // ---------------------------------------------------------------------------
@@ -200,7 +200,7 @@ export async function exportGameplay({ sessionId, includeHistory }: ExportGamepl
     ? (await db.npcs.get(session.userPersonaNpcId)) ?? undefined
     : undefined;
 
-  // 涉及技能：NPC 启用列表 ∪ 历史消息工具调用
+  // 涉及工具：NPC 启用列表 ∪ 历史消息工具调用
   const toolNames = new Set<string>();
   for (const n of npcs) for (const name of n.npc.enabledToolNames) toolNames.add(name);
   for (const name of collectToolNamesFromMessages(messages)) toolNames.add(name);
@@ -230,7 +230,7 @@ export async function exportGameplay({ sessionId, includeHistory }: ExportGamepl
 }
 
 /** 去除工具表的自增 id（导入时重建） */
-function stripToolId(tool: McpTool): Omit<McpTool, 'id'> {
+function stripToolId(tool: ToolRecord): Omit<ToolRecord, 'id'> {
   const { id: _id, ...rest } = tool;
   void _id;
   return rest;
@@ -279,7 +279,7 @@ interface ImportGameplayResult {
 export async function importGameplay(payload: unknown): Promise<ImportGameplayResult> {
   const data = parseGameplayPayload(payload);
 
-  // ---- 1. 工具（生成式技能）：重名不覆盖，创建独立副本 ----
+  // ---- 1. 工具（生成式工具）：重名不覆盖，创建独立副本 ----
   // toolNameMap：源工具名 → 副本最终名，供 NPC enabledToolNames / 消息记录重映射
   let importedTools = 0;
   const toolNameMap = new Map<string, string>();
@@ -509,9 +509,9 @@ export async function importGameplay(payload: unknown): Promise<ImportGameplayRe
 }
 
 /** 误选到「导入游戏」入口的卡片类型：用于把用户指引到角色工坊对应页签。 */
-export type ForeignArchiveKind = 'character' | 'worldbook' | 'skill';
+export type ForeignArchiveKind = 'character' | 'worldbook' | 'toolRecord';
 
-/** 玩家把角色卡 / 世界书 / 技能卡当成游戏文件导入时抛出，kind 指明应去的入口。 */
+/** 玩家把角色卡 / 世界书 / 工具文件当成游戏文件导入时抛出，kind 指明应去的入口。 */
 export class ForeignArchiveError extends Error {
   readonly kind: ForeignArchiveKind;
 
@@ -538,7 +538,10 @@ export function detectForeignArchive(payload: unknown): ForeignArchiveKind | nul
 
   if (root.format === TAVERN_HARNESS_CHARACTER_FORMAT) return 'character';
   if (root.format === TAVERN_HARNESS_WORLDBOOK_FORMAT) return 'worldbook';
-  if (root.format === TAVERN_HARNESS_SKILL_FORMAT) return 'skill';
+  if (
+    root.format === TAVERN_HARNESS_TOOL_FORMAT
+    || root.format === LEGACY_TAVERN_HARNESS_SKILL_FORMAT
+  ) return 'toolRecord';
 
   // SillyTavern 角色卡：v2 / v3 信封，或顶层直接是卡数据
   const cardData = asRecord(root.data);
@@ -547,10 +550,10 @@ export function detectForeignArchive(payload: unknown): ForeignArchiveKind | nul
   if (typeof root.spec === 'string' && root.spec.startsWith('chara_card')) return 'character';
   if (cardData && looksLikeCardData(cardData)) return 'character';
 
-  // 技能卡：OpenAI Tool 定义或 { name, description, parameters } 简写
+  // 工具文件：OpenAI Tool 定义或 { name, description, parameters } 简写
   const fn = asRecord(root.function);
-  if (root.type === 'function' && typeof fn?.name === 'string') return 'skill';
-  if (typeof root.name === 'string' && asRecord(root.parameters)) return 'skill';
+  if (root.type === 'function' && typeof fn?.name === 'string') return 'toolRecord';
+  if (typeof root.name === 'string' && asRecord(root.parameters)) return 'toolRecord';
 
   // SillyTavern 世界书：entries 映射或数组
   const entries = root.entries;

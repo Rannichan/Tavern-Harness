@@ -17,7 +17,7 @@ window.WIKI.chapters.push({
         <tr><td>从源码安装</td><td><span class="mono">git clone … &amp;&amp; npm install &amp;&amp; npm run dev</span></td><td>开发服务器默认 5173，被占用自动顺延</td></tr>
       </tbody>
     </table></div>
-    <p class="dim">首次启动时内置角色<b>「酒馆老板」</b>已经做好在柜台后等你——他默认启用全部 19 项内置技能，开局就能交办杂活。</p>
+    <p class="dim">首次启动时内置角色<b>「酒馆老板」</b>已经做好在柜台后等你——他默认启用全部 19 项内置工具，开局就能交办杂活。</p>
 
     <h3>接入模型</h3>
     <p>打开「<b>设置 → 模型服务 Provider（多端点）</b>」，点「<b>添加 Provider</b>」：</p>

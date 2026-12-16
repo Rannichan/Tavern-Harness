@@ -9,8 +9,8 @@ window.WIKI.chapters.push({
   title: '这间酒馆是什么',
   lead: '面向角色扮演的智能体框架，构建任意你想要的世界。',
   html: `
-    <p><strong>Tavern Harness</strong>是一个<strong>面向角色扮演的智能体框架</strong>。它跑在你自己的浏览器里：会话、角色卡、世界书、技能、生涯统计，全部存在浏览器 <code>IndexedDB</code>，<strong>不上传任何服务器</strong>。</p>
-    <p class="dim">你可以从零搭建世界，让具备技能的智能体在其中行动、协作与成长。以下是 Tavern Harness 的部分特性：</p>
+    <p><strong>Tavern Harness</strong>是一个<strong>面向角色扮演的智能体框架</strong>。它跑在你自己的浏览器里：会话、角色卡、世界书、工具、生涯统计，全部存在浏览器 <code>IndexedDB</code>，<strong>不上传任何服务器</strong>。</p>
+    <p class="dim">你可以从零搭建世界，让具备工具的智能体在其中行动、协作与成长。以下是 Tavern Harness 的部分特性：</p>
 
     <div class="grid2">
       <div class="card reveal"><h4>🎭 自由叙事与对话</h4>
@@ -19,8 +19,8 @@ window.WIKI.chapters.push({
         <p class="dim" style="margin-bottom:0">用角色卡、Lorebook 世界书和用户人设组织设定；支持最多 5 名 NPC 的回合制群聊、PNG 导入与游戏导出分享。</p></div>
     </div>
     <div class="grid2">
-      <div class="card reveal"><h4>🛠 让角色获得技能</h4>
-        <p class="dim" style="margin-bottom:0">角色不只是对话 NPC：可以直接调用 19 项内置工具，也能随时委托酒馆老板创建你需要的新技能。</p></div>
+      <div class="card reveal"><h4>🛠 让角色获得工具</h4>
+        <p class="dim" style="margin-bottom:0">角色不只是对话 NPC：可以直接调用 19 项内置工具，也能随时委托酒馆老板创建你需要的新工具。</p></div>
       <div class="card reveal"><h4>🗂 保留可持续的游戏状态</h4>
         <p class="dim" style="margin-bottom:0">会话拥有独立工作目录，可读写和展示文件、执行受控本地命令；数据保存在本机浏览器中，让世界<b>有状态、可存档、可延续</b>。</p></div>
     </div>

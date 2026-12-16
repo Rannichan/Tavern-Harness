@@ -1,33 +1,27 @@
-import type { McpTool } from '../types/models';
+import type { ToolRecord } from '../types/models';
 
-// ============================================================
-// 技能卡分享 / 导入（Tavern Harness JSON）
-// ============================================================
-// 分享文件只保留技能定义本身，不含数据库 id / 内置标记；
-// 导入时统一作为 imported 技能新建，名称冲突由 UI 弹窗要求改名。
+export const TAVERN_HARNESS_TOOL_FORMAT = 'tavern-harness-tool';
+export const LEGACY_TAVERN_HARNESS_SKILL_FORMAT = 'tavern-harness-skill';
 
-export const TAVERN_HARNESS_SKILL_FORMAT = 'tavern-harness-skill';
-
-export interface TavernHarnessSkillFile {
-  format: typeof TAVERN_HARNESS_SKILL_FORMAT;
+export interface TavernHarnessToolRecordFile {
+  format: typeof TAVERN_HARNESS_TOOL_FORMAT;
   version: number;
   appName: 'Tavern Harness';
   exportedAt: number;
-  skill: {
+  toolRecord: {
     name: string;
     jsonContent: string;
     executionJson: string | null;
   };
 }
 
-/** 生成分享用的 Tavern Harness 技能卡 JSON（由 UI 再保存为文件）。 */
-export function createTavernHarnessSkillFile(tool: McpTool): TavernHarnessSkillFile {
+export function createTavernHarnessToolRecordFile(tool: ToolRecord): TavernHarnessToolRecordFile {
   return {
-    format: TAVERN_HARNESS_SKILL_FORMAT,
+    format: TAVERN_HARNESS_TOOL_FORMAT,
     version: 1,
     appName: 'Tavern Harness',
     exportedAt: Date.now(),
-    skill: {
+    toolRecord: {
       name: tool.name,
       jsonContent: tool.jsonContent,
       executionJson: tool.executionJson ?? null,
@@ -51,11 +45,7 @@ function normalizeExecution(value: unknown): string | null {
   return null;
 }
 
-/**
- * 把「技能卡」归一化为可填入技能详情弹窗的草稿。
- * 支持 Tavern Harness 分享文件、OpenAI tool 定义与简写技能卡。
- */
-function normalizeSkill(value: unknown): Omit<McpTool, 'id'> | null {
+function normalizeToolRecord(value: unknown): Omit<ToolRecord, 'id'> | null {
   const record = asRecord(value);
   if (!record) return null;
 
@@ -109,8 +99,7 @@ function normalizeSkill(value: unknown): Omit<McpTool, 'id'> | null {
   };
 }
 
-/** 解析技能卡 JSON（Tavern Harness 分享文件 / OpenAI tool 定义）。 */
-export function parseSkillArchiveJson(raw: string): Omit<McpTool, 'id'> {
+export function parseToolRecordArchiveJson(raw: string): Omit<ToolRecord, 'id'> {
   let json: unknown;
   try {
     json = JSON.parse(raw);
@@ -118,16 +107,17 @@ export function parseSkillArchiveJson(raw: string): Omit<McpTool, 'id'> {
     throw new Error('不是合法的 JSON 文件');
   }
   const root = asRecord(json);
-  if (!root) throw new Error('未找到技能数据');
-  const candidate = root.format === TAVERN_HARNESS_SKILL_FORMAT
-    ? asRecord(root.skill) ?? asRecord(root.tool)
-    : asRecord(root.skill) ?? asRecord(root.tool) ?? root;
-  const skill = normalizeSkill(candidate);
-  if (!skill) throw new Error('未找到技能数据');
-  return skill;
+  if (!root) throw new Error('未找到工具数据');
+  const isEnvelope = root.format === TAVERN_HARNESS_TOOL_FORMAT
+    || root.format === LEGACY_TAVERN_HARNESS_SKILL_FORMAT;
+  const candidate = isEnvelope
+    ? asRecord(root.toolRecord) ?? asRecord(root.skill) ?? asRecord(root.tool)
+    : asRecord(root.toolRecord) ?? asRecord(root.skill) ?? asRecord(root.tool) ?? root;
+  const toolRecord = normalizeToolRecord(candidate);
+  if (!toolRecord) throw new Error('未找到工具数据');
+  return toolRecord;
 }
 
-/** 读取技能卡文件并解析（不落库，由 UI 打开详情弹窗确认后导入）。 */
-export async function parseSkillFile(file: File): Promise<Omit<McpTool, 'id'>> {
-  return parseSkillArchiveJson(await file.text());
+export async function parseToolRecordFile(file: File): Promise<Omit<ToolRecord, 'id'>> {
+  return parseToolRecordArchiveJson(await file.text());
 }

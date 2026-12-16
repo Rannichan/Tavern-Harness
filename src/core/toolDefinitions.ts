@@ -29,13 +29,13 @@ export const BUILTIN_TOOL_NAMES = [
   'file_edit',
   'file_display',
   'generate_image',
-  'create_skill',
-  'update_skill',
-  'delete_skill',
+  'create_tool',
+  'update_tool',
+  'delete_tool',
   'get_tavern_info',
   'get_character_info',
   'get_lorebook_info',
-  'get_skill_info',
+  'get_tool_info',
   'create_character',
   'update_character',
   'delete_character',
@@ -200,8 +200,8 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
     }
   ),
   fn(
-    'create_skill',
-    'Create a new generated skill (tool) usable by characters. The skill is defined by a declarative execution schema. New skill is NOT enabled for any character until you enable it via update_character.',
+    'create_tool',
+    'Create a tool that provides one callable tool to characters. Define its tool schema and declarative execution. The new tool is not enabled for any character until update_character enables it.',
     {
       type: 'object',
       properties: {
@@ -210,7 +210,7 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
           pattern: '^[a-z][a-z0-9_]*$',
           minLength: 3,
           maxLength: 40,
-          description: 'Lowercase snake_case skill name, 3-40 chars',
+          description: 'Lowercase snake_case tool name, 3-40 chars',
         },
         description: { type: 'string', maxLength: 500 },
         parameters: {
@@ -230,12 +230,12 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
     }
   ),
   fn(
-    'update_skill',
-    'Update an existing generated skill (name, description, parameters or execution). Requires user confirmation. Built-in skills are protected.',
+    'update_tool',
+    'Update an existing tool and its provided tool definition (name, description, parameters, or execution). Requires user confirmation. Built-in tools are protected.',
     {
       type: 'object',
       properties: {
-        name: { type: 'string', description: 'Existing skill name' },
+        name: { type: 'string', description: 'Existing tool name' },
         new_name: { type: 'string', pattern: '^[a-z][a-z0-9_]*$', minLength: 3, maxLength: 40 },
         description: { type: 'string', maxLength: 500 },
         parameters: { type: 'object' },
@@ -251,8 +251,8 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
     }
   ),
   fn(
-    'delete_skill',
-    'Delete a generated skill. Requires user confirmation. Built-in skills cannot be deleted.',
+    'delete_tool',
+    'Delete a tool. Requires user confirmation. Built-in tools cannot be deleted.',
     {
       type: 'object',
       properties: { name: { type: 'string' } },
@@ -262,13 +262,13 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
   ),
   fn(
     'get_tavern_info',
-    'Read a read-only tavern overview: characters, Lorebooks, skill summaries, and career statistics.',
+    'Read a read-only tavern overview: characters, Lorebooks, tool summaries, and career statistics.',
     {
       type: 'object',
       properties: {
         fields: {
           type: 'array',
-          items: { type: 'string', enum: ['characters', 'lorebooks', 'skills', 'career_stats'] },
+          items: { type: 'string', enum: ['characters', 'lorebooks', 'tools', 'career_stats'] },
           minItems: 1,
           uniqueItems: true,
           description: 'Fields to include',
@@ -299,11 +299,11 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
     }
   ),
   fn(
-    'get_skill_info',
-    'Get the full definition of a skill by name, including generated skill parameters and execution configuration.',
+    'get_tool_info',
+    'Get a tool and its provided tool definition, including parameters and execution configuration.',
     {
       type: 'object',
-      properties: { name: { type: 'string', description: 'Existing skill name' } },
+      properties: { name: { type: 'string', description: 'Existing tool name' } },
       required: ['name'],
       additionalProperties: false,
     }
@@ -326,7 +326,7 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
   ),
   fn(
     'update_character',
-    'Update an existing character. Requires user confirmation. Built-in characters only allow skill changes.',
+    'Update an existing character. Requires user confirmation. Built-in characters only allow tool assignment changes.',
     {
       type: 'object',
       properties: {
@@ -336,8 +336,8 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
         alternate_greetings: { type: 'array', items: { type: 'string', maxLength: 1000 }, description: 'Replace the full list of alternate greetings' },
         prompt: { type: 'string', maxLength: 4000 },
         avatar_path: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'Image path relative to the current workspace; use null to clear the avatar (PNG, JPEG, WebP, BMP, or AVIF)' },
-        enable_skills: { type: 'array', items: { type: 'string' }, description: 'Skill names to enable (must exist)' },
-        disable_skills: { type: 'array', items: { type: 'string' }, description: 'Skill names to disable' },
+        enable_tools: { type: 'array', items: { type: 'string' }, description: 'Tool names to enable (must exist)' },
+        disable_tools: { type: 'array', items: { type: 'string' }, description: 'Tool names to disable' },
       },
       required: ['name'],
       additionalProperties: false,
@@ -439,7 +439,7 @@ function executionProperties(): Record<string, unknown> {
 
 function getExecutionDescription(): string {
   return [
-    'Declarative implementation of the skill. One of:',
+    'Declarative implementation of the tool provided by this plugin. One of:',
     '- template: `{template: "As of {{date}}, the price is {{price}}"}`, placeholders interpolated from args',
     '- http_get: `{url: "https://public.example.com/api?q={{q}}"}`, public HTTPS hostname required',
     '- javascript: `{code: "await $display(\'dashboard.html\', { title: \'Dashboard\', allowMessageSubmission: true, postSubmitBehavior: \'keep-open\' }); result = { ok: true };"}`, reads `input`, assigns JSON-safe `result`; supports async/await and can access the workspace through `await $read/$write/$append/$list/$display`. `$display` opens one existing text, image, or HTML file in a popup. `allowMessageSubmission: true` explicitly grants the HTML popup a one-time permission to submit one user message; only then does `postSubmitBehavior` (`keep-open` or `close`) apply. When `allowMessageSubmission` is enabled, an HTML popup can submit one user message to its bound conversation with `const accepted = await window.tavern.submitUserMessage(text)`. If `accepted` is `true`, the message has been accepted and that popup’s one-time submission permission has been consumed. Further submissions require a new display opened with `allowMessageSubmission: true`. Helpers only accept relative paths in the current session workspace; absolute paths and `..` are rejected',
@@ -447,5 +447,5 @@ function getExecutionDescription(): string {
   ].join(' ');
 }
 
-/** 默认内置技能名列表（酒馆老板默认启用全部内置技能） */
+/** 默认内置工具名列表（酒馆老板默认启用全部内置工具） */
 export const ALL_BUILTIN_TOOL_NAMES = [...BUILTIN_TOOL_NAMES];

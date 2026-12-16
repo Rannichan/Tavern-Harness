@@ -132,7 +132,7 @@ test('viewport meta asks Chromium to resize the layout viewport for the keyboard
 
 test('modal overlay clamps the modal to the visible viewport so its body can scroll', () => {
   // 移动端 .modal 用 max-height:100% 限制高度；若 .modal-root 的隐式网格行
-  // 被弹窗内容撑高，百分比会按撑高后的区域解析，长内容弹窗（如技能详情）
+  // 被弹窗内容撑高，百分比会按撑高后的区域解析，长内容弹窗（如工具详情）
   // 会超出屏幕且无法上下滑动。固定 1fr 行 + 正文 min-height:0 才能滚动。
   const css = readFileSync(new URL('../src/theme/views.css', import.meta.url), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '');

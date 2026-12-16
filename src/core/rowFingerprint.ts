@@ -1,6 +1,6 @@
 // 刷新集合时判断记录是否变化。
 
-import type { McpTool, NpcCharacter, WorldBook } from '../types/models';
+import type { ToolRecord, NpcCharacter, WorldBook } from '../types/models';
 
 /** 32 位 FNV-1a。 */
 export function hashText(value: string | null | undefined): number {
@@ -51,8 +51,8 @@ export function worldBookFingerprint(b: WorldBook): string {
   ].join('\u0001');
 }
 
-/** 技能记录指纹。 */
-export function toolFingerprint(t: McpTool): string {
+/** 工具记录指纹。 */
+export function toolFingerprint(t: ToolRecord): string {
   return [
     t.id ?? 0,
     hashText(t.name),

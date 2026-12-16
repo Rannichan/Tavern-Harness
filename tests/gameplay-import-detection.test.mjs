@@ -4,7 +4,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
-// 侧边栏「导入」是游戏导入入口；误选角色卡 / 世界书 / 技能卡时，
+// 侧边栏「导入」是游戏导入入口；误选角色卡 / 世界书 / 工具文件时，
 // 必须抛出能指明正确入口的类型（UI 据此提示去角色工坊对应页签）。
 const storage = new Map();
 globalThis.localStorage = {
@@ -39,7 +39,12 @@ const tavernHarnessWorldBook = {
   version: 1,
   worldBook: { name: '学园都市', content: '', characterBook: '{}' },
 };
-const tavernHarnessSkill = {
+const tavernHarnessToolRecord = {
+  format: 'tavern-harness-tool',
+  version: 1,
+  toolRecord: { name: 'roll_dice', jsonContent: '{}', executionJson: null },
+};
+const legacyToolRecordArchive = {
   format: 'tavern-harness-skill',
   version: 1,
   skill: { name: 'roll_dice', jsonContent: '{}', executionJson: null },
@@ -54,7 +59,8 @@ const openAiTool = {
 test('detects Tavern Harness share files by format', () => {
   assert.equal(detectForeignArchive(tavernHarnessCharacter), 'character');
   assert.equal(detectForeignArchive(tavernHarnessWorldBook), 'worldbook');
-  assert.equal(detectForeignArchive(tavernHarnessSkill), 'skill');
+  assert.equal(detectForeignArchive(tavernHarnessToolRecord), 'toolRecord');
+  assert.equal(detectForeignArchive(legacyToolRecordArchive), 'toolRecord');
 });
 
 test('detects SillyTavern character cards and world info', () => {
@@ -63,9 +69,9 @@ test('detects SillyTavern character cards and world info', () => {
   assert.equal(detectForeignArchive(sillyTavernWorldInfo), 'worldbook');
 });
 
-test('detects OpenAI tool definitions as skill cards', () => {
-  assert.equal(detectForeignArchive(openAiTool), 'skill');
-  assert.equal(detectForeignArchive({ name: 'roll_dice', description: 'Roll dice.', parameters: { type: 'object' } }), 'skill');
+test('detects OpenAI tool definitions as tool cards', () => {
+  assert.equal(detectForeignArchive(openAiTool), 'toolRecord');
+  assert.equal(detectForeignArchive({ name: 'roll_dice', description: 'Roll dice.', parameters: { type: 'object' } }), 'toolRecord');
 });
 
 test('ignores gameplay files and unrecognized JSON', () => {
@@ -85,7 +91,7 @@ test('importing a character card reports where it belongs', async () => {
   );
   await assert.rejects(
     () => importGameplay(openAiTool),
-    (error) => error instanceof ForeignArchiveError && error.kind === 'skill'
+    (error) => error instanceof ForeignArchiveError && error.kind === 'toolRecord'
   );
 });
 

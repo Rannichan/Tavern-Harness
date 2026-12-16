@@ -21,7 +21,7 @@ import {
   ToolConfirmationRequest,
   WorldBook,
   NpcCharacter,
-  McpTool,
+  ToolRecord,
 } from '../types/models';
 import { streamChatCompletions, buildChatRequest, summarizeContext } from '../core/openai';
 import {
@@ -56,7 +56,7 @@ import {
 } from '../core/toolDefinitions';
 import { getEnabledToolsForSession, executeToolCall, parseDisplayRef, parseImageResult, applySessionWorkspace } from '../core/tools/toolExecutor';
 import { CHARACTER_BOOK_TOOL, hasUsableCharacterBook, injectCharacterBookToolContext, mergeCharacterBooks } from '../core/characterBook';
-import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir } from '../core/tools/generatedSkillExecutor';
+import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir } from '../core/tools/generatedToolExecutor';
 import { applyTheme as applyThemeManual, cacheTheme, watchSystemTheme } from '../theme/theme';
 import { setLanguage, translate } from '../core/i18n';
 import { DEFAULT_BROWSER_UI_PREFERENCES, hasBrowserUiPreferences, parseBrowserUiPreferences, readBrowserUiPreferences, saveBrowserUiPreferences } from '../core/browserPreferences';
@@ -125,7 +125,7 @@ interface AppState {
   npcs: NpcCharacter[];
   sessions: ChatSession[];
   worldBooks: WorldBook[];
-  tools: McpTool[];
+  tools: ToolRecord[];
   messages: Record<number, ChatMessage[]>;
   contextCompressions: Record<number, ContextCompression[]>;
   participants: Record<number, ChatParticipant[]>;
@@ -567,7 +567,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   refreshTools: async () => {
-    // 按 displayOrder 排序：技能表拖拽调整的顺序跨刷新保持
+    // 按 displayOrder 排序：工具拖拽调整的顺序跨刷新保持
     const tools = [...(await db.tools.toArray())].sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
     set((state) => (sameRows(state.tools, tools, toolFingerprint) ? state : { tools }));
   },
@@ -2569,7 +2569,7 @@ async function performAssistantTurn(
           await applySessionWorkspace(sessionId, npc?.id ?? null);
           // 确认收口：修改/删除组在外层白名单确认（执行前），shell 组在执行中按需确认，
           // 两条路径共用同一个 requestConfirmation 回调（requestGeneratedToolConfirmation）
-          const needsConfirm = ['update_skill', 'delete_skill', 'update_character', 'delete_character', 'update_lorebook', 'delete_lorebook'].includes(tc.name);
+          const needsConfirm = ['update_tool', 'delete_tool', 'update_character', 'delete_character', 'update_lorebook', 'delete_lorebook'].includes(tc.name);
           let approved = true;
           if (needsConfirm) {
             approved = await requestToolConfirmation(sessionId, tc);
@@ -2595,7 +2595,7 @@ async function performAssistantTurn(
         if (result.startsWith('OK:')) {
           if (tc.name.includes('character')) await useStore.getState().refreshNpcs();
           if (tc.name.includes('world_book')) await useStore.getState().refreshWorldBooks();
-          if (tc.name.includes('skill')) {
+          if (tc.name.includes('tool')) {
             await useStore.getState().refreshTools();
             await useStore.getState().refreshNpcs();
           }

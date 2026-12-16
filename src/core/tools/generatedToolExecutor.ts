@@ -1,10 +1,10 @@
-import type { GeneratedSkillExecution, ToolConfirmationRequest } from '../../types/models';
+import type { GeneratedToolExecution, ToolConfirmationRequest } from '../../types/models';
 import { sanitizeRelativePath } from './generatedWorkspace';
 import { translate } from '../i18n';
 import { normalizeDisplaySubmissionOptions, type PostSubmitBehavior } from '../displaySubmission';
 
 // ============================================================
-// 生成式技能执行引擎（JavaScript 沙箱为 Web Worker + CSP）
+// 生成式工具执行引擎（JavaScript 沙箱为 Web Worker + CSP）
 // ============================================================
 
 const MAX_OUTPUT_CHARS = 20_000;
@@ -86,7 +86,7 @@ export function normalizeWorkspaceDir(dir: string | null | undefined): string | 
 }
 
 /** shell 确认请求回调（由调用方注入，走统一确认弹窗链路） */
-type SkillConfirmFn = (req: ToolConfirmationRequest) => Promise<boolean>;
+type ToolConfirmFn = (req: ToolConfirmationRequest) => Promise<boolean>;
 
 /** 填充 {{param}} 占位符 */
 function interpolate(template: string, args: Record<string, unknown>): string {
@@ -97,10 +97,10 @@ function interpolate(template: string, args: Record<string, unknown>): string {
   });
 }
 
-export async function executeGeneratedSkill(
-  execution: GeneratedSkillExecution,
+export async function executeGeneratedTool(
+  execution: GeneratedToolExecution,
   args: Record<string, unknown>,
-  confirm?: SkillConfirmFn | null,
+  confirm?: ToolConfirmFn | null,
   workspaceDir?: string | null,
 ): Promise<string> {
   switch (execution.type) {
@@ -113,7 +113,7 @@ export async function executeGeneratedSkill(
     case 'shell':
       return execShell(execution, args, confirm, workspaceDir);
     default:
-      return `ERROR: Unknown execution type ${(execution as GeneratedSkillExecution).type}`;
+      return `ERROR: Unknown execution type ${(execution as GeneratedToolExecution).type}`;
   }
 }
 
@@ -126,7 +126,7 @@ function normalizePath(path: string): string {
 }
 
 // ---------- http_get ----------
-async function execHttpGet(execution: GeneratedSkillExecution, args: Record<string, unknown>): Promise<string> {
+async function execHttpGet(execution: GeneratedToolExecution, args: Record<string, unknown>): Promise<string> {
   const raw = interpolate(execution.url ?? '', args);
   let url: URL;
   try {
@@ -162,7 +162,7 @@ async function execHttpGet(execution: GeneratedSkillExecution, args: Record<stri
 /**
  * Worker 内注入的受限桥接函数（$read / $write / $append / $list）。
  * 实现通过 postMessage 与主线程通信，实际能力全部复用主线程中已验证的
- * 文件读写沙箱（路径校验、大小上限、磁盘/虚拟双模式），技能代码本身
+ * 文件读写沙箱（路径校验、大小上限、磁盘/虚拟双模式），工具代码本身
  * 拿不到任意文件系统或网络能力。
  */
 const JS_INJECT_BOOT = `
@@ -235,7 +235,7 @@ interface DisplayPayload {
 }
 
 async function execJavaScript(
-  execution: GeneratedSkillExecution,
+  execution: GeneratedToolExecution,
   args: Record<string, unknown>,
   workspaceDir?: string | null,
 ): Promise<string> {
@@ -308,7 +308,7 @@ interface BridgeResponse {
 /**
  * 主线程侧桥接实现：全部复用已验证的文件沙箱逻辑。
  * 统一返回 { ok, content?/result?/files?/payload?, error? }，Worker 内 $read 等
- * 在失败时 reject 成 Error，技能代码用 try/catch 接住。
+ * 在失败时 reject 成 Error，工具代码用 try/catch 接住。
  */
 async function handleBridgeCall(
   req: { method: string; payload: Record<string, unknown> },
@@ -495,7 +495,7 @@ async function diskFileList(workspaceDir: string): Promise<string[]> {
 /**
  * 读取工作区文件文本。
  * 从 sandbox_workspace/ 读取；文件不存在返回 null，服务不可用时抛出明确错误。
- * 供 file_read 技能、file_display 展示以及弹窗回看共用。
+ * 供 file_read 工具、file_display 展示以及弹窗回看共用。
  */
 export async function readWorkspaceFileText(path: string, workspaceDir: string): Promise<string | null> {
   const readablePath = normalizePath(path);
@@ -522,7 +522,7 @@ export async function readWorkspaceFileBase64(path: string, workspaceDir: string
 
 /**
  * 写入本地沙箱工作区。
- * 与 file_write 技能一致：仅允许工作区相对路径；普通会话的 public 软链只读。
+ * 与 file_write 工具一致：仅允许工作区相对路径；普通会话的 public 软链只读。
  * 供 file_edit 复用同一写入链路。
  */
 export async function writeWorkspaceFileTextFor(
@@ -636,9 +636,9 @@ async function detectSandbox(workspaceDir?: string | null): Promise<boolean> {
 
 /** 把整段脚本送去本地命令服务执行（白名单/确认票据/超时均由服务端校验） */
 async function execShell(
-  execution: GeneratedSkillExecution,
+  execution: GeneratedToolExecution,
   args: Record<string, unknown>,
-  confirm?: SkillConfirmFn | null,
+  confirm?: ToolConfirmFn | null,
   workspaceDir?: string | null,
 ): Promise<string> {
   const script = interpolate(execution.script ?? '', args);

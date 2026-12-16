@@ -245,12 +245,12 @@
   padding: 12px 14px;
 }
 /* 内置角色只读字段：沿用名称展示框的配色与边框，但保持原输入框的尺寸 */
-.modal-editor .skill-detail-text.char-prompt-render-pane {
+.modal-editor .tool-detail-text.char-prompt-render-pane {
   flex: none;
   height: auto;
   min-height: 220px;
 }
-.modal-editor .skill-detail-text.greeting-render-pane {
+.modal-editor .tool-detail-text.greeting-render-pane {
   height: auto;
   min-height: 88px;
   padding: 10px 13px;
@@ -280,22 +280,22 @@
   color: var(--text-muted);
   line-height: 1.4;
 }
-/* 技能清单：随内容自然展开，滚动交给编辑器面板，避免出现嵌套滚动条 */
-.modal-editor .skill-list-scroll {
+/* 工具清单：随内容自然展开，滚动交给编辑器面板，避免出现嵌套滚动条 */
+.modal-editor .tool-list-scroll {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-content: flex-start;
 }
-/* 启用技能按「自定义 / 内置」分组：每组独占一行并自行换行 */
-.modal-editor .skill-list-scroll .skill-group-block {
+/* 启用工具按「自定义 / 内置」分组：每组独占一行并自行换行 */
+.modal-editor .tool-list-scroll .tool-group-block {
   flex: 1 0 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
-.modal-editor .skill-list-scroll .skill-group-block .group-label {
+.modal-editor .tool-list-scroll .tool-group-block .group-label {
   flex: 1 0 100%;
   margin: 4px 0 0;
   font-size: var(--font-size-sm);
@@ -448,7 +448,7 @@
   flex-wrap: wrap;
   gap: 4px;
   align-content: flex-start;
-  /* 技能最多展示 5 行（行高约21px，5行+4个4px间隙≈121px），超出可滚动 */
+  /* 工具最多展示 5 行（行高约21px，5行+4个4px间隙≈121px），超出可滚动 */
   max-height: 121px;
   overflow-y: auto;
   /* 不设置 scrollbar-width/scrollbar-color：设置后会禁用全局 ::-webkit-scrollbar
@@ -515,7 +515,7 @@
   color: var(--text-secondary);
   opacity: 0.7;
 }
-.skill-tag {
+.tool-tag {
   font-size: var(--font-size-xs);
   padding: 2px 7px;
   border-radius: 6px;
@@ -523,11 +523,11 @@
   color: var(--text-secondary);
   font-weight: var(--font-weight-semibold);
 }
-.skill-tag.locked {
+.tool-tag.locked {
   opacity: 0.5;
 }
 
-/* ---------- 列表（Lorebook / 技能 / 文件） ---------- */
+/* ---------- 列表（Lorebook / 工具 / 文件） ---------- */
 .list-item {
   display: flex;
   align-items: center;
@@ -552,19 +552,19 @@
   font-weight: var(--font-weight-bold);
   font-size: var(--font-size-label);
 }
-.list-item.sortable-skill .l-title {
+.list-item.sortable-tool .l-title {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
-.skill-card-name {
+.tool-card-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.list-item.sortable-skill .l-title .tag {
+.list-item.sortable-tool .l-title .tag {
   flex-shrink: 0;
 }
 .list-item .l-sub {
@@ -572,15 +572,15 @@
   color: var(--text-muted);
   font-family: var(--font-family-mono);
 }
-.list-item.sortable-skill .l-sub {
+.list-item.sortable-tool .l-sub {
   min-width: 0;
   overflow-wrap: anywhere;
   word-break: break-word;
   color: var(--text-secondary);
 }
 
-/* ---------- 技能表：拖拽排序 ---------- */
-.skill-sort-hint {
+/* ---------- 工具：拖拽排序 ---------- */
+.tool-sort-hint {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -589,8 +589,8 @@
   line-height: 1.5;
   padding: 0 2px;
 }
-/* 技能卡片 = 现有 .list-item 样式 + 拖拽能力（无手柄，整卡可拖） */
-.list-item.sortable-skill {
+/* 工具卡片 = 现有 .list-item 样式 + 拖拽能力（无手柄，整卡可拖） */
+.list-item.sortable-tool {
   cursor: grab;
   /* 文字区在上、操作按钮在下 */
   flex-direction: column;
@@ -600,10 +600,10 @@
      user-select / touch-callout 统一在 global.css 的「触屏长按 / 拖拽」里处理。 */
   touch-action: pan-y;
 }
-.list-item.sortable-skill:active {
+.list-item.sortable-tool:active {
   cursor: grabbing;
 }
-.list-item.sortable-skill.dragging {
+.list-item.sortable-tool.dragging {
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--primary) 30%, transparent),
     0 0 10px color-mix(in srgb, var(--glow) 42%, transparent),
@@ -613,18 +613,18 @@
   cursor: grabbing;
 }
 /* 右侧按钮区：右对齐；宽度自适应内容，但禁止被文字挤压变形 */
-.skill-item-actions {
+.tool-item-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
   margin-left: auto;
 }
-/* 技能卡片的操作行位于文字下方，靠左排列 */
-.list-item.sortable-skill .skill-item-actions {
+/* 工具卡片的操作行位于文字下方，靠左排列 */
+.list-item.sortable-tool .tool-item-actions {
   margin-left: 0;
 }
-.skill-item-actions .btn {
+.tool-item-actions .btn {
   min-height: 26px;
   justify-content: center;
   box-sizing: border-box;
@@ -632,8 +632,8 @@
   flex-shrink: 0;
 }
 
-/* ---------- 技能详情弹窗 ---------- */
-.skill-detail-tag {
+/* ---------- 工具详情弹窗 ---------- */
+.tool-detail-tag {
   font-size: var(--font-size-xs);
   font-family: var(--font-family-mono);
   color: var(--text-warning);
@@ -642,7 +642,7 @@
   padding: 2px 8px;
   border-radius: 6px;
 }
-.skill-detail-text {
+.tool-detail-text {
   font-size: var(--font-size-label);
   color: var(--text-primary);
   background: var(--surface-2);
@@ -653,12 +653,12 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
-.skill-detail-textarea,
-.skill-detail-json {
+.tool-detail-textarea,
+.tool-detail-json {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
-.skill-detail-json {
+.tool-detail-json {
   margin: 0;
   max-height: 240px;
   overflow-y: auto;
@@ -673,7 +673,7 @@
   padding: 10px 13px;
   white-space: pre-wrap;
 }
-.skill-detail-json.err {
+.tool-detail-json.err {
   color: var(--text-danger);
 }
 
@@ -1602,15 +1602,15 @@
     padding: 10px;
   }
 
-  .skill-item-actions {
+  .tool-item-actions {
     gap: 4px;
   }
 
-  .list-item.sortable-skill {
+  .list-item.sortable-tool {
     min-width: 0;
   }
 
-  .skill-item-actions .btn {
+  .tool-item-actions .btn {
     padding: 5px 7px;
   }
 

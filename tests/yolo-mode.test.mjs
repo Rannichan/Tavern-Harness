@@ -228,12 +228,12 @@ try {
   const keeper = await db.npcs.filter((npc) => npc.isTavernKeeper).first();
   const targetId = await db.npcs.add({ ...keeper, id: undefined, name: 'Approval target',
     prompt: 'Original prompt', isBuiltIn: false, isTavernKeeper: false });
-  await db.tools.add({ name: 'test_shell_skill', isBuiltIn: false,
-    jsonContent: JSON.stringify({ type: 'function', function: { name: 'test_shell_skill',
-      description: 'Test generated Shell skill', parameters: { type: 'object', properties: {} } } }),
+  await db.tools.add({ name: 'test_shell_tool', isBuiltIn: false,
+    jsonContent: JSON.stringify({ type: 'function', function: { name: 'test_shell_tool',
+      description: 'Test generated Shell tool', parameters: { type: 'object', properties: {} } } }),
     executionJson: JSON.stringify({ type: 'shell', script: 'node --version' }),
     createdAt: Date.now() });
-  await db.npcs.update(keeper.id, { enabledToolNames: [...keeper.enabledToolNames, 'test_shell_skill'] });
+  await db.npcs.update(keeper.id, { enabledToolNames: [...keeper.enabledToolNames, 'test_shell_tool'] });
   const sessionId = await createSession('NPC', { associatedId: keeper.id, enableGreeting: false });
   useStore.setState({ activeSessionId: sessionId });
   unsubscribe = useStore.subscribe((state) => {
@@ -274,7 +274,7 @@ try {
   assert.equal(confirmations.length, 0, 'YOLO must not open a tool confirmation');
   scenarios++;
 
-  for (const name of ['run_shell_script', 'test_shell_skill']) {
+  for (const name of ['run_shell_script', 'test_shell_tool']) {
     const before = shellExecutions.length;
     await finish(startConversation(toolResponse(name, { script: 'node --version' })));
     const results = await db.messages.where('sessionId').equals(sessionId).toArray();

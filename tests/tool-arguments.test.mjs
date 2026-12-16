@@ -52,7 +52,7 @@ const fileArgs = JSON.stringify({ path: 'demo.js', content });
 
 test('nested object deltas keep repeated opening braces', async () => {
   const parts = ['{', '"parameters":', '{', '"type":"object"}}'];
-  const call = finalCall(await collect(sse(toolPackets('create_skill', parts))));
+  const call = finalCall(await collect(sse(toolPackets('create_tool', parts))));
   assert.equal(call.argJson, parts.join(''));
   assert.deepEqual(JSON.parse(call.argJson), { parameters: { type: 'object' } });
 });

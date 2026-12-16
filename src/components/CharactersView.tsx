@@ -18,12 +18,12 @@ import {
   db,
   isBuiltinTavernHandbook,
 } from '../db/database';
-import type { NpcCharacter, WorldBook, McpTool } from '../types/models';
+import type { NpcCharacter, WorldBook, ToolRecord } from '../types/models';
 import { Avatar, Icon, MasonryGrid, Markdown, Modal } from './shared';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import { createTavernHarnessCharacterFile, parseCharacterCardFile } from '../core/sillyTavernImporter';
 import { createTavernHarnessWorldBookFile, parseWorldBookFile } from '../core/sillyTavernWorldInfo';
-import { createTavernHarnessSkillFile, parseSkillFile } from '../core/skillArchive';
+import { createTavernHarnessToolRecordFile, parseToolRecordFile } from '../core/toolArchive';
 import { saveJsonFile } from '../core/fileDownload';
 import { characterBookEntryStats } from '../core/characterBook';
 import { textPreview } from '../core/textPreview';
@@ -34,7 +34,7 @@ import { unlockAchievement } from '../core/achievements';
 
 const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
 
-type WorkshopTab = 'characters' | 'worldbooks' | 'skills';
+type WorkshopTab = 'characters' | 'worldbooks' | 'tools';
 
 function invalidJsonLine(value: string): number | null {
   const trimmed = value.trim();
@@ -49,8 +49,8 @@ function invalidJsonLine(value: string): number | null {
   }
 }
 
-// 内置角色「酒馆老板」恒为启用的内置技能
-const ALL_DEFAULT_SKILLS: string[] = [...ALL_BUILTIN_TOOL_NAMES];
+// 内置角色「酒馆老板」恒为启用的内置工具
+const ALL_DEFAULT_TOOLS: string[] = [...ALL_BUILTIN_TOOL_NAMES];
 
 /** 分享文件建议名：使用对象名 + 类型，去掉路径/文件名非法字符。 */
 function exportFileName(name: string, kind: string): string {
@@ -74,7 +74,7 @@ function useShare() {
 }
 
 // ============================================================
-// 角色工坊（NPC 管理 / Lorebook / 技能表 / 导入与分享）
+// 角色工坊（NPC 管理 / Lorebook / 工具 / 导入与分享）
 // 说明：角色卡导入只解析不落库，打开「新建角色」表单预填，
 //       由用户手动点保存
 // ============================================================
@@ -139,8 +139,8 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
           <button className={`nav-chip ${tab === 'worldbooks' ? 'active' : ''}`} onClick={() => selectTab('worldbooks')}>
             {t('workshop.tabWorldbooks')}
           </button>
-          <button data-manual-three-target="skills-tab" className={`nav-chip ${tab === 'skills' ? 'active' : ''}`} onClick={() => selectTab('skills')}>
-            {t('workshop.tabSkills')}
+          <button data-manual-three-target="tools-tab" className={`nav-chip ${tab === 'tools' ? 'active' : ''}`} onClick={() => selectTab('tools')}>
+            {t('workshop.tabToolRecords')}
           </button>
         </div>
 
@@ -157,8 +157,8 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
         <div className="workshop-tab-panel" data-active={tab === 'worldbooks' ? 'true' : 'false'}>
           {mountedTabs.has('worldbooks') && <WorldBookList books={worldBooks} onChanged={refreshWb} />}
         </div>
-        <div className="workshop-tab-panel" data-active={tab === 'skills' ? 'true' : 'false'}>
-          {mountedTabs.has('skills') && <SkillList />}
+        <div className="workshop-tab-panel" data-active={tab === 'tools' ? 'true' : 'false'}>
+          {mountedTabs.has('tools') && <ToolRecordList />}
         </div>
       </div>
       <input
@@ -199,8 +199,8 @@ function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; o
   const share = useShare();
   const [pendingDelete, setPendingDelete] = useState<NpcCharacter | null>(null);
 
-  /** 启用的技能数量：只统计仍然存在的技能，避免已删除技能留下计数。 */
-  const enabledSkillCount = (npc: NpcCharacter) => {
+  /** 启用的工具数量：只统计仍然存在的工具，避免已删除工具留下计数。 */
+  const enabledToolCount = (npc: NpcCharacter) => {
     const existing = new Set(tools.map((tool) => tool.name));
     return (npc.enabledToolNames ?? []).filter((name) => existing.has(name)).length;
   };
@@ -252,8 +252,8 @@ function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; o
               {n.isBuiltIn && <span className="tag">{t('common.builtin')}</span>}
             </div>
             <div className="cgreet">{textPreview(n.greeting) || t('workshop.noGreeting')}</div>
-            {/* 技能区固定渲染（哪怕无技能），保证所有卡片高度一致：只显示启用数量 */}
-            <div className="cmeta">{t('workshop.charSkillCount', { n: enabledSkillCount(n) })}</div>
+            {/* 工具区固定渲染（哪怕无工具），保证所有卡片高度一致：只显示启用数量 */}
+            <div className="cmeta">{t('workshop.charToolCount', { n: enabledToolCount(n) })}</div>
             <div className="cactions">
               <button className="btn btn-sm" onClick={() => onEdit(n, false)}><Icon name="settings" size={12} /> {t('workshop.browseEdit')}</button>
               <button
@@ -297,13 +297,13 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(
     npc.isBuiltIn ? BUILTIN_NPC_AVATAR_URL : npc.avatarDataUrl ?? null,
   );
-  // 技能启用状态：内置角色「酒馆老板」的内置技能恒为启用（不可取消），自定义技能可自由开关。
+  // 工具启用状态：内置角色「酒馆老板」的内置工具恒为启用（不可取消），自定义工具可自由开关。
   const [enabledToolNames, setEnabledToolNames] = useState<string[]>(() => {
     const current = Array.isArray(npc.enabledToolNames) ? npc.enabledToolNames : [];
     if (!npc.isBuiltIn) return current;
-    return [...new Set([...current, ...ALL_DEFAULT_SKILLS])];
+    return [...new Set([...current, ...ALL_DEFAULT_TOOLS])];
   });
-  const [tools, setTools] = useState<McpTool[]>([]);
+  const [tools, setTools] = useState<ToolRecord[]>([]);
   const addToast = useStore((s) => s.addToast);
   const storeTools = useStore((s) => s.tools);
 
@@ -317,7 +317,7 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
       setPrompt(t('builtinNpc.prompt'));
       setGreetings([t('builtinNpc.greeting')]);
     }
-    setEnabledToolNames([...ALL_DEFAULT_SKILLS]);
+    setEnabledToolNames([...ALL_DEFAULT_TOOLS]);
   };
 
   const save = async () => {
@@ -332,9 +332,9 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
     }
     // 清理空白/重复项：第一项作为主开场白，其余作为备用
     const cleaned = greetings.map((g) => g.trim()).filter((g, i, arr) => g && arr.indexOf(g) === i);
-    // 内置角色只有技能可调，其余字段保持内置内容不变；内置技能恒为启用。
+    // 内置角色只有工具可调，其余字段保持内置内容不变；内置工具恒为启用。
     const finalToolNames = npc.isBuiltIn
-      ? [...new Set([...enabledToolNames, ...ALL_DEFAULT_SKILLS])]
+      ? [...new Set([...enabledToolNames, ...ALL_DEFAULT_TOOLS])]
       : enabledToolNames;
     const npcData = npc.isBuiltIn
       ? { enabledToolNames: finalToolNames }
@@ -361,17 +361,17 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
     onSaved();
   };
 
-  // 技能分组：自定义（含导入）与内置。内置角色的内置技能锁定。
-  const skillGroups = [
-    { key: 'custom', labelKey: 'workshop.skillGroupCustom', items: tools.filter((tool) => !tool.isBuiltIn) },
-    { key: 'builtin', labelKey: 'workshop.skillGroupBuiltin', items: tools.filter((tool) => tool.isBuiltIn) },
+  // 工具分组：自定义（含导入）与内置。内置角色的内置工具锁定。
+  const toolGroups = [
+    { key: 'custom', labelKey: 'workshop.toolRecordGroupCustom', items: tools.filter((tool) => !tool.isBuiltIn) },
+    { key: 'builtin', labelKey: 'workshop.toolRecordGroupBuiltin', items: tools.filter((tool) => tool.isBuiltIn) },
   ];
 
-  const toggleSkill = (skill: string) => {
-    // 内置角色的内置技能锁定为启用，只有自定义技能可开关。
-    if (npc.isBuiltIn && ALL_DEFAULT_SKILLS.includes(skill)) return;
+  const toggleTool = (tool: string) => {
+    // 内置角色的内置工具锁定为启用，只有自定义工具可开关。
+    if (npc.isBuiltIn && ALL_DEFAULT_TOOLS.includes(tool)) return;
     setEnabledToolNames((prev) =>
-      prev.includes(skill) ? prev.filter((s) => s !== skill) : [...prev, skill]
+      prev.includes(tool) ? prev.filter((s) => s !== tool) : [...prev, tool]
     );
   };
 
@@ -450,13 +450,13 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
             <div data-manual-two-target="name" className="field">
               <label>{t('workshop.name')}</label>
               {npc.isBuiltIn
-                ? <div className="skill-detail-text">{name}</div>
+                ? <div className="tool-detail-text">{name}</div>
                 : <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('workshop.charNamePh')} />}
             </div>
             <div data-manual-two-target="prompt" className="field prompt-field">
               <label>{t('workshop.promptLabel')}</label>
               {npc.isBuiltIn ? (
-                <div className="skill-detail-text char-prompt-render-pane">{prompt || t('workshop.promptPh')}</div>
+                <div className="tool-detail-text char-prompt-render-pane">{prompt || t('workshop.promptPh')}</div>
               ) : !renderMarkdown ? (
                 <textarea className="textarea grow-textarea" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={t('workshop.promptPh')} />
               ) : (
@@ -473,7 +473,7 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
               {greetings.map((g, i) => (
                 <div key={i} className="greeting-input">
                   {npc.isBuiltIn ? (
-                    <div className="skill-detail-text greeting-render-pane">{g || t('workshop.greetingPh')}</div>
+                    <div className="tool-detail-text greeting-render-pane">{g || t('workshop.greetingPh')}</div>
                   ) : !renderMarkdown ? (
                     <textarea
                       className="textarea grow-textarea greeting-grow"
@@ -503,26 +503,26 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
                 </button>
               )}
             </div>
-            {/* 启用技能：从卡片移入编辑页，按「自定义技能 / 内置技能」分组 */}
-            <div data-manual-two-target="skills" className="field" style={{ flexShrink: 0 }}>
-              <label>{t('workshop.enableSkills', { a: enabledToolNames.filter((s) => tools.some((t) => t.name === s)).length, b: tools.length })}</label>
+            {/* 启用工具：从卡片移入编辑页，按「自定义工具 / 内置工具」分组 */}
+            <div data-manual-two-target="tools" className="field" style={{ flexShrink: 0 }}>
+              <label>{t('workshop.enableTools', { a: enabledToolNames.filter((s) => tools.some((t) => t.name === s)).length, b: tools.length })}</label>
               {tools.length === 0 ? (
-                <div className="typo-label text-muted">{t('workshop.noSkills')}</div>
+                <div className="typo-label text-muted">{t('workshop.noTools')}</div>
               ) : (
-                <div className="skill-list-scroll">
-                  {skillGroups.map((g) => (
-                    <div key={g.key} className="skill-group-block">
+                <div className="tool-list-scroll">
+                  {toolGroups.map((g) => (
+                    <div key={g.key} className="tool-group-block">
                       <span className="group-label" style={{ margin: '0 0 6px' }}>{t(g.labelKey, { n: g.items.length })}</span>
                       {g.items.length === 0 ? (
-                        <span className="typo-label text-muted">{t('workshop.noSkills')}</span>
+                        <span className="typo-label text-muted">{t('workshop.noTools')}</span>
                       ) : g.items.map((tool) => {
-                        // 内置角色的内置技能锁定为勾选且不可操作
+                        // 内置角色的内置工具锁定为勾选且不可操作
                         const locked = npc.isBuiltIn && tool.isBuiltIn;
                         const checked = enabledToolNames.includes(tool.name);
                         return (
                           <label
                             key={tool.name}
-                            className={`skill-tag ${checked ? '' : 'locked'}`}
+                            className={`tool-tag ${checked ? '' : 'locked'}`}
                             style={{
                               cursor: locked ? 'not-allowed' : 'pointer',
                               opacity: locked ? 0.6 : 1,
@@ -535,7 +535,7 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
                               type="checkbox"
                               checked={checked}
                               disabled={locked}
-                              onChange={() => toggleSkill(tool.name)}
+                              onChange={() => toggleTool(tool.name)}
                               style={{ accentColor: 'var(--primary)' }}
                             />
                             {tool.name}
@@ -867,7 +867,7 @@ function WorldBookForm({
           <div className="field">
             <label>{t('workshop.wbName')}</label>
             {isBuiltin
-              ? <div className="skill-detail-text">{name}</div>
+              ? <div className="tool-detail-text">{name}</div>
               : <input
                   className="input"
                   value={name}
@@ -929,28 +929,28 @@ function WorldBookForm({
   );
 }
 
-// ---------------- 技能表 ----------------
+// ---------------- 工具 ----------------
 
-/** 技能来源排序：内置 → 自定义 → 导入（组内保持 DB 顺序） */
-function toolOrigin(t: McpTool): 'builtin' | 'custom' | 'imported' {
+/** 工具来源排序：内置 → 自定义 → 导入（组内保持 DB 顺序） */
+function toolOrigin(t: ToolRecord): 'builtin' | 'custom' | 'imported' {
   return t.origin ?? (t.isBuiltIn ? 'builtin' : 'custom');
 }
 
 /** 保留在分组内的横向（拖动过程中，卡片实际拖动时不会离开组） */
-function SkillList() {
+function ToolRecordList() {
   const tools = useStore((s) => s.tools);
   const addToast = useStore((s) => s.addToast);
   const t = useT();
   const share = useShare();
   const refresh = useStore((s) => s.refreshTools);
   const refreshNpcs = useStore((s) => s.refreshNpcs);
-  const [pendingDelete, setPendingDelete] = useState<McpTool | null>(null);
-  const [detail, setDetail] = useState<McpTool | null>(null);
-  const [importDraft, setImportDraft] = useState<McpTool | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ToolRecord | null>(null);
+  const [detail, setDetail] = useState<ToolRecord | null>(null);
+  const [importDraft, setImportDraft] = useState<ToolRecord | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
-  const [custom, setCustom] = useState<McpTool[]>([]);
-  const [builtin, setBuiltin] = useState<McpTool[]>([]);
+  const [custom, setCustom] = useState<ToolRecord[]>([]);
+  const [builtin, setBuiltin] = useState<ToolRecord[]>([]);
 
   // 从 store 同步分组：自定义与导入合并为一组（导入来源用 tag 区分），内置单独一组。
   useEffect(() => {
@@ -964,7 +964,7 @@ function SkillList() {
 
   const sensors = useSortableSensors();
 
-  const deleteTool = async (tt: McpTool) => {
+  const deleteTool = async (tt: ToolRecord) => {
     await db.transaction('rw', db.tools, db.npcs, async () => {
       await db.tools.delete(tt.id!);
       const npcs = await db.npcs.toArray();
@@ -975,18 +975,18 @@ function SkillList() {
         })));
     });
     await Promise.all([refresh(), refreshNpcs()]);
-    addToast(t('toast.skillDeleted'));
+    addToast(t('toast.toolRecordDeleted'));
   };
 
-  const importSkill = async (file: File) => {
+  const importToolRecord = async (file: File) => {
     try {
-      const parsed = await parseSkillFile(file);
+      const parsed = await parseToolRecordFile(file);
       setImportDraft({
         ...parsed,
         displayOrder: tools.length + 1,
       });
     } catch (e) {
-      addToast(t('toast.skillImportFailed', { msg: (e as Error).message }), 'error');
+      addToast(t('toast.toolRecordImportFailed', { msg: (e as Error).message }), 'error');
     }
   };
 
@@ -998,7 +998,7 @@ function SkillList() {
     const toId = over.id as string;
 
     /** 在指定分组内搬移并持久化 displayOrder（0..n-1） */
-    const apply = async (group: McpTool[], setter: React.Dispatch<React.SetStateAction<McpTool[]>>): Promise<boolean> => {
+    const apply = async (group: ToolRecord[], setter: React.Dispatch<React.SetStateAction<ToolRecord[]>>): Promise<boolean> => {
       const from = group.findIndex((x) => x.name === fromId);
       const to = group.findIndex((x) => x.name === toId);
       if (from < 0 || to < 0) return false;
@@ -1012,7 +1012,7 @@ function SkillList() {
           item.id == null ? Promise.resolve() : db.tools.update(item.id, { displayOrder: index })
         )));
       } catch (error) {
-        addToast(t('toast.skillOrderFailed', { msg: (error as Error).message }), 'error');
+        addToast(t('toast.toolRecordOrderFailed', { msg: (error as Error).message }), 'error');
       } finally {
         // 失败时也刷新：让界面回到数据库里的真实顺序，而不是停留在乐观结果。
         await refresh();
@@ -1026,12 +1026,12 @@ function SkillList() {
     })();
   };
 
-  const groupConfig: { key: 'builtin' | 'custom'; labelKey: string; items: McpTool[]; setter: React.Dispatch<React.SetStateAction<McpTool[]>> }[] = [
-    { key: 'custom', labelKey: 'workshop.skillGroupCustom', items: custom, setter: setCustom },
-    { key: 'builtin', labelKey: 'workshop.skillGroupBuiltin', items: builtin, setter: setBuiltin },
+  const groupConfig: { key: 'builtin' | 'custom'; labelKey: string; items: ToolRecord[]; setter: React.Dispatch<React.SetStateAction<ToolRecord[]>> }[] = [
+    { key: 'custom', labelKey: 'workshop.toolRecordGroupCustom', items: custom, setter: setCustom },
+    { key: 'builtin', labelKey: 'workshop.toolRecordGroupBuiltin', items: builtin, setter: setBuiltin },
   ];
 
-  const renderRow = (tt: McpTool) => {
+  const renderRow = (tt: ToolRecord) => {
     let desc = '';
     try {
       desc = (JSON.parse(tt.jsonContent) as { function?: { description?: string } }).function?.description ?? '';
@@ -1043,13 +1043,13 @@ function SkillList() {
       } catch { impl = 'invalid'; }
     }
     return (
-      <SkillSortItem
+      <ToolRecordSortItem
         key={tt.name}
         tool={tt}
         desc={desc}
         impl={impl}
         onDetail={() => setDetail(tt)}
-        onShare={() => void share(createTavernHarnessSkillFile(tt), exportFileName(tt.name, 'skill'), tt.name)}
+        onShare={() => void share(createTavernHarnessToolRecordFile(tt), exportFileName(tt.name, 'tool'), tt.name)}
         onDelete={() => setPendingDelete(tt)}
       />
     );
@@ -1058,11 +1058,11 @@ function SkillList() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <div className="skill-sort-hint">
+        <div className="tool-sort-hint">
           <Icon name="sort" size={12} /> {t('workshop.sortHint')}
         </div>
-        <button data-manual-three-target="import-skill" className="btn btn-primary btn-sm" onClick={() => importRef.current?.click()} title={t('workshop.importSkillTip')}>
-          <Icon name="import" size={12} /> {t('workshop.importSkill')}
+        <button data-manual-three-target="import-tool" className="btn btn-primary btn-sm" onClick={() => importRef.current?.click()} title={t('workshop.importToolRecordTip')}>
+          <Icon name="import" size={12} /> {t('workshop.importToolRecord')}
         </button>
       </div>
       <input
@@ -1072,7 +1072,7 @@ function SkillList() {
         hidden
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) void importSkill(f);
+          if (f) void importToolRecord(f);
           e.target.value = '';
         }}
       />
@@ -1080,7 +1080,7 @@ function SkillList() {
         <div key={g.key} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span
             className="group-label"
-            data-manual-three-target={g.key === 'custom' ? 'custom-skills' : 'builtin-skills'}
+            data-manual-three-target={g.key === 'custom' ? 'custom-tools' : 'builtin-tools'}
           >
             {t(g.labelKey, { n: g.items.length })}
           </span>
@@ -1093,11 +1093,11 @@ function SkillList() {
           </DndContext>
         </div>
       ))}
-      {detail && <SkillDetailModal tool={detail} onClose={() => setDetail(null)} />}
-      {importDraft && <SkillDetailModal tool={importDraft} onClose={() => setImportDraft(null)} />}
+      {detail && <ToolRecordDetailModal tool={detail} onClose={() => setDetail(null)} />}
+      {importDraft && <ToolRecordDetailModal tool={importDraft} onClose={() => setImportDraft(null)} />}
       {pendingDelete && (
         <DeleteConfirmDialog
-          title={t('workshop.deleteSkillTitle')}
+          title={t('workshop.deleteToolRecordTitle')}
           itemName={pendingDelete.name}
           onCancel={() => setPendingDelete(null)}
           onConfirm={() => deleteTool(pendingDelete)}
@@ -1107,8 +1107,8 @@ function SkillList() {
   );
 }
 
-/** 单个技能卡片：复用 .list-item 样式，整卡可拖拽排序（无手柄） */
-function SkillSortItem({
+/** 单个工具卡片：复用 .list-item 样式，整卡可拖拽排序（无手柄） */
+function ToolRecordSortItem({
   tool,
   desc,
   impl,
@@ -1116,7 +1116,7 @@ function SkillSortItem({
   onShare,
   onDelete,
 }: {
-  tool: McpTool;
+  tool: ToolRecord;
   desc: string;
   impl: string;
   onDetail: () => void;
@@ -1135,7 +1135,7 @@ function SkillSortItem({
     <div
       ref={setNodeRef}
       style={style}
-      className={`list-item sortable-skill ${isDragging ? 'dragging' : ''}`}
+      className={`list-item sortable-tool ${isDragging ? 'dragging' : ''}`}
       data-manual-three-target={tool.name === 'memory' ? 'memory' : tool.name === 'roll_dice' ? 'roll-dice' : undefined}
       {...attributes}
       {...listeners}
@@ -1143,7 +1143,7 @@ function SkillSortItem({
       <div className="l-main">
         <div className="l-title">
           <span className="tool-type-icon">{tool.isBuiltIn ? '🧰' : '⚙️'}</span>
-          <span className="skill-card-name">{tool.name}</span>
+          <span className="tool-card-name">{tool.name}</span>
           {tool.isBuiltIn
             ? <span className="tag">{t('common.builtin')}</span>
             : toolOrigin(tool) === 'imported' && <span className="tag">{t('common.imported')}</span>}
@@ -1151,11 +1151,11 @@ function SkillSortItem({
         <div className="l-sub">{desc}</div>
         {tool.isBuiltIn && impl !== 'native' && <div className="tool-implementation-type">{t('workshop.implType', { t: impl })}</div>}
       </div>
-      <div className="skill-item-actions">
+      <div className="tool-item-actions">
         <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onDetail(); }} title={t('workshop.browseEdit')}>
           <Icon name="settings" size={12} /> {t('workshop.browseEdit')}
         </button>
-        <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onShare(); }} title={t('workshop.shareSkillTip')}>
+        <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onShare(); }} title={t('workshop.shareToolRecordTip')}>
           <Icon name="share" size={12} />
         </button>
         <button className="btn btn-sm btn-danger" onClick={(e) => { e.stopPropagation(); onDelete(); }} disabled={tool.isBuiltIn}>
@@ -1166,14 +1166,14 @@ function SkillSortItem({
   );
 }
 
-// ---------------- 技能详情 ----------------
+// ---------------- 工具详情 ----------------
 
-function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => void }) {
+function ToolRecordDetailModal({ tool, onClose }: { tool: ToolRecord; onClose: () => void }) {
   const t = useT();
   const refreshTools = useStore((s) => s.refreshTools);
   const addToast = useStore((s) => s.addToast);
   const editable = !tool.isBuiltIn;
-  /** 导入草稿没有数据库 id；保存时按新增技能处理。 */
+  /** 导入草稿没有数据库 id；保存时按新增工具处理。 */
   const isImport = tool.id == null;
   let parsed: { function?: { name?: string; description?: string; parameters?: unknown } } | null = null;
   try {
@@ -1219,10 +1219,10 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
   const schema = useMemo(() => {
     try {
       const value: unknown = JSON.parse(parametersText);
-      if (!value || Array.isArray(value) || typeof value !== 'object' || (value as { type?: unknown }).type !== 'object') return { error: t('workshop.skillSchemaObject') };
+      if (!value || Array.isArray(value) || typeof value !== 'object' || (value as { type?: unknown }).type !== 'object') return { error: t('workshop.toolSchemaObject') };
       return { value: value as Record<string, unknown> };
     } catch {
-      return { error: t('workshop.skillSchemaJson') };
+      return { error: t('workshop.toolSchemaJson') };
     }
   }, [parametersText, t]);
   const rawJson = schema.value
@@ -1231,19 +1231,19 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
 
   const save = async () => {
     if (!schema.value) {
-      setError(schema.error ?? t('workshop.skillSchemaJson'));
+      setError(schema.error ?? t('workshop.toolSchemaJson'));
       return;
     }
     if (!/^[a-z][a-z0-9_]{2,39}$/.test(name)) {
-      setError(t('workshop.skillNameInvalid'));
+      setError(t('workshop.toolRecordNameInvalid'));
       return;
     }
     if (description.length > 500) {
-      setError(t('workshop.skillDescriptionLong'));
+      setError(t('workshop.toolDescriptionLong'));
       return;
     }
     if (isImport && nameConflict) {
-      setError(t('workshop.skillNameExists'));
+      setError(t('workshop.toolRecordNameExists'));
       return;
     }
     setSaving(true);
@@ -1251,7 +1251,7 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
     try {
       const existing = await db.tools.where('name').equals(name).first();
       if (existing && existing.id !== tool.id) {
-        setError(t('workshop.skillNameExists'));
+        setError(t('workshop.toolRecordNameExists'));
         return;
       }
       const updated = { ...tool, name, jsonContent: rawJson! };
@@ -1266,7 +1266,7 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
           displayOrder: (await db.tools.count()) + 1,
         });
         await refreshTools();
-        addToast(t('toast.skillImported', { name }));
+        addToast(t('toast.toolRecordImported', { name }));
         onClose();
         return;
       }
@@ -1292,7 +1292,7 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
     <Modal onClose={onClose}>
       <div className="modal-head">
         <span className="typo-dialog-title">
-          {isImport ? t('workshop.importSkillTitle') : t('workshop.skillDetails')}
+          {isImport ? t('workshop.importToolRecordTitle') : t('workshop.toolRecordDetails')}
           {tool.isBuiltIn && <span className="tag" style={{ marginLeft: 8 }}>{t('common.builtin')}</span>}
           {!tool.isBuiltIn && execType !== 'native' && <span className="tag" style={{ marginLeft: 8 }}>{t('workshop.implType', { t: execType })}</span>}
         </span>
@@ -1300,29 +1300,29 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
       </div>
       <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div className="field">
-          <label>{t('workshop.skillName')}</label>
+          <label>{t('workshop.toolRecordName')}</label>
           {editable ? (
             <>
               <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
-              {isImport && nameConflict && <div className="field-hint text-danger">{t('workshop.skillNameExists')}</div>}
+              {isImport && nameConflict && <div className="field-hint text-danger">{t('workshop.toolRecordNameExists')}</div>}
             </>
-          ) : <div className="skill-detail-text">{name}</div>}
+          ) : <div className="tool-detail-text">{name}</div>}
         </div>
         <div className="field">
-          <label>{t('workshop.skillDescription')}</label>
-          {editable ? <textarea className="textarea skill-detail-textarea" value={description} maxLength={500} wrap="soft" onChange={(e) => setDescription(e.target.value)} /> : <div className="skill-detail-text">{description || '—'}</div>}
+          <label>{t('workshop.toolDescription')}</label>
+          {editable ? <textarea className="textarea tool-detail-textarea" value={description} maxLength={500} wrap="soft" onChange={(e) => setDescription(e.target.value)} /> : <div className="tool-detail-text">{description || '—'}</div>}
         </div>
         <div className="field">
-          <label>{t('workshop.skillParameters')}</label>
-          {editable ? <textarea className="textarea mono skill-detail-textarea" value={parametersText} wrap="soft" spellCheck={false} onChange={(e) => setParametersText(e.target.value)} /> : parametersText ? <pre className="skill-detail-json">{parametersText}</pre> : <div className="skill-detail-text text-muted">{t('workshop.skillNoParams')}</div>}
+          <label>{t('workshop.toolParameters')}</label>
+          {editable ? <textarea className="textarea mono tool-detail-textarea" value={parametersText} wrap="soft" spellCheck={false} onChange={(e) => setParametersText(e.target.value)} /> : parametersText ? <pre className="tool-detail-json">{parametersText}</pre> : <div className="tool-detail-text text-muted">{t('workshop.toolNoParams')}</div>}
         </div>
         <div className="field">
-          <label>{t('workshop.skillExecution')}</label>
-          {exec ? <pre className="skill-detail-json">{JSON.stringify(exec, null, 2)}</pre> : <div className="skill-detail-text text-muted">{t('workshop.skillNoExecution')}</div>}
+          <label>{t('workshop.toolExecution')}</label>
+          {exec ? <pre className="tool-detail-json">{JSON.stringify(exec, null, 2)}</pre> : <div className="tool-detail-text text-muted">{t('workshop.toolNoExecution')}</div>}
         </div>
         <div className="field">
-          <label>{t('workshop.skillRawJson')}</label>
-          <pre className={`skill-detail-json${rawJson ? '' : ' err'}`}>{rawJson ?? schema.error}</pre>
+          <label>{t('workshop.toolRawJson')}</label>
+          <pre className={`tool-detail-json${rawJson ? '' : ' err'}`}>{rawJson ?? schema.error}</pre>
         </div>
         {error && <div className="field-hint text-danger">{error}</div>}
       </div>
@@ -1333,7 +1333,7 @@ function SkillDetailModal({ tool, onClose }: { tool: McpTool; onClose: () => voi
           disabled={!editable || saving || (isImport && nameConflict)}
           onClick={() => void save()}
         >
-          {isImport ? t('workshop.importSkillAction') : t('common.save')}
+          {isImport ? t('workshop.importToolRecordAction') : t('common.save')}
         </button>
       </div>
     </Modal>

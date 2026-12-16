@@ -11,7 +11,7 @@ import type {
   ChatParticipant,
   ChatSession,
   ContextCompression,
-  McpTool,
+  ToolRecord,
   NpcCharacter,
   WorldBook,
 } from '../types/models';
@@ -20,7 +20,7 @@ import { currentLanguage, translate } from '../core/i18n';
 import { hasBrowserUiPreferences, saveBrowserUiPreferences } from '../core/browserPreferences';
 import { randomId } from '../core/randomId';
 import BUILTIN_TAVERN_HANDBOOK_CONTENT from '../assets/tavern-handbook.md?raw';
-import BUILTIN_MEMORY_SKILL from '../assets/memory-skill.json';
+import BUILTIN_MEMORY_TOOL from '../assets/memory-tool-plugin.json';
 
 export class TavernDB extends Dexie {
   settings!: Table<AppSettings, number>;
@@ -32,7 +32,7 @@ export class TavernDB extends Dexie {
   participants!: Table<ChatParticipant, number>;
   messages!: Table<ChatMessage, number>;
   contextCompressions!: Table<ContextCompression, number>;
-  tools!: Table<McpTool, number>;
+  tools!: Table<ToolRecord, number>;
   worldBooks!: Table<WorldBook, number>;
   careerStats!: Table<CareerStatsTotal, number>;
   careerNpcStats!: Table<CareerNpcStat, number>;
@@ -388,7 +388,7 @@ type StartupSnapshot = {
     npcs: Array<{ value: NpcCharacter }>;
     sessions: Array<{ value: ChatSession }>;
     worldBooks: Array<{ value: WorldBook }>;
-    tools: Array<{ value: McpTool }>;
+    tools: Array<{ value: ToolRecord }>;
     achievementUnlocks: Array<{ value: AchievementUnlock }>;
   };
 };
@@ -533,7 +533,7 @@ class RemoteOrderedQuery<T extends object> {
 /** 内置世界书只读：仅内置内容同步与旧数据迁移期间允许写入。 */
 let builtinWorldBookWriteDepth = 0;
 
-/** 内置角色只读（仅技能启用列表可调）：内部同步/迁移期间临时放行。 */
+/** 内置角色只读（仅工具启用列表可调）：内部同步/迁移期间临时放行。 */
 let builtinNpcWriteDepth = 0;
 
 /** 在内部同步/迁移期间临时放行内置角色写入；其余所有路径一律拒绝。 */
@@ -548,7 +548,7 @@ async function withBuiltinNpcWritable<T>(work: () => Promise<T>): Promise<T> {
 
 const BUILTIN_NPC_READ_ONLY = 'Built-in character is read-only';
 
-/** 内置角色唯一可调的字段：装备/取消技能。 */
+/** 内置角色唯一可调的字段：装备/取消工具。 */
 const BUILTIN_NPC_MUTABLE_FIELDS = new Set<string>(['enabledToolNames']);
 
 function isBuiltinNpcRow(value: unknown): boolean {
@@ -602,7 +602,7 @@ class RemoteTable<T extends object> {
     if (this.collection !== 'worldBooks' || builtinWorldBookWriteDepth > 0) return;
     this.assertWorldBookValueWritable(await this.get(key));
   }
-  /** 内置角色只读：仅放行 enabledToolNames（且内置技能恒为启用）；新增内置角色与删除同样拒绝。 */
+  /** 内置角色只读：仅放行 enabledToolNames（且内置工具恒为启用）；新增内置角色与删除同样拒绝。 */
   private assertNpcWritable(existing: unknown, next: unknown, action: 'write' | 'delete'): void {
     if (this.collection !== 'npcs' || builtinNpcWriteDepth > 0) return;
     if (!isBuiltinNpcRow(existing) && !isBuiltinNpcRow(next)) return;
@@ -612,11 +612,11 @@ class RemoteTable<T extends object> {
     const locked = changed.filter((field) => !BUILTIN_NPC_MUTABLE_FIELDS.has(field));
     if (locked.length > 0) throw new Error(`${BUILTIN_NPC_READ_ONLY}; locked fields: ${locked.join(', ')}`);
     if (!changed.includes('enabledToolNames')) return;
-    // 内置技能对内置角色恒为启用：允许增删自定义技能，但不能停用任何内置技能。
+    // 内置工具对内置角色恒为启用：允许增删自定义工具，但不能停用任何内置工具。
     const nextNames = (next as { enabledToolNames?: unknown }).enabledToolNames;
     const names = new Set(Array.isArray(nextNames) ? nextNames : []);
     const missing = ALL_BUILTIN_TOOL_NAMES.filter((name) => !names.has(name));
-    if (missing.length > 0) throw new Error(`${BUILTIN_NPC_READ_ONLY}: built-in skills cannot be disabled`);
+    if (missing.length > 0) throw new Error(`${BUILTIN_NPC_READ_ONLY}: built-in tools cannot be disabled`);
   }
   async toArray(): Promise<T[]> {
     const result = await persistenceRequest<{ records: Array<{ value: T }> }>('/records/list', { collection: this.collection });
@@ -722,7 +722,7 @@ class RemoteTavernDB {
   participants = new RemoteTable<ChatParticipant>('participants');
   messages = new RemoteTable<ChatMessage>('messages');
   contextCompressions = new RemoteTable<ContextCompression>('contextCompressions');
-  tools = new RemoteTable<McpTool>('tools');
+  tools = new RemoteTable<ToolRecord>('tools');
   worldBooks = new RemoteTable<WorldBook>('worldBooks');
   careerStats = new RemoteTable<CareerStatsTotal>('careerStats');
   careerNpcStats = new RemoteTable<CareerNpcStat>('careerNpcStats');
@@ -858,7 +858,7 @@ const DEFAULT_STATS: CareerStatsTotal = {
   totalRounds: 0,
 };
 
-/** 内置酒馆老板：默认启用所有内置技能（名称/人设/开场白随界面语言本地化） */
+/** 内置酒馆老板：默认启用所有内置工具（名称/人设/开场白随界面语言本地化） */
 export const BUILTIN_NPC_AVATAR_URL = '/tavern-keeper-avatar.png';
 
 const DEFAULT_NPC: NpcCharacter = {
@@ -931,22 +931,22 @@ export async function initDatabase(): Promise<void> {
       await withBuiltinNpcWritable(() => db.npcs.update(builtinNpcs[0].id!, { isTavernKeeper: true }));
     }
   }
-  // 内置技能改名迁移：display_file → file_display（须在 seedBuiltinTools 之前，
+  // 内置工具改名迁移：display_file → file_display（须在 seedBuiltinTools 之前，
   // 否则种子先写入 file_display、迁移再把旧 display_file 改同名，会产生重复记录）
   await migrateDisplayFileRename();
   await migrateBuiltinToolRenames();
-  // 退役内置技能（web_search / manage_timer）已从默认工具列表移除：清理旧库残留
+  // 退役内置工具（web_search / manage_timer）已从默认工具列表移除：清理旧库残留
   await retireRemovedBuiltinTools();
-  // 预载内置技能表
+  // 预载内置工具
   await seedBuiltinTools();
-  // 首次初始化时提供可编辑、可删除的默认记忆技能。
-  await seedDefaultMemorySkill();
+  // 首次初始化时提供可编辑、可删除的默认记忆工具。
+  await seedDefaultMemoryTool();
   // 旧数据兼容：enabledToolNames 可能是 CSV 字符串
   await migrateLegacyFields();
-  // 补全技能 origin 字段（旧记录：内置 → builtin，其余 → custom）
+  // 补全工具 origin 字段（旧记录：内置 → builtin，其余 → custom）
   await backfillToolOrigins();
-  // 内置角色「酒馆老板」默认启用所有内置技能（老数据升级）
-  await ensureBossDefaultSkills();
+  // 内置角色「酒馆老板」默认启用所有内置工具（老数据升级）
+  await ensureBossDefaultTools();
   // 内置世界书始终存在，并在每次初始化时同步应用内置的最新内容。
   await localizeBuiltinTavernHandbook();
   // v2 升级：把存量会话的 pinned 归一化为 0/1
@@ -956,7 +956,7 @@ export async function initDatabase(): Promise<void> {
 /**
  * 内置角色「酒馆老板」内容同步：名称/人设/开场白按当前语言写入内置文案，
  * 头像锁定为内置图标，知识库与备用开场白清空。调用时机：启动时与切换语言时。
- * 该角色除技能启用列表外的所有字段都在只读保护范围内，外部无法修改。
+ * 该角色除工具启用列表外的所有字段都在只读保护范围内，外部无法修改。
  */
 export async function localizeBuiltinNpc(): Promise<void> {
   const boss = await db.npcs.filter(isTavernKeeper).first();
@@ -1049,7 +1049,7 @@ export async function localizeBuiltinTavernHandbook(): Promise<void> {
 /** 内置角色本地化标记：记录上次写入内置角色文本时使用的语言 */
 const LOCALIZE_LANG_KEY = 'th-builtin-npc-lang';
 
-/** 已退役的内置技能：从默认工具列表中移除后，旧库里的记录不再被 seed 覆盖同步。
+/** 已退役的内置工具：从默认工具列表中移除后，旧库里的记录不再被 seed 覆盖同步。
  *  迁移时删除工具记录，并从 NPC 启用列表里剔除（历史消息中的工具调用保留原文，仅作展示）。 */
 const RETIRED_BUILTIN_TOOL_NAMES = ['web_search', 'manage_timer', 'get_character_book_context', 'recall_memory'];
 
@@ -1058,6 +1058,10 @@ const RENAMED_BUILTIN_TOOLS: Record<string, string> = {
   create_world_book: 'create_lorebook',
   update_world_book: 'update_lorebook',
   delete_world_book: 'delete_lorebook',
+  create_skill: 'create_tool',
+  update_skill: 'update_tool',
+  delete_skill: 'delete_tool',
+  get_skill_info: 'get_tool_info',
 };
 
 async function migrateBuiltinToolRenames(): Promise<void> {
@@ -1113,7 +1117,7 @@ async function migrateBuiltinToolRenames(): Promise<void> {
 
 async function retireRemovedBuiltinTools(): Promise<void> {
   for (const name of RETIRED_BUILTIN_TOOL_NAMES) {
-    // 删除内置工具记录（仅限 isBuiltIn 的内置记录，同名自定义技能不删）
+    // 删除内置工具记录（仅限 isBuiltIn 的内置记录，同名自定义工具不删）
     const existing = await db.tools.where('name').equals(name).toArray();
     for (const t of existing) {
       if (t.isBuiltIn) await db.tools.delete(t.id!);
@@ -1130,7 +1134,7 @@ async function retireRemovedBuiltinTools(): Promise<void> {
   }
 }
 
-/** 内置技能（只读保护）第一次使用时写库，已存在的同步更新 schema */
+/** 内置工具（只读保护）第一次使用时写库，已存在的同步更新 schema */
 async function seedBuiltinTools(): Promise<void> {
   const now = Date.now();
   for (const tool of BUILTIN_TOOLS) {
@@ -1138,10 +1142,10 @@ async function seedBuiltinTools(): Promise<void> {
     const exists = await db.tools.where('name').equals(name).first();
     if (exists) {
       if (exists.isBuiltIn) {
-        // 已存在的内置技能：同步最新定义
+        // 已存在的内置工具：同步最新定义
         await db.tools.update(exists.id!, { jsonContent: JSON.stringify(tool) });
       } else {
-        // 同名自定义技能 → 升级为内置（新增内置技能覆盖旧自定义记录）
+        // 同名自定义工具 → 升级为内置（新增内置工具覆盖旧自定义记录）
         await db.tools.update(exists.id!, {
           jsonContent: JSON.stringify(tool),
           executionJson: null,
@@ -1163,13 +1167,13 @@ async function seedBuiltinTools(): Promise<void> {
   }
 }
 
-/** 首次初始化时写入默认记忆技能；后续由用户自行编辑、删除或启用。 */
-async function seedDefaultMemorySkill(): Promise<void> {
-  if (await db.tools.where('name').equals(BUILTIN_MEMORY_SKILL.name).first()) return;
+/** 首次初始化时写入默认记忆工具；后续由用户自行编辑、删除或启用。 */
+async function seedDefaultMemoryTool(): Promise<void> {
+  if (await db.tools.where('name').equals(BUILTIN_MEMORY_TOOL.name).first()) return;
   await db.tools.add({
-    name: BUILTIN_MEMORY_SKILL.name,
-    jsonContent: JSON.stringify(BUILTIN_MEMORY_SKILL.tool),
-    executionJson: JSON.stringify(BUILTIN_MEMORY_SKILL.execution),
+    name: BUILTIN_MEMORY_TOOL.name,
+    jsonContent: JSON.stringify(BUILTIN_MEMORY_TOOL.tool),
+    executionJson: JSON.stringify(BUILTIN_MEMORY_TOOL.execution),
     isBuiltIn: false,
     origin: 'custom',
     createdAt: Date.now(),
@@ -1178,10 +1182,10 @@ async function seedDefaultMemorySkill(): Promise<void> {
 }
 
 /**
- * 内置角色「酒馆老板」的内置技能恒为启用：每次初始化补齐缺失项（新增的内置技能也会自动装备），
- * 自定义技能的开关保持库中记录不变。
+ * 内置角色「酒馆老板」的内置工具恒为启用：每次初始化补齐缺失项（新增的内置工具也会自动装备），
+ * 自定义工具的开关保持库中记录不变。
  */
-async function ensureBossDefaultSkills(): Promise<void> {
+async function ensureBossDefaultTools(): Promise<void> {
   const boss = await db.npcs.filter(isTavernKeeper).first();
   if (!boss) return;
   const enabled = new Set(Array.isArray(boss.enabledToolNames) ? boss.enabledToolNames : []);
@@ -1204,8 +1208,8 @@ async function migrateLegacyFields(): Promise<void> {
 }
 
 /**
- * 补全历史技能的 origin 字段（origin 加入前创建的工具没有该字段）：
- * 内置技能 → 'builtin'；其余旧工具无法追溯来源，一律归为 'custom'。
+ * 补全历史工具的 origin 字段（origin 加入前创建的工具没有该字段）：
+ * 内置工具 → 'builtin'；其余旧工具无法追溯来源，一律归为 'custom'。
  */
 async function backfillToolOrigins(): Promise<void> {
   const tools = await db.tools.toArray();
@@ -1216,12 +1220,12 @@ async function backfillToolOrigins(): Promise<void> {
 }
 
 /**
- * 内置技能改名/去重迁移：display_file → file_display。
+ * 内置工具改名/去重迁移：display_file → file_display。
  * 处理两种历史遗留：
  * A. 旧内置 display_file 尚未改名 → 改名（若 file_display 已存在则直接删除旧记录）。
  * B. 库中已有重复的 file_display（改名迁移曾被中断/重复执行，或旧版与新代码
  *    各播种过一次）→ 保留一条（displayOrder 最小者），删除其余内置重复项。
- * 同时更新 npcs.enabledToolNames 与 messages.toolCallsJson 里的技能名引用，
+ * 同时更新 npcs.enabledToolNames 与 messages.toolCallsJson 里的工具名引用，
  * 保证老数据升级后新名字下的路由/展示/回看全部生效。
  */
 async function migrateDisplayFileRename(): Promise<void> {
@@ -1260,7 +1264,7 @@ async function migrateDisplayFileRename(): Promise<void> {
     // 非内置的重复项（用户自定义同名）不删，避免误删用户数据
   }
 
-  // 2. NPC 启用的技能名
+  // 2. NPC 启用的工具名
   const npcs = await db.npcs.toArray();
   for (const n of npcs) {
     if (Array.isArray(n.enabledToolNames) && n.enabledToolNames.includes(OLD)) {

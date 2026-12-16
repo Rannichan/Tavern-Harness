@@ -10,8 +10,8 @@ import { createSession } from '../../store/store';
 import type {
   ChatCompletionTool,
   ChatSession,
-  GeneratedSkillExecution,
-  McpTool,
+  GeneratedToolExecution,
+  ToolRecord,
   ToolConfirmationRequest,
 } from '../../types/models';
 import {
@@ -27,14 +27,14 @@ import { translate } from '../i18n';
 import { rollDice } from './builtinTools';
 import {
   createSessionWorkspaceDir,
-  executeGeneratedSkill,
+  executeGeneratedTool,
   normalizeWorkspaceDir,
   readWorkspaceFileBase64,
   readWorkspaceFileText,
   truncateToolOutput,
   writeWorkspaceFileBase64For,
   writeWorkspaceFileTextFor,
-} from './generatedSkillExecutor';
+} from './generatedToolExecutor';
 
 // ============================================================
 // 工具路由与确认门控 — 对应 ToolExecutionCoordinator.kt
@@ -42,9 +42,9 @@ import {
 
 type ToolRoute = 'NATIVE' | 'STANDARD' | 'BLOCKED';
 
-function routeFor(tool: McpTool | null, toolName: string): ToolRoute {
+function routeFor(tool: ToolRecord | null, toolName: string): ToolRoute {
   if (toolName === PERFORMANCE_GUIDANCE_TOOL_NAME) return 'NATIVE';
-  // 生成式技能（非内置）永远不可进入原生路由，即使重用内置名字
+  // 生成式工具（非内置）永远不可进入原生路由，即使重用内置名字
   if (tool && !tool.isBuiltIn) return 'STANDARD';
   if (tool && (BUILTIN_TOOL_NAMES as readonly string[]).includes(tool.name)) return 'NATIVE';
   return 'BLOCKED';
@@ -69,8 +69,8 @@ export async function executeToolCall(
   ctx: ToolExecutionContext
 ): Promise<string> {
   const tool = await db.tools.where('name').equals(toolName).first();
-  const mcpTool = tool ?? null;
-  const route = routeFor(mcpTool, toolName);
+  const toolRecord = tool ?? null;
+  const route = routeFor(toolRecord, toolName);
 
   let args: Record<string, unknown> = {};
   try {
@@ -89,17 +89,17 @@ export async function executeToolCall(
     return runNativeTool(toolName, args, ctx);
   }
 
-  // 生成式技能（STANDARD 路由）：不在当前会话启用检查由上层决定
-  if (mcpTool && mcpTool.executionJson) {
+  // 生成式工具（STANDARD 路由）：不在当前会话启用检查由上层决定
+  if (toolRecord && toolRecord.executionJson) {
     try {
-      const execution = JSON.parse(mcpTool.executionJson) as GeneratedSkillExecution;
+      const execution = JSON.parse(toolRecord.executionJson) as GeneratedToolExecution;
       const workspaceDir = await applySessionWorkspace(ctx.sessionId, ctx.npcId);
-      return await executeGeneratedSkill(execution, args, ctx.requestConfirmation, workspaceDir);
+      return await executeGeneratedTool(execution, args, ctx.requestConfirmation, workspaceDir);
     } catch (e) {
-      return `ERROR: Invalid skill implementation: ${(e as Error).message}`;
+      return `ERROR: Invalid tool implementation: ${(e as Error).message}`;
     }
   }
-  return `ERROR: Skill '${toolName}' has no implementation`;
+  return `ERROR: Tool '${toolName}' has no implementation`;
 }
 
 /**
@@ -153,8 +153,8 @@ async function runNativeTool(
 
     case 'get_tavern_info':
       return await handleGetTavernInfo(args);
-    case 'get_skill_info':
-      return await handleGetSkillInfo(args);
+    case 'get_tool_info':
+      return await handleGetToolRecordInfo(args);
     case 'get_character_info':
       return await handleGetCharacterInfo(args);
     case 'get_lorebook_info':
@@ -165,13 +165,13 @@ async function runNativeTool(
     case 'generate_image':
       return await handleGenerateImage(args, ctx);
 
-    case 'create_skill':
-      return await handleCreateSkill(args);
+    case 'create_tool':
+      return await handleCreateToolRecord(args);
     // 修改/删除组的确认统一在外层白名单（store.ts 回合循环）收口，此处直接执行
-    case 'update_skill':
-      return await handleUpdateSkill(args);
-    case 'delete_skill':
-      return await handleDeleteSkill(args);
+    case 'update_tool':
+      return await handleUpdateToolRecord(args);
+    case 'delete_tool':
+      return await handleDeleteToolRecord(args);
 
     case 'create_character':
       return await handleCreateCharacter(args, ctx);
@@ -214,9 +214,9 @@ async function handleGetTavernInfo(args: Record<string, unknown>): Promise<strin
     const books = await db.worldBooks.toArray();
     out.lorebooks = books.map((b) => ({ name: b.name }));
   }
-  if (fields.includes('skills')) {
+  if (fields.includes('tools')) {
     const tools = await db.tools.toArray();
-    out.skills = tools.map((t) => {
+    out.tools = tools.map((t) => {
       const parsed = safeJsonParse<ChatCompletionTool>(t.jsonContent);
       const exec = safeJsonParse<{ type?: string }>(t.executionJson);
       return {
@@ -248,14 +248,14 @@ async function handleGetTavernInfo(args: Record<string, unknown>): Promise<strin
   return JSON.stringify(out, null, 2);
 }
 
-async function handleGetSkillInfo(args: Record<string, unknown>): Promise<string> {
+async function handleGetToolRecordInfo(args: Record<string, unknown>): Promise<string> {
   const name = String(args.name ?? '').trim();
   if (!name) return 'ERROR: Missing name';
   const tool = await db.tools.where('name').equals(name).first();
-  if (!tool) return `ERROR: Skill ${name} does not exist`;
+  if (!tool) return `ERROR: Tool ${name} does not exist`;
 
   const definition = safeJsonParse<ChatCompletionTool>(tool.jsonContent);
-  if (!definition?.function) return `ERROR: Skill ${name} has an invalid definition`;
+  if (!definition?.function) return `ERROR: Tool ${name} has an invalid definition`;
 
   const result: Record<string, unknown> = {
     name: tool.name,
@@ -267,8 +267,8 @@ async function handleGetSkillInfo(args: Record<string, unknown>): Promise<string
   if (tool.isBuiltIn) {
     result.implementation_type = 'native';
   } else {
-    const execution = safeJsonParse<GeneratedSkillExecution>(tool.executionJson);
-    if (!execution) return `ERROR: Skill ${name} has an invalid implementation`;
+    const execution = safeJsonParse<GeneratedToolExecution>(tool.executionJson);
+    if (!execution) return `ERROR: Tool ${name} has an invalid implementation`;
     result.implementation_type = execution.type;
     result.execution = execution;
   }
@@ -287,7 +287,7 @@ async function handleGetCharacterInfo(args: Record<string, unknown>): Promise<st
     greeting: npc.greeting,
     alternate_greetings: npc.alternateGreetings ?? [],
     is_default: npc.isBuiltIn,
-    enabled_skills: npc.enabledToolNames,
+    enabled_tools: npc.enabledToolNames,
   }, null, 2);
 }
 
@@ -420,7 +420,7 @@ async function handleGenerateImage(args: Record<string, unknown>, ctx: ToolExecu
   }
 }
 
-// ---------- file_read / file_write / run_shell_script（内置技能，复用生成式执行引擎的本地能力） ----------
+// ---------- file_read / file_write / run_shell_script（内置工具，复用生成式执行引擎的本地能力） ----------
 
 async function handleFileRead(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<string> {
   try {
@@ -482,7 +482,7 @@ async function handleFileEdit(args: Record<string, unknown>, ctx: ToolExecutionC
 
 async function handleRunShellScript(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<string> {
   const workspaceDir = await applySessionWorkspace(ctx.sessionId, ctx.npcId);
-  return executeGeneratedSkill(
+  return executeGeneratedTool(
     { type: 'shell', script: String(args.script ?? '') },
     args,
     ctx.requestConfirmation,
@@ -490,11 +490,11 @@ async function handleRunShellScript(args: Record<string, unknown>, ctx: ToolExec
   );
 }
 
-// ---------- 技能 CRUD ----------
+// ---------- 工具 CRUD ----------
 
-function validateSkillArgs(args: Record<string, unknown>): string | null {
+function validateToolRecordArgs(args: Record<string, unknown>): string | null {
   const name = String(args.name ?? '');
-  if (!/^[a-z][a-z0-9_]{2,39}$/.test(name)) return 'Skill name must contain 3-40 lowercase letters, digits, or underscores and start with a letter';
+  if (!/^[a-z][a-z0-9_]{2,39}$/.test(name)) return 'Tool name must contain 3-40 lowercase letters, digits, or underscores and start with a letter';
   const desc = String(args.description ?? '');
   if (desc.length > 500) return 'Description exceeds 500 characters';
   const params = args.parameters as Record<string, unknown> | undefined;
@@ -502,7 +502,7 @@ function validateSkillArgs(args: Record<string, unknown>): string | null {
   return null;
 }
 
-async function createSkillTool(name: string, description: string, parameters: Record<string, unknown>, execution: unknown): Promise<McpTool> {
+async function createToolRecordRecord(name: string, description: string, parameters: Record<string, unknown>, execution: unknown): Promise<ToolRecord> {
   const tool: ChatCompletionTool = {
     type: 'function',
     function: { name, description, parameters: parameters ?? { type: 'object', properties: {} } },
@@ -518,26 +518,26 @@ async function createSkillTool(name: string, description: string, parameters: Re
   };
 }
 
-async function handleCreateSkill(args: Record<string, unknown>): Promise<string> {
-  const err = validateSkillArgs(args);
+async function handleCreateToolRecord(args: Record<string, unknown>): Promise<string> {
+  const err = validateToolRecordArgs(args);
   if (err) return `ERROR: ${err}`;
   const name = String(args.name);
   const exists = await db.tools.where('name').equals(name).first();
-  if (exists) return `ERROR: Skill ${name} already exists`;
-  const tool = await createSkillTool(name, String(args.description ?? ''), (args.parameters as Record<string, unknown>) ?? {}, args.execution);
+  if (exists) return `ERROR: Tool ${name} already exists`;
+  const tool = await createToolRecordRecord(name, String(args.description ?? ''), (args.parameters as Record<string, unknown>) ?? {}, args.execution);
   await db.tools.add(tool);
   await unlockAchievement('explorer');
-  return `OK: Created skill ${name}. Note: it is not enabled for any character by default; use update_character with enable_skills to enable it.`;
+  return `OK: Created tool ${name}. Its tool is not enabled for any character by default; use update_character with enable_tools to enable it.`;
 }
 
-async function handleUpdateSkill(args: Record<string, unknown>): Promise<string> {
+async function handleUpdateToolRecord(args: Record<string, unknown>): Promise<string> {
   const name = String(args.name ?? '');
   const tool = await db.tools.where('name').equals(name).first();
-  if (!tool) return `ERROR: Skill ${name} does not exist`;
-  if (tool.isBuiltIn) return `ERROR: Built-in skill ${name} is protected and cannot be modified`;
+  if (!tool) return `ERROR: Tool ${name} does not exist`;
+  if (tool.isBuiltIn) return `ERROR: Built-in tool ${name} is protected and cannot be modified`;
   const newName = args.new_name ? String(args.new_name) : tool.name;
-  if (args.new_name && !/^[a-z][a-z0-9_]{2,39}$/.test(newName)) return 'ERROR: Invalid new skill name';
-  if (args.new_name && (await db.tools.where('name').equals(newName).first())) return `ERROR: Skill ${newName} already exists`;
+  if (args.new_name && !/^[a-z][a-z0-9_]{2,39}$/.test(newName)) return 'ERROR: Invalid new tool name';
+  if (args.new_name && (await db.tools.where('name').equals(newName).first())) return `ERROR: Tool ${newName} already exists`;
 
   const parsed = safeJsonParse<ChatCompletionTool>(tool.jsonContent);
   const updatedTool = {
@@ -554,7 +554,7 @@ async function handleUpdateSkill(args: Record<string, unknown>): Promise<string>
     executionJson: args.execution ? JSON.stringify(args.execution) : tool.executionJson,
   };
   await db.tools.put(updatedTool);
-  // 同步角色启用的技能名
+  // 同步角色启用的工具名
   if (newName !== name) {
     const npcs = await db.npcs.toArray();
     for (const n of npcs) {
@@ -565,14 +565,14 @@ async function handleUpdateSkill(args: Record<string, unknown>): Promise<string>
       }
     }
   }
-  return `OK: Updated skill ${name}`;
+  return `OK: Updated tool ${name}`;
 }
 
-async function handleDeleteSkill(args: Record<string, unknown>): Promise<string> {
+async function handleDeleteToolRecord(args: Record<string, unknown>): Promise<string> {
   const name = String(args.name ?? '');
   const tool = await db.tools.where('name').equals(name).first();
-  if (!tool) return `ERROR: Skill ${name} does not exist`;
-  if (tool.isBuiltIn) return `ERROR: Built-in skill ${name} is protected and cannot be deleted`;
+  if (!tool) return `ERROR: Tool ${name} does not exist`;
+  if (tool.isBuiltIn) return `ERROR: Built-in tool ${name} is protected and cannot be deleted`;
   await db.tools.delete(tool.id!);
   // 清理角色引用
   const npcs = await db.npcs.toArray();
@@ -581,7 +581,7 @@ async function handleDeleteSkill(args: Record<string, unknown>): Promise<string>
       await db.npcs.update(n.id!, { enabledToolNames: n.enabledToolNames.filter((t) => t !== name) });
     }
   }
-  return `OK: Deleted skill ${name}`;
+  return `OK: Deleted tool ${name}`;
 }
 
 // ---------- 角色 CRUD ----------
@@ -660,7 +660,7 @@ async function handleUpdateCharacter(args: Record<string, unknown>, ctx: ToolExe
   const npc = await db.npcs.where('name').equals(name).first();
   if (!npc) return `ERROR: Character ${name} does not exist`;
   if (npc.isBuiltIn) {
-    // 内置角色只有技能可调：名称、人设、开场白、头像都锁定为内置内容。
+    // 内置角色只有工具可调：名称、人设、开场白、头像都锁定为内置内容。
     const locked: string[] = [];
     if (args.new_name) locked.push('new_name');
     if (args.prompt != null) locked.push('prompt');
@@ -668,7 +668,7 @@ async function handleUpdateCharacter(args: Record<string, unknown>, ctx: ToolExe
     if (Array.isArray(args.alternate_greetings)) locked.push('alternate_greetings');
     if (Object.prototype.hasOwnProperty.call(args, 'avatar_path')) locked.push('avatar_path');
     if (locked.length > 0) {
-      return `ERROR: Built-in character ${name} is read-only except for skills; cannot modify: ${locked.join(', ')}`;
+      return `ERROR: Built-in character ${name} is read-only except for tools; cannot modify: ${locked.join(', ')}`;
     }
   }
   const updates: Partial<import('../../types/models').NpcCharacter> = {};
@@ -697,32 +697,32 @@ async function handleUpdateCharacter(args: Record<string, unknown>, ctx: ToolExe
       }
     }
   }
-  let lockedBuiltinSkills = false;
-  if (Array.isArray(args.enable_skills) || Array.isArray(args.disable_skills)) {
+  let lockedBuiltinTools = false;
+  if (Array.isArray(args.enable_tools) || Array.isArray(args.disable_tools)) {
     const allTools = new Set((await db.tools.toArray()).map((t) => t.name));
     const enabled = new Set(npc.enabledToolNames);
-    if (Array.isArray(args.enable_skills)) {
-      for (const s of args.enable_skills) {
-        if (!allTools.has(s)) return `ERROR: Skill ${s} does not exist`;
+    if (Array.isArray(args.enable_tools)) {
+      for (const s of args.enable_tools) {
+        if (!allTools.has(s)) return `ERROR: Tool ${s} does not exist`;
         enabled.add(s);
       }
     }
-    if (Array.isArray(args.disable_skills)) {
-      for (const s of args.disable_skills) {
+    if (Array.isArray(args.disable_tools)) {
+      for (const s of args.disable_tools) {
         if (npc.isBuiltIn && ALL_BUILTIN_TOOL_NAMES.includes(s)) {
-          lockedBuiltinSkills = true;
+          lockedBuiltinTools = true;
           continue;
         }
         enabled.delete(s);
       }
     }
-    // 内置角色的内置技能恒为启用，只允许开关自定义技能。
+    // 内置角色的内置工具恒为启用，只允许开关自定义工具。
     if (npc.isBuiltIn) for (const s of ALL_BUILTIN_TOOL_NAMES) enabled.add(s);
     updates.enabledToolNames = [...enabled];
   }
   if (Object.keys(updates).length > 0) await db.npcs.update(npc.id!, updates);
-  return lockedBuiltinSkills
-    ? `OK: Updated character ${name} (built-in skills are always enabled)`
+  return lockedBuiltinTools
+    ? `OK: Updated character ${name} (built-in tools are always enabled)`
     : `OK: Updated character ${name}`;
 }
 

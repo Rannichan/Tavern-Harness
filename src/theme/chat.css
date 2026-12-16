@@ -1352,7 +1352,7 @@
   font-size: var(--font-size-label);
   color: var(--text-primary);
   cursor: grab;
-  /* 与技能卡保持一致：允许普通纵向滚动，按住 250ms 不动时 TouchSensor 才接管排序 */
+  /* 与工具文件保持一致：允许普通纵向滚动，按住 250ms 不动时 TouchSensor 才接管排序 */
   touch-action: pan-y;
   /* 平滑过渡：拖拽时 transform 由 dnd-kit 驱动，这里只给结束回弹加过渡 */
   transition: box-shadow 0.15s ease, opacity 0.15s ease;
