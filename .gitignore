@@ -10,6 +10,8 @@ tmp/
 sandbox_workspace/
 # 本地开发辅助内容（技能文件、规范图等）
 skills/
+!src/core/skills/
+!src/core/skills/**
 *.png
 # 文档站图标与 README 预览图需要入库（例外）
 !docs/assets/icons/*.png

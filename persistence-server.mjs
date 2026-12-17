@@ -195,7 +195,7 @@ const listRecordsByJsonField = database.prepare(`
 const listStartupRecords = database.prepare(`
   SELECT collection, record_key, value_json, updated_at
   FROM app_records
-  WHERE collection IN ('settings', 'uiState', 'providers', 'voiceProviders', 'imageProviders', 'npcs', 'sessions', 'worldBooks', 'tools', 'achievementUnlocks')
+  WHERE collection IN ('settings', 'uiState', 'providers', 'voiceProviders', 'imageProviders', 'npcs', 'sessions', 'worldBooks', 'tools', 'skills', 'skillTools', 'achievementUnlocks')
   ORDER BY collection, record_key
 `);
 const deleteRecord = database.prepare('DELETE FROM app_records WHERE collection = ? AND record_key = ?');
@@ -416,6 +416,8 @@ const server = createServer(async (req, res) => {
         sessions: [],
         worldBooks: [],
         tools: [],
+        skills: [],
+        skillTools: [],
         achievementUnlocks: [],
       };
       for (const row of listStartupRecords.all()) {

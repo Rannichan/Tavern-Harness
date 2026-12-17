@@ -12,6 +12,8 @@ import type {
   ChatSession,
   ContextCompression,
   ToolRecord,
+  SkillRecord,
+  SkillToolBinding,
   NpcCharacter,
   WorldBook,
 } from '../types/models';
@@ -33,6 +35,8 @@ export class TavernDB extends Dexie {
   messages!: Table<ChatMessage, number>;
   contextCompressions!: Table<ContextCompression, number>;
   tools!: Table<ToolRecord, number>;
+  skills!: Table<SkillRecord, number>;
+  skillTools!: Table<SkillToolBinding, number>;
   worldBooks!: Table<WorldBook, number>;
   careerStats!: Table<CareerStatsTotal, number>;
   careerNpcStats!: Table<CareerNpcStat, number>;
@@ -247,6 +251,25 @@ export class TavernDB extends Dexie {
       careerNpcStats: 'npcId',
       achievementUnlocks: '++id, achievementId, unlockedAt',
     });
+    // v15：新增 Skills 索引与 Skill/Tool 绑定表；执行能力仍由后续阶段提供。
+    this.version(15).stores({
+      settings: 'id',
+      providers: '++id, name, isEnabled',
+      voiceProviders: '++id, kind, isEnabled',
+      imageProviders: '++id, kind, isEnabled',
+      npcs: '++id, name, isBuiltIn, isTavernKeeper',
+      sessions: '++id, mode, updatedAt, associatedId, pinned, workspaceDir',
+      participants: '[sessionId+participantId], sessionId, participantId',
+      messages: '++id, [sessionId+timestamp], sessionId, timestamp',
+      contextCompressions: '++id, sessionId, endMessageId, createdAt',
+      tools: '++id, name, isBuiltIn',
+      skills: '++id, &qualifiedName, enabled, activationMode, sourceType',
+      skillTools: '++id, skillId, toolName, [skillId+toolName]',
+      worldBooks: '++id, name, isBuiltIn',
+      careerStats: 'id',
+      careerNpcStats: 'npcId',
+      achievementUnlocks: '++id, achievementId, unlockedAt',
+    });
   }
 
   /** 打开数据库后立即执行：把 pinned 字段归一化为 0/1（旧记录为 undefined） */
@@ -266,7 +289,7 @@ export class TavernDB extends Dexie {
 
 const COLLECTIONS = [
   'settings', 'uiState', 'providers', 'voiceProviders', 'imageProviders', 'npcs', 'sessions', 'participants', 'messages',
-  'contextCompressions', 'tools', 'worldBooks', 'careerStats', 'careerNpcStats', 'achievementUnlocks',
+  'contextCompressions', 'tools', 'skills', 'skillTools', 'worldBooks', 'careerStats', 'careerNpcStats', 'achievementUnlocks',
 ] as const;
 
 type UiStateRecord = { key: string; value: string };
@@ -389,6 +412,8 @@ type StartupSnapshot = {
     sessions: Array<{ value: ChatSession }>;
     worldBooks: Array<{ value: WorldBook }>;
     tools: Array<{ value: ToolRecord }>;
+    skills: Array<{ value: SkillRecord }>;
+    skillTools: Array<{ value: SkillToolBinding }>;
     achievementUnlocks: Array<{ value: AchievementUnlock }>;
   };
 };
@@ -404,7 +429,7 @@ export async function loadStartupSnapshot(): Promise<StartupSnapshot> {
     if (!(error instanceof Error) || !error.message.includes('Unknown persistence endpoint: /startup/snapshot')) throw error;
     await initDatabase();
     const readOnly = await isWriteLocked();
-    const [settings, uiState, providers, voiceProviders, imageProviders, npcs, sessions, worldBooks, tools, achievementUnlocks] = await Promise.all([
+    const [settings, uiState, providers, voiceProviders, imageProviders, npcs, sessions, worldBooks, tools, skills, skillTools, achievementUnlocks] = await Promise.all([
       db.settings.toArray(),
       db.uiState.toArray(),
       db.providers.toArray(),
@@ -414,6 +439,8 @@ export async function loadStartupSnapshot(): Promise<StartupSnapshot> {
       db.sessions.toArray(),
       db.worldBooks.toArray(),
       db.tools.toArray(),
+      db.skills.toArray(),
+      db.skillTools.toArray(),
       db.achievementUnlocks.toArray(),
     ]);
     return {
@@ -428,6 +455,8 @@ export async function loadStartupSnapshot(): Promise<StartupSnapshot> {
         sessions: sessions.map((value) => ({ value })),
         worldBooks: worldBooks.map((value) => ({ value })),
         tools: tools.map((value) => ({ value })),
+        skills: skills.map((value) => ({ value })),
+        skillTools: skillTools.map((value) => ({ value })),
         achievementUnlocks: achievementUnlocks.map((value) => ({ value })),
       },
     };
@@ -723,6 +752,8 @@ class RemoteTavernDB {
   messages = new RemoteTable<ChatMessage>('messages');
   contextCompressions = new RemoteTable<ContextCompression>('contextCompressions');
   tools = new RemoteTable<ToolRecord>('tools');
+  skills = new RemoteTable<SkillRecord>('skills');
+  skillTools = new RemoteTable<SkillToolBinding>('skillTools');
   worldBooks = new RemoteTable<WorldBook>('worldBooks');
   careerStats = new RemoteTable<CareerStatsTotal>('careerStats');
   careerNpcStats = new RemoteTable<CareerNpcStat>('careerNpcStats');
@@ -742,7 +773,7 @@ class RemoteTavernDB {
     return (args.at(-1) as () => Promise<T>)();
   }
   async delete(): Promise<void> {
-    for (const table of [this.settings, this.uiState, this.providers, this.voiceProviders, this.imageProviders, this.npcs, this.sessions, this.participants, this.messages, this.contextCompressions, this.tools, this.worldBooks, this.careerStats, this.careerNpcStats, this.achievementUnlocks]) await table.clear();
+    for (const table of [this.settings, this.uiState, this.providers, this.voiceProviders, this.imageProviders, this.npcs, this.sessions, this.participants, this.messages, this.contextCompressions, this.tools, this.skills, this.skillTools, this.worldBooks, this.careerStats, this.careerNpcStats, this.achievementUnlocks]) await table.clear();
   }
   close(): void {
     if (lockHeartbeat != null && typeof window !== 'undefined') {
