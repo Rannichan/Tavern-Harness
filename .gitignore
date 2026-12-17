@@ -12,6 +12,8 @@ sandbox_workspace/
 skills/
 !src/core/skills/
 !src/core/skills/**
+!server/skills/
+!server/skills/**
 *.png
 # 文档站图标与 README 预览图需要入库（例外）
 !docs/assets/icons/*.png

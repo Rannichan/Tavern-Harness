@@ -683,7 +683,7 @@ class RemoteTable<T extends object> {
     }
     await requireWriteLock();
     const record = { ...value } as T & { id?: number };
-    if (['providers', 'voiceProviders', 'imageProviders', 'npcs', 'sessions', 'messages', 'contextCompressions', 'tools', 'worldBooks', 'achievementUnlocks'].includes(this.collection) && record.id == null) {
+    if (['providers', 'voiceProviders', 'imageProviders', 'npcs', 'sessions', 'messages', 'contextCompressions', 'tools', 'skills', 'skillTools', 'worldBooks', 'achievementUnlocks'].includes(this.collection) && record.id == null) {
       const result = await persistenceRequest<{ id: number }>('/records/allocate-id', { collection: this.collection });
       record.id = result.id;
     }

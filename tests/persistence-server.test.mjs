@@ -123,8 +123,44 @@ try {
   assert.deepEqual(snapshot.body.collections.voiceProviders, []);
   assert.deepEqual(snapshot.body.collections.imageProviders, []);
   assert.deepEqual(snapshot.body.collections.npcs.map((record) => record.value), [{ id: 1, name: 'Keeper' }]);
+  assert.deepEqual(snapshot.body.collections.skills, []);
+  assert.deepEqual(snapshot.body.collections.skillTools, []);
   assert.equal(snapshot.body.collections.sessions.length, 2);
   assert.deepEqual(snapshot.body.collections.sessions.map((record) => record.value.id), [1, undefined]);
+
+  const skillMarkdown = `---\nname: test-translator\nversion: 1.0.0\ndescription: Translate test files\nactivation:\n  mode: auto\npermissions:\n  - workspace.read\nrequires:\n  tools:\n    - file_read\n---\n\n# Workflow\n\nRead and translate the input.\n`;
+  const inspected = await request('/skills/inspect', { source: { type: 'markdown', content: skillMarkdown } });
+  assert.equal(inspected.status, 200);
+  assert.equal(inspected.body.inspection.qualifiedName, 'local/test-translator');
+  assert.equal(inspected.body.inspection.permissions[0], 'workspace.read');
+  assert.equal((await request('/skills/install', {
+    clientId: clientB,
+    inspectionId: inspected.body.inspection.inspectionId,
+    integrityHash: 'sha256-wrong',
+  })).status, 409, 'install must verify the inspected content hash');
+  const reinspected = await request('/skills/inspect', { source: { type: 'markdown', content: skillMarkdown } });
+  const installed = await request('/skills/install', {
+    clientId: clientB,
+    inspectionId: reinspected.body.inspection.inspectionId,
+    integrityHash: reinspected.body.inspection.integrityHash,
+  });
+  assert.equal(installed.status, 200);
+  assert.equal(installed.body.skill.enabled, false, 'new Skills must remain disabled');
+  assert.equal(installed.body.skill.trustState, 'user-approved');
+  assert.equal((await request('/skills/content', { qualifiedName: 'local/test-translator' })).status, 404, 'disabled Skill content is not loadable');
+  const enabled = await request('/skills/update', { clientId: clientB, qualifiedName: 'local/test-translator', enabled: true });
+  assert.equal(enabled.body.skill.enabled, true);
+  const loaded = await request('/skills/content', { qualifiedName: 'local/test-translator' });
+  assert.match(loaded.body.content, /Read and translate/);
+  const duplicateInspection = (await request('/skills/inspect', { source: { type: 'markdown', content: skillMarkdown } })).body.inspection;
+  assert.equal((await request('/skills/install', {
+    clientId: clientB,
+    inspectionId: duplicateInspection.inspectionId,
+    integrityHash: duplicateInspection.integrityHash,
+  })).status, 409, 'duplicate qualifiedName must be rejected');
+  assert.equal((await request('/skills/remove', { clientId: clientB, qualifiedName: 'local/test-translator' })).status, 200);
+  assert.deepEqual((await request('/skills/list')).body.skills, []);
+
   assert.equal((await request('/voice/synthesize', { providerId: 99, voiceId: 'stella', text: 'hello' })).status, 404);
   assert.equal((await request('/voice/synthesize', { providerId: 0, voiceId: 'stella', text: 'hello' })).status, 400);
   assert.equal((await request('/voice/preview', { kind: 'unknown', apiKey: 'secret', voiceId: 'stella', text: 'hello' })).status, 400);

@@ -10,6 +10,14 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { normalizeBailianAudioUrl } from './voice-server.mjs';
+import {
+  consumeInspection,
+  inspectSkillSource,
+  prepareSkillInstall,
+  readInstalledSkillMarkdown,
+  removeInstalledSkill,
+  rollbackPreparedInstall,
+} from './server/skills/installer.mjs';
 
 const PORT = Number(process.argv[2] || process.env.PERSISTENCE_PORT || 17892);
 // 记录读写（图片/附件）走大上限；锁和健康检查的请求体很小，单独收紧。
@@ -214,6 +222,27 @@ function bulkUpdateRecords(collection, updates) {
     throw error;
   }
 }
+
+function findSkillByQualifiedName(qualifiedName) {
+  const row = listRecordsByJsonField.get('skills', '$.qualifiedName', qualifiedName);
+  return row ? { key: row.record_key, value: JSON.parse(row.value_json) } : null;
+}
+
+function listSkillRecords() {
+  return listRecords.all('skills').map((row) => ({ key: row.record_key, value: JSON.parse(row.value_json) }));
+}
+
+function deleteSkillRecords(skillKey) {
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    for (const row of listRecordsByJsonField.all('skillTools', '$.skillId', Number(skillKey))) deleteRecord.run('skillTools', row.record_key);
+    deleteRecord.run('skills', skillKey);
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+}
 const nextNumericRecordKey = database.prepare(`
   SELECT COALESCE(MAX(CAST(record_key AS INTEGER)), 0) + 1 AS next_key
   FROM app_records
@@ -398,6 +427,94 @@ const server = createServer(async (req, res) => {
       }
       setWriteLock({ clientId, leaseId: randomBytes(24).toString('base64url') });
       json(res, 200, { ok: true, leaseId: writeLock.leaseId, lock: lockState(clientId) });
+      return;
+    }
+    if (pathname === '/skills/inspect') {
+      json(res, 200, { ok: true, inspection: inspectSkillSource(body.source) });
+      return;
+    }
+    if (pathname === '/skills/list') {
+      json(res, 200, { ok: true, skills: listSkillRecords().map((row) => row.value) });
+      return;
+    }
+    if (pathname === '/skills/get') {
+      const skill = findSkillByQualifiedName(body.qualifiedName);
+      if (!skill) {
+        json(res, 404, { ok: false, message: 'Skill not found' });
+        return;
+      }
+      json(res, 200, { ok: true, skill: skill.value });
+      return;
+    }
+    if (pathname === '/skills/content') {
+      const skill = findSkillByQualifiedName(body.qualifiedName);
+      if (!skill || !skill.value.enabled || skill.value.activationMode === 'disabled') {
+        json(res, 404, { ok: false, message: 'Enabled Skill not found' });
+        return;
+      }
+      json(res, 200, { ok: true, skill: skill.value, content: await readInstalledSkillMarkdown(dataDir, skill.value) });
+      return;
+    }
+    if (pathname === '/skills/install') {
+      requireWriter(clientId);
+      const inspection = consumeInspection(body.inspectionId, body.integrityHash);
+      if (findSkillByQualifiedName(inspection.qualifiedName)) {
+        json(res, 409, { ok: false, message: 'A Skill with this qualifiedName is already installed' });
+        return;
+      }
+      const prepared = await prepareSkillInstall(dataDir, inspection, typeof body.sourceUri === 'string' ? body.sourceUri : null);
+      const skillId = allocateNumericRecordId('skills');
+      const bindingIds = prepared.toolBindings.map(() => allocateNumericRecordId('skillTools'));
+      try {
+        database.exec('BEGIN IMMEDIATE');
+        const record = { ...prepared.record, id: skillId };
+        saveRecord('skills', String(skillId), record);
+        for (const [index, binding] of prepared.toolBindings.entries()) {
+          const id = bindingIds[index];
+          saveRecord('skillTools', String(id), { id, skillId, ...binding });
+        }
+        database.exec('COMMIT');
+        json(res, 200, { ok: true, skill: record });
+      } catch (error) {
+        try { database.exec('ROLLBACK'); } catch { /* transaction may not have started */ }
+        await rollbackPreparedInstall(prepared.finalPath);
+        throw error;
+      }
+      return;
+    }
+    if (pathname === '/skills/update') {
+      requireWriter(clientId);
+      const skill = findSkillByQualifiedName(body.qualifiedName);
+      if (!skill) {
+        json(res, 404, { ok: false, message: 'Skill not found' });
+        return;
+      }
+      const changes = {};
+      if (typeof body.enabled === 'boolean') changes.enabled = body.enabled;
+      if (body.activationMode != null) {
+        if (!['auto', 'manual', 'disabled'].includes(body.activationMode)) {
+          json(res, 400, { ok: false, message: 'Invalid Skill activation mode' });
+          return;
+        }
+        changes.activationMode = body.activationMode;
+        if (body.activationMode === 'disabled') changes.enabled = false;
+      }
+      changes.updatedAt = Date.now();
+      const updated = { ...skill.value, ...changes };
+      saveRecord('skills', skill.key, updated);
+      json(res, 200, { ok: true, skill: updated });
+      return;
+    }
+    if (pathname === '/skills/remove') {
+      requireWriter(clientId);
+      const skill = findSkillByQualifiedName(body.qualifiedName);
+      if (!skill) {
+        json(res, 404, { ok: false, message: 'Skill not found' });
+        return;
+      }
+      await removeInstalledSkill(dataDir, skill.value);
+      deleteSkillRecords(skill.key);
+      json(res, 200, { ok: true });
       return;
     }
     if (pathname === '/startup/snapshot') {
