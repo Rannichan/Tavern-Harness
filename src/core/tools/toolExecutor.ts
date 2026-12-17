@@ -17,6 +17,7 @@ import type {
 import {
   ALL_BUILTIN_TOOL_NAMES,
   BUILTIN_TOOL_NAMES,
+  LOAD_SKILL_TOOL_NAME,
   PERFORMANCE_GUIDANCE_TOOL_NAME,
 } from '../toolDefinitions';
 import { unlockAchievement } from '../achievements';
@@ -43,7 +44,7 @@ import {
 type ToolRoute = 'NATIVE' | 'STANDARD' | 'BLOCKED';
 
 function routeFor(tool: ToolRecord | null, toolName: string): ToolRoute {
-  if (toolName === PERFORMANCE_GUIDANCE_TOOL_NAME) return 'NATIVE';
+  if (toolName === PERFORMANCE_GUIDANCE_TOOL_NAME || toolName === LOAD_SKILL_TOOL_NAME) return 'NATIVE';
   // 生成式工具（非内置）永远不可进入原生路由，即使重用内置名字
   if (tool && !tool.isBuiltIn) return 'STANDARD';
   if (tool && (BUILTIN_TOOL_NAMES as readonly string[]).includes(tool.name)) return 'NATIVE';
@@ -54,6 +55,8 @@ interface ToolExecutionContext {
   sessionId: number;
   /** 发起工具调用的 NPC。 */
   npcId: number | null;
+  /** 当前任务链的 Skill 加载器；只有酒馆老板请求会提供。 */
+  loadSkill?: (qualifiedName: string) => Promise<string>;
   /** 用户确认回调：返回 Promise<boolean> */
   requestConfirmation: (req: ToolConfirmationRequest) => Promise<boolean>;
 }
@@ -136,6 +139,12 @@ async function runNativeTool(
     case PERFORMANCE_GUIDANCE_TOOL_NAME: {
       const session = await db.sessions.get(ctx.sessionId);
       return session?.performanceGuidance?.trim() || translate('tool.performanceGuidanceDefault');
+    }
+    case LOAD_SKILL_TOOL_NAME: {
+      const name = String(args.name ?? '').trim();
+      if (!name) return 'ERROR: Missing Skill name';
+      if (!ctx.loadSkill) return 'ERROR: load_skill is unavailable for this character or task.';
+      return ctx.loadSkill(name);
     }
     case 'roll_dice': {
       const expr = String(args.expression ?? '');

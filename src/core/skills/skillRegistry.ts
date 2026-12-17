@@ -45,6 +45,10 @@ export async function listInstalledSkills(): Promise<SkillRecord[]> {
   return (await request<{ skills: SkillRecord[] }>('list')).skills;
 }
 
+export async function loadInstalledSkillContent(qualifiedName: string): Promise<{ skill: SkillRecord; content: string }> {
+  return request<{ skill: SkillRecord; content: string }>('content', { qualifiedName });
+}
+
 export async function updateInstalledSkill(
   qualifiedName: string,
   changes: { enabled?: boolean; activationMode?: SkillActivationMode },

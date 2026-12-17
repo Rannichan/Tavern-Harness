@@ -7,6 +7,7 @@ export const MAX_CONSECUTIVE_TOOL_FAILURES = 3;
 export const NEW_TOPIC_MARKER = '开始新话题';
 export const PERFORMANCE_GUIDANCE_PENDING_MARKER = '下一条消息将注入演出指导';
 export const PERFORMANCE_GUIDANCE_TOOL_NAME = 'performance_guidance';
+export const LOAD_SKILL_TOOL_NAME = 'load_skill';
 
 export const PERFORMANCE_GUIDANCE_TOOL: ChatCompletionTool = {
   type: 'function',
@@ -16,6 +17,22 @@ export const PERFORMANCE_GUIDANCE_TOOL: ChatCompletionTool = {
     parameters: {
       type: 'object',
       properties: {},
+      additionalProperties: false,
+    },
+  },
+};
+
+export const LOAD_SKILL_TOOL: ChatCompletionTool = {
+  type: 'function',
+  function: {
+    name: LOAD_SKILL_TOOL_NAME,
+    description: 'Load one installed and enabled Skill that is relevant to the current task. This only reads static Skill instructions.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', minLength: 1, maxLength: 255, description: 'Exact qualified Skill name from available_skills.' },
+      },
+      required: ['name'],
       additionalProperties: false,
     },
   },
@@ -447,5 +464,5 @@ function getExecutionDescription(): string {
   ].join(' ');
 }
 
-/** 默认内置工具名列表（酒馆老板默认启用全部内置工具） */
+/** 默认内置工具名列表（酒馆老板默认启用全部持久化内置工具）。 */
 export const ALL_BUILTIN_TOOL_NAMES = [...BUILTIN_TOOL_NAMES];

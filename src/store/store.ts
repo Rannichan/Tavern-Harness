@@ -51,10 +51,19 @@ import {
   MAX_TOOL_CALLS_PER_TURN,
   NEW_TOPIC_MARKER,
   PERFORMANCE_GUIDANCE_PENDING_MARKER,
+  LOAD_SKILL_TOOL,
+  LOAD_SKILL_TOOL_NAME,
   PERFORMANCE_GUIDANCE_TOOL,
   PERFORMANCE_GUIDANCE_TOOL_NAME,
 } from '../core/toolDefinitions';
 import { getEnabledToolsForSession, executeToolCall, parseDisplayRef, parseImageResult, applySessionWorkspace } from '../core/tools/toolExecutor';
+import {
+  buildAvailableSkillsPrompt,
+  createSkillTaskState,
+  discoverableSkills,
+  loadInstalledSkillContent,
+  loadSkillIntoTask,
+} from '../core/skills';
 import { CHARACTER_BOOK_TOOL, hasUsableCharacterBook, injectCharacterBookToolContext, mergeCharacterBooks } from '../core/characterBook';
 import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir } from '../core/tools/generatedToolExecutor';
 import { applyTheme as applyThemeManual, cacheTheme, watchSystemTheme } from '../theme/theme';
@@ -2152,6 +2161,9 @@ async function performAssistantTurn(
   let identicalToolCallCount = 0;
   let limitDeclined = false;
   let toolCancelled = false;
+  const tavernKeeperTask = session.mode === 'NPC' && npc != null && isTavernKeeper(npc);
+  const skillTaskState = createSkillTaskState();
+  let installedSkills = tavernKeeperTask ? await db.skills.toArray() : [];
   let ephemeralPerformanceGuidance: NetworkMessage[] = forcePerformanceGuidance
     ? performanceGuidanceMessages(session)
     : [];
@@ -2236,6 +2248,10 @@ async function performAssistantTurn(
         mentionOnlyMode: session.mentionOnlyMode === true,
       });
     }
+    if (tavernKeeperTask) {
+      const catalog = buildAvailableSkillsPrompt(discoverableSkills(installedSkills, new Set(skillTaskState.loaded.keys())));
+      if (catalog) systemPrompt += `\n\n${catalog}`;
+    }
     nmessages.unshift({ role: 'system', content: systemPrompt });
 
     // Knowledge recall is automatic when the active character and/or the selected
@@ -2254,10 +2270,12 @@ async function performAssistantTurn(
     const tools = (await getEnabledToolsForSession(sessionId, activeParticipantId ?? null))
       .filter((tool) =>
         tool.function.name !== CHARACTER_BOOK_TOOL.function.name &&
-        tool.function.name !== PERFORMANCE_GUIDANCE_TOOL_NAME
+        tool.function.name !== PERFORMANCE_GUIDANCE_TOOL_NAME &&
+        tool.function.name !== LOAD_SKILL_TOOL_NAME
       );
     if (knowledgeEnabled) tools.push(CHARACTER_BOOK_TOOL);
     if (useStore.getState().settings?.nsfwMode === true) tools.push(PERFORMANCE_GUIDANCE_TOOL);
+    if (tavernKeeperTask) tools.push(LOAD_SKILL_TOOL);
 
     const request = buildChatRequest({
       model,
@@ -2580,6 +2598,18 @@ async function performAssistantTurn(
             result = await executeToolCall(tc.name, tc.argumentsJson, {
               sessionId,
               npcId: npc?.id ?? null,
+              loadSkill: tavernKeeperTask ? async (qualifiedName) => {
+                const known = installedSkills.find((skill) => skill.qualifiedName === qualifiedName);
+                if (!known || !known.enabled || known.activationMode === 'disabled') {
+                  return `ERROR: Skill '${qualifiedName}' is not installed and enabled.`;
+                }
+                const loaded = await loadInstalledSkillContent(qualifiedName);
+                const outcome = loadSkillIntoTask(skillTaskState, loaded.skill, loaded.content);
+                if (outcome.ok) {
+                  installedSkills = installedSkills.map((skill) => skill.qualifiedName === qualifiedName ? loaded.skill : skill);
+                }
+                return outcome.output;
+              } : undefined,
               requestConfirmation: (req) => requestGeneratedToolConfirmation(sessionId, req),
             });
           }
