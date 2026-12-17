@@ -31,10 +31,11 @@ import { AVATAR_STORAGE_SIZE, shrinkAvatarDataUrl } from '../core/avatarThumbnai
 import { ALL_BUILTIN_TOOL_NAMES } from '../core/toolDefinitions';
 import { useT } from '../core/i18n';
 import { unlockAchievement } from '../core/achievements';
+import { SkillsManager } from './SkillsManager';
 
 const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
 
-type WorkshopTab = 'characters' | 'worldbooks' | 'tools';
+type WorkshopTab = 'characters' | 'worldbooks' | 'tools' | 'skills';
 
 function invalidJsonLine(value: string): number | null {
   const trimmed = value.trim();
@@ -142,6 +143,9 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
           <button data-manual-three-target="tools-tab" className={`nav-chip ${tab === 'tools' ? 'active' : ''}`} onClick={() => selectTab('tools')}>
             {t('workshop.tabToolRecords')}
           </button>
+          <button className={`nav-chip ${tab === 'skills' ? 'active' : ''}`} onClick={() => selectTab('skills')}>
+            {t('workshop.tabSkills')}
+          </button>
         </div>
 
         <div className="workshop-tab-panel" data-active={tab === 'characters' ? 'true' : 'false'}>
@@ -159,6 +163,9 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
         </div>
         <div className="workshop-tab-panel" data-active={tab === 'tools' ? 'true' : 'false'}>
           {mountedTabs.has('tools') && <ToolRecordList />}
+        </div>
+        <div className="workshop-tab-panel" data-active={tab === 'skills' ? 'true' : 'false'}>
+          {mountedTabs.has('skills') && <SkillsManager />}
         </div>
       </div>
       <input

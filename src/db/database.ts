@@ -332,7 +332,7 @@ const PERSISTENCE_RETRY_DELAY_MS = 250;
 const DEFAULT_PERSISTENCE_ATTEMPTS = 2;
 const STARTUP_PERSISTENCE_ATTEMPTS = 4;
 
-async function persistenceRequest<T>(
+export async function persistenceRequest<T>(
   path: string,
   body: Record<string, unknown> = {},
   maxAttempts = DEFAULT_PERSISTENCE_ATTEMPTS,

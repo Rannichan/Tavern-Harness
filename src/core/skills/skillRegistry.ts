@@ -1,3 +1,4 @@
+import { persistenceRequest } from '../../db/database';
 import type { SkillActivationMode, SkillRecord } from '../../types/models';
 
 interface SkillInspectionResponse {
@@ -23,15 +24,8 @@ interface SkillInspectionResponse {
   warnings: string[];
 }
 
-async function request<T>(path: string, body: Record<string, unknown> = {}): Promise<T> {
-  const response = await fetch(`/api-v3/skills/${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const payload = await response.json() as T & { ok?: boolean; message?: string };
-  if (!response.ok || payload.ok === false) throw new Error(payload.message || `Skill service request failed (${response.status})`);
-  return payload;
+function request<T>(path: string, body: Record<string, unknown> = {}): Promise<T> {
+  return persistenceRequest<T>(`/skills/${path}`, body);
 }
 
 export async function inspectSkillMarkdownSource(content: string): Promise<SkillInspectionResponse> {

@@ -1,0 +1,259 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { SkillActivationMode, SkillRecord } from '../types/models';
+import {
+  inspectSkillMarkdownSource,
+  installInspectedSkill,
+  listInstalledSkills,
+  uninstallSkill,
+  updateInstalledSkill,
+} from '../core/skills';
+import { useStore } from '../store/store';
+import { useT } from '../core/i18n';
+import { DeleteConfirmDialog } from './DeleteConfirmDialog';
+import { Icon, Modal } from './shared';
+
+type Inspection = Awaited<ReturnType<typeof inspectSkillMarkdownSource>>;
+
+export function SkillsManager() {
+  const t = useT();
+  const addToast = useStore((state) => state.addToast);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [skills, setSkills] = useState<SkillRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyName, setBusyName] = useState<string | null>(null);
+  const [inspection, setInspection] = useState<Inspection | null>(null);
+  const [details, setDetails] = useState<SkillRecord | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<SkillRecord | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      setSkills(await listInstalledSkills());
+    } catch (error) {
+      addToast(t('workshop.skillsLoadFailed', { msg: (error as Error).message }), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [addToast, t]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const inspectFile = async (file: File) => {
+    setBusyName('inspect');
+    try {
+      if (!/^(SKILL\.md|.+\.skill)$/i.test(file.name)) throw new Error(t('workshop.skillFileTypeError'));
+      setInspection(await inspectSkillMarkdownSource(await file.text()));
+    } catch (error) {
+      addToast(t('workshop.skillInspectFailed', { msg: (error as Error).message }), 'error');
+    } finally {
+      setBusyName(null);
+    }
+  };
+
+  const install = async () => {
+    if (!inspection) return;
+    setBusyName(inspection.qualifiedName);
+    try {
+      const installed = await installInspectedSkill(inspection);
+      setInspection(null);
+      await refresh();
+      addToast(t('workshop.skillInstalled', { name: installed.displayName }));
+    } catch (error) {
+      addToast(t('workshop.skillInstallFailed', { msg: (error as Error).message }), 'error');
+    } finally {
+      setBusyName(null);
+    }
+  };
+
+  const update = async (skill: SkillRecord, changes: { enabled?: boolean; activationMode?: SkillActivationMode }) => {
+    setBusyName(skill.qualifiedName);
+    try {
+      await updateInstalledSkill(skill.qualifiedName, changes);
+      await refresh();
+    } catch (error) {
+      addToast(t('workshop.skillUpdateFailed', { msg: (error as Error).message }), 'error');
+    } finally {
+      setBusyName(null);
+    }
+  };
+
+  return (
+    <div className="skills-manager">
+      <div className="skills-toolbar">
+        <div>
+          <div className="group-label">{t('workshop.skillsInstalled', { n: skills.length })}</div>
+          <div className="skills-hint">{t('workshop.skillsHint')}</div>
+        </div>
+        <button className="btn btn-primary btn-sm" onClick={() => fileRef.current?.click()} disabled={busyName != null}>
+          <Icon name="plus" size={13} /> {t('workshop.installSkill')}
+        </button>
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".md,.skill,text/markdown"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void inspectFile(file);
+          event.target.value = '';
+        }}
+      />
+
+      {loading ? (
+        <div className="empty-state">{t('workshop.skillsLoading')}</div>
+      ) : skills.length === 0 ? (
+        <div className="empty-state">{t('workshop.skillsEmpty')}</div>
+      ) : (
+        <div className="skills-list">
+          {skills.map((skill) => {
+            const busy = busyName === skill.qualifiedName;
+            return (
+              <div className="list-item skill-list-item" key={skill.qualifiedName}>
+                <label className="switch" title={skill.enabled ? t('workshop.disableSkill') : t('workshop.enableSkill')}>
+                  <input
+                    type="checkbox"
+                    checked={skill.enabled}
+                    disabled={busy || skill.activationMode === 'disabled'}
+                    onChange={(event) => void update(skill, { enabled: event.target.checked })}
+                  />
+                  <span className="switch-slider" />
+                </label>
+                <div className="l-main">
+                  <div className="skill-title-row">
+                    <span className="l-title">{skill.displayName}</span>
+                    <span className="tag">v{skill.version}</span>
+                    {!skill.enabled && <span className="tag">{t('workshop.skillDisabled')}</span>}
+                  </div>
+                  <div className="skill-description">{skill.description}</div>
+                  <div className="l-sub">{skill.qualifiedName}</div>
+                  <div className="skill-permissions">
+                    {permissions(skill).map((permission) => <span className="tool-tag" key={permission}>{permission}</span>)}
+                  </div>
+                </div>
+                <select
+                  className="select skill-mode-select"
+                  value={skill.activationMode}
+                  disabled={busy}
+                  aria-label={t('workshop.skillActivation')}
+                  onChange={(event) => void update(skill, { activationMode: event.target.value as SkillActivationMode })}
+                >
+                  <option value="auto">{t('workshop.skillModeAuto')}</option>
+                  <option value="manual">{t('workshop.skillModeManual')}</option>
+                  <option value="disabled">{t('workshop.skillModeDisabled')}</option>
+                </select>
+                <div className="skill-actions">
+                  <button className="btn btn-sm" onClick={() => setDetails(skill)}>{t('workshop.skillDetails')}</button>
+                  <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => setPendingDelete(skill)}>
+                    <Icon name="trash" size={12} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {inspection && (
+        <SkillInspectionDialog
+          inspection={inspection}
+          busy={busyName === inspection.qualifiedName}
+          onCancel={() => setInspection(null)}
+          onInstall={() => void install()}
+        />
+      )}
+      {details && <SkillDetailsDialog skill={details} onClose={() => setDetails(null)} />}
+      {pendingDelete && (
+        <DeleteConfirmDialog
+          title={t('workshop.uninstallSkillTitle')}
+          itemName={pendingDelete.displayName}
+          dangerText={t('workshop.uninstallSkill')}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={async () => {
+            setBusyName(pendingDelete.qualifiedName);
+            try {
+              await uninstallSkill(pendingDelete.qualifiedName);
+              await refresh();
+              addToast(t('workshop.skillUninstalled', { name: pendingDelete.displayName }));
+            } catch (error) {
+              addToast(t('workshop.skillUninstallFailed', { msg: (error as Error).message }), 'error');
+            } finally {
+              setBusyName(null);
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function permissions(skill: SkillRecord): string[] {
+  try {
+    const value: unknown = JSON.parse(skill.permissionsJson);
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function SkillInspectionDialog({ inspection, busy, onCancel, onInstall }: {
+  inspection: Inspection;
+  busy: boolean;
+  onCancel: () => void;
+  onInstall: () => void;
+}) {
+  const t = useT();
+  return (
+    <Modal onClose={onCancel} size="wide">
+      <div className="modal-head">
+        <span className="typo-dialog-title">{t('workshop.skillReviewTitle')}</span>
+        <button className="icon-btn" onClick={onCancel}><Icon name="x" /></button>
+      </div>
+      <div className="modal-body skill-review">
+        <div className="skill-review-summary">
+          <strong>{inspection.metadata.displayName || inspection.metadata.name}</strong>
+          <span className="tag">v{inspection.metadata.version}</span>
+        </div>
+        <p>{inspection.metadata.description}</p>
+        <dl className="skill-detail-grid">
+          <dt>{t('workshop.skillQualifiedName')}</dt><dd>{inspection.qualifiedName}</dd>
+          <dt>{t('workshop.skillIntegrity')}</dt><dd className="mono">{inspection.integrityHash}</dd>
+          <dt>{t('workshop.skillFiles')}</dt><dd>{inspection.files.length} / {inspection.totalSize} B</dd>
+          <dt>{t('workshop.skillActivation')}</dt><dd>{inspection.metadata.activation.mode}</dd>
+          <dt>{t('workshop.skillPermissions')}</dt><dd>{inspection.permissions.join(', ') || t('workshop.skillNone')}</dd>
+          <dt>{t('workshop.skillRequiredTools')}</dt><dd>{inspection.requiredTools.join(', ') || t('workshop.skillNone')}</dd>
+        </dl>
+        {inspection.warnings.length > 0 && <div className="skill-warning">{inspection.warnings.join(' ')}</div>}
+        <div className="skills-hint">{t('workshop.skillInstallDisabledHint')}</div>
+      </div>
+      <div className="modal-foot">
+        <button className="btn" onClick={onCancel}>{t('common.cancel')}</button>
+        <button className="btn btn-primary" disabled={busy} onClick={onInstall}>{t('workshop.installSkill')}</button>
+      </div>
+    </Modal>
+  );
+}
+
+function SkillDetailsDialog({ skill, onClose }: { skill: SkillRecord; onClose: () => void }) {
+  const t = useT();
+  return (
+    <Modal onClose={onClose} size="wide">
+      <div className="modal-head">
+        <span className="typo-dialog-title">{t('workshop.skillDetails')}</span>
+        <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
+      </div>
+      <div className="modal-body">
+        <h3>{skill.displayName} <span className="tag">v{skill.version}</span></h3>
+        <p>{skill.description}</p>
+        <dl className="skill-detail-grid">
+          <dt>{t('workshop.skillQualifiedName')}</dt><dd>{skill.qualifiedName}</dd>
+          <dt>{t('workshop.skillSource')}</dt><dd>{skill.sourceType}</dd>
+          <dt>{t('workshop.skillIntegrity')}</dt><dd className="mono">{skill.integrityHash}</dd>
+          <dt>{t('workshop.skillActivation')}</dt><dd>{skill.activationMode}</dd>
+          <dt>{t('workshop.skillTrust')}</dt><dd>{skill.trustState}</dd>
+          <dt>{t('workshop.skillPermissions')}</dt><dd>{permissions(skill).join(', ') || t('workshop.skillNone')}</dd>
+        </dl>
+      </div>
+      <div className="modal-foot"><button className="btn" onClick={onClose}>{t('common.close')}</button></div>
+    </Modal>
+  );
+}
