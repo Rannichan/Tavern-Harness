@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { inspectSkillPackage } from '../server/skills/validator.mjs';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
@@ -14,6 +15,8 @@ const {
   createSkillTaskState,
   discoverableSkills,
   loadSkillIntoTask,
+  missingRuntimeCapabilities,
+  skillToolCallableName,
 } = await vite.ssrLoadModule('/src/core/skills/index.ts');
 
 function skill(name, overrides = {}) {
@@ -70,6 +73,32 @@ test('load_skill wraps static instructions and prevents repeat loading', () => {
   const second = loadSkillIntoTask(state, record, '# Workflow');
   assert.equal(second.ok, false);
   assert.match(second.output, /already loaded/);
+});
+
+test('namespaces contributed tools and enforces runtime capabilities', () => {
+  const first = skillToolCallableName('local/alpha', 'summarize');
+  const second = skillToolCallableName('local/beta', 'summarize');
+  assert.notEqual(first, second);
+  assert.match(first, /^skill_local_alpha_summarize$/);
+  assert.deepEqual(missingRuntimeCapabilities({ type: 'http_get', url: 'https://example.com' }, new Set()), ['network.public']);
+  assert.deepEqual(missingRuntimeCapabilities({ type: 'shell', script: 'echo ok' }, new Set(['shell.execute'])), []);
+});
+
+test('server inspection validates and namespaces contributed tool definitions', () => {
+  const markdown = `---\nname: runtime-test\nversion: 1.0.0\ndescription: Runtime test\npermissions:\n  - network.public\n---\n\n# Workflow\nUse the tool.\n`;
+  const manifest = JSON.stringify({ schemaVersion: 1, entry: 'SKILL.md', contributes: { tools: ['tools/definitions.json'] } });
+  const definitions = JSON.stringify({ tools: [{
+    type: 'function',
+    function: { name: 'fetch-page', description: 'Fetch a page', parameters: { type: 'object', properties: {} } },
+    execution: { type: 'http_get', url: 'https://example.com' },
+  }] });
+  const inspection = inspectSkillPackage([
+    { path: 'SKILL.md', content: markdown },
+    { path: 'manifest.json', content: manifest },
+    { path: 'tools/definitions.json', content: definitions },
+  ]);
+  assert.equal(inspection.contributedToolDefinitions[0].toolName, 'skill_local_runtime-test_fetch-page');
+  assert.equal(JSON.parse(inspection.contributedToolDefinitions[0].executionJson).type, 'http_get');
 });
 
 test('load_skill enforces per-Skill and per-task loading limits', () => {

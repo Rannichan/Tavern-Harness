@@ -50,6 +50,16 @@ export interface SkillManifest {
   [key: string]: unknown;
 }
 
+export interface SkillContributedToolDefinition {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  execution: {
+    type: 'template' | 'http_get' | 'javascript' | 'shell';
+    [key: string]: unknown;
+  };
+}
+
 export interface SkillPackageFile {
   path: string;
   size: number;

@@ -5,3 +5,4 @@ export * from './skillValidator';
 export * from './skillRegistry';
 export * from './skillResolver';
 export * from './skillLoader';
+export * from './runtimeRegistry';

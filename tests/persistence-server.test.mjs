@@ -129,6 +129,28 @@ try {
   assert.deepEqual(snapshot.body.collections.sessions.map((record) => record.value.id), [1, undefined]);
 
   const skillMarkdown = `---\nname: test-translator\nversion: 1.0.0\ndescription: Translate test files\nactivation:\n  mode: auto\npermissions:\n  - workspace.read\nrequires:\n  tools:\n    - file_read\n---\n\n# Workflow\n\nRead and translate the input.\n`;
+  const contributedSkillMarkdown = `---\nname: contributed-runtime\nversion: 1.0.0\ndescription: Contributed runtime test\npermissions:\n  - network.public\n---\n\n# Workflow\n\nCall the contributed tool.\n`;
+  const contributedManifest = JSON.stringify({ schemaVersion: 1, entry: 'SKILL.md', contributes: { tools: ['tools/definitions.json'] } });
+  const contributedDefinitions = JSON.stringify({ tools: [{ type: 'function', function: { name: 'fetch-page', description: 'Fetch page', parameters: { type: 'object', properties: {} } }, execution: { type: 'http_get', url: 'https://example.com' } }] });
+  const contributedInspection = await request('/skills/inspect', { source: { type: 'package', files: [
+    { path: 'SKILL.md', content: contributedSkillMarkdown },
+    { path: 'manifest.json', content: contributedManifest },
+    { path: 'tools/definitions.json', content: contributedDefinitions },
+  ] } });
+  assert.equal(contributedInspection.status, 200);
+  const contributedInstall = await request('/skills/install', {
+    clientId: clientB,
+    inspectionId: contributedInspection.body.inspection.inspectionId,
+    integrityHash: contributedInspection.body.inspection.integrityHash,
+  });
+  assert.equal(contributedInstall.status, 200);
+  const contributedSnapshot = await request('/startup/snapshot', { clientId: clientB });
+  assert.equal(contributedSnapshot.body.collections.skillTools.length, 1);
+  assert.equal(contributedSnapshot.body.collections.skillTools[0].value.source, 'contributed');
+  assert.equal(contributedSnapshot.body.collections.skillTools[0].value.toolName, 'skill_local_contributed-runtime_fetch-page');
+  assert.equal((await request('/skills/remove', { clientId: clientB, qualifiedName: 'local/contributed-runtime' })).status, 200);
+  const removedContributedSnapshot = await request('/startup/snapshot', { clientId: clientB });
+  assert.deepEqual(removedContributedSnapshot.body.collections.skillTools, [], 'uninstall must remove contributed tool bindings');
   const inspected = await request('/skills/inspect', { source: { type: 'markdown', content: skillMarkdown } });
   assert.equal(inspected.status, 200);
   assert.equal(inspected.body.inspection.qualifiedName, 'local/test-translator');

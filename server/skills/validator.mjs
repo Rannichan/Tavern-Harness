@@ -109,20 +109,102 @@ export function parseSkillMarkdown(markdown) {
   };
 }
 
-export function inspectSingleSkillMarkdown(markdown) {
-  const parsed = parseSkillMarkdown(markdown);
-  const hash = `sha256-${createHash('sha256').update(parsed.normalized).digest('base64')}`;
+function callableToolName(qualifiedName, localName) {
+  const namespace = qualifiedName.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36);
+  const name = localName.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20);
+  return `skill_${namespace}_${name}`.slice(0, 64);
+}
+
+function parseManifest(raw) {
+  if (raw == null) return { schemaVersion: 1, entry: 'SKILL.md' };
+  let manifest;
+  try { manifest = JSON.parse(raw); } catch { throw new SkillServiceError('INVALID_MANIFEST', 'manifest.json must be valid JSON'); }
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new SkillServiceError('INVALID_MANIFEST', 'manifest.json must be an object');
+  if (manifest.schemaVersion !== 1) throw new SkillServiceError('UNSUPPORTED_SCHEMA_VERSION', `Unsupported manifest schemaVersion: ${String(manifest.schemaVersion)}`);
+  if (manifest.entry !== 'SKILL.md') throw new SkillServiceError('INVALID_ENTRY', 'manifest entry must be SKILL.md');
+  if (manifest.contributes?.tools != null && (!Array.isArray(manifest.contributes.tools) || manifest.contributes.tools.some((path) => typeof path !== 'string'))) {
+    throw new SkillServiceError('INVALID_MANIFEST', 'contributes.tools must be a string list');
+  }
+  return manifest;
+}
+
+function normalizePackagePath(path) {
+  if (typeof path !== 'string' || !path || path.includes('\\') || path.startsWith('/') || path.split('/').some((part) => !part || part === '.' || part === '..')) {
+    throw new SkillServiceError('INVALID_PATH', `Invalid Skill package path: ${String(path)}`);
+  }
+  return path;
+}
+
+function parseContributedDefinitions(raw, qualifiedName) {
+  let value;
+  try { value = JSON.parse(raw); } catch { throw new SkillServiceError('INVALID_TOOL_DEFINITION', 'Contributed tool definitions must be valid JSON'); }
+  const items = Array.isArray(value) ? value : Array.isArray(value?.tools) ? value.tools : [value];
+  const result = [];
+  for (const item of items) {
+    const fn = item?.type === 'function' ? item.function : item;
+    const localName = fn?.name;
+    const execution = item?.execution ?? fn?.execution;
+    if (typeof localName !== 'string' || !TOOL_PATTERN.test(localName) || typeof fn?.description !== 'string' || !fn.parameters || typeof fn.parameters !== 'object') {
+      throw new SkillServiceError('INVALID_TOOL_DEFINITION', 'Each contributed tool requires name, description, and parameters');
+    }
+    if (!execution || !['template', 'http_get', 'javascript', 'shell'].includes(execution.type)) {
+      throw new SkillServiceError('INVALID_TOOL_RUNTIME', `Unsupported runtime for contributed tool: ${localName}`);
+    }
+    const toolName = callableToolName(qualifiedName, localName);
+    result.push({
+      toolName,
+      localName,
+      definitionJson: JSON.stringify({ type: 'function', function: { name: toolName, description: fn.description, parameters: fn.parameters } }),
+      executionJson: JSON.stringify(execution),
+    });
+  }
+  if (new Set(result.map((item) => item.toolName)).size !== result.length) throw new SkillServiceError('DUPLICATE_TOOL', 'Contributed tool names collide after namespacing');
+  return result;
+}
+
+export function inspectSkillPackage(files) {
+  if (!Array.isArray(files) || files.length === 0 || files.length > 1_000) throw new SkillServiceError('INVALID_SOURCE', 'A Skill package must contain 1-1000 files');
+  const normalized = new Map();
+  let totalSize = 0;
+  for (const file of files) {
+    const path = normalizePackagePath(file?.path);
+    if (normalized.has(path)) throw new SkillServiceError('INVALID_PATH', `Duplicate Skill package path: ${path}`);
+    if (typeof file.content !== 'string') throw new SkillServiceError('INVALID_SOURCE', `Text content is required for ${path}`);
+    const size = Buffer.byteLength(file.content, 'utf8');
+    if (size > 2 * 1024 * 1024) throw new SkillServiceError('FILE_TOO_LARGE', `Skill file exceeds 2 MB: ${path}`);
+    totalSize += size;
+    if (totalSize > 100 * 1024 * 1024) throw new SkillServiceError('PACKAGE_TOO_LARGE', 'Skill package exceeds 100 MB');
+    normalized.set(path, file.content);
+  }
+  const skillMarkdown = normalized.get('SKILL.md');
+  if (skillMarkdown == null) throw new SkillServiceError('MISSING_ENTRY', 'Skill package must contain SKILL.md');
+  const parsed = parseSkillMarkdown(skillMarkdown);
+  const manifest = parseManifest(normalized.get('manifest.json'));
+  const contributedPaths = [...new Set(manifest.contributes?.tools ?? [])].map(normalizePackagePath);
+  const qualifiedName = `local/${parsed.metadata.name}`;
+  const contributedToolDefinitions = contributedPaths.flatMap((path) => {
+    const content = normalized.get(path);
+    if (content == null) throw new SkillServiceError('INVALID_MANIFEST', `Contributed tool file is missing: ${path}`);
+    return parseContributedDefinitions(content, qualifiedName);
+  });
+  const canonical = [...normalized].sort(([a], [b]) => a.localeCompare(b)).map(([path, content]) => `${path}\0${content}`).join('\n');
   return {
-    qualifiedName: `local/${parsed.metadata.name}`,
+    qualifiedName,
     metadata: parsed.metadata,
-    manifest: { schemaVersion: 1, entry: 'SKILL.md' },
+    manifest,
     permissions: parsed.metadata.permissions,
     requiredTools: parsed.metadata.requires.tools,
-    contributedTools: [],
-    files: [{ path: 'SKILL.md', size: Buffer.byteLength(parsed.normalized), category: 'entry' }],
-    totalSize: Buffer.byteLength(parsed.normalized),
-    integrityHash: hash,
-    warnings: [],
+    contributedTools: contributedPaths,
+    contributedToolDefinitions,
+    files: [...normalized].map(([path, content]) => ({ path, size: Buffer.byteLength(content), category: path === 'SKILL.md' ? 'entry' : path === 'manifest.json' ? 'manifest' : path.startsWith('tools/') ? 'tool' : 'reference' })),
+    totalSize,
+    integrityHash: `sha256-${createHash('sha256').update(canonical).digest('base64')}`,
+    warnings: contributedPaths.length ? ['Package contributes executable tools. Runtime capability checks apply.'] : [],
     skillMarkdown: parsed.normalized,
+    packageFiles: Object.fromEntries(normalized),
   };
+}
+
+export function inspectSingleSkillMarkdown(markdown) {
+  return inspectSkillPackage([{ path: 'SKILL.md', content: markdown }]);
 }

@@ -356,7 +356,10 @@ export interface SkillToolBinding {
   id?: number;
   skillId: number;
   toolName: string;
+  localName?: string;
   source: 'required' | 'contributed';
+  definitionJson?: string | null;
+  executionJson?: string | null;
 }
 
 export interface WorldBook {

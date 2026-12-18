@@ -31,6 +31,13 @@ function request<T>(path: string, body: Record<string, unknown> = {}): Promise<T
   return persistenceRequest<T>(`/skills/${path}`, body);
 }
 
+export async function inspectSkillPackageSource(
+  files: Array<{ path: string; content: string }>,
+): Promise<SkillInspectionResponse> {
+  const payload = await request<{ inspection: SkillInspectionResponse }>('inspect', { source: { type: 'package', files } });
+  return payload.inspection;
+}
+
 export async function inspectSkillMarkdownSource(content: string): Promise<SkillInspectionResponse> {
   const payload = await request<{ inspection: SkillInspectionResponse }>('inspect', { source: { type: 'markdown', content } });
   return payload.inspection;

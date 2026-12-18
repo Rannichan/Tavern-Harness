@@ -251,7 +251,7 @@ export class TavernDB extends Dexie {
       careerNpcStats: 'npcId',
       achievementUnlocks: '++id, achievementId, unlockedAt',
     });
-    // v15：新增 Skills 索引与 Skill/Tool 绑定表；执行能力仍由后续阶段提供。
+    // v15：新增 Skills 索引与 Skill/Tool 绑定表。
     this.version(15).stores({
       settings: 'id',
       providers: '++id, name, isEnabled',

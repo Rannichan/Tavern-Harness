@@ -11,6 +11,10 @@ export interface SkillTaskState {
   totalInstructionChars: number;
 }
 
+export function loadedSkillNames(state: SkillTaskState): Set<string> {
+  return new Set(state.loaded.keys());
+}
+
 export interface SkillLoadResult {
   ok: boolean;
   output: string;

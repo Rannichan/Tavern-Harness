@@ -2,14 +2,14 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { assertQualifiedName, ensureSkillsRoot, managedSkillPath } from './paths.mjs';
-import { inspectSingleSkillMarkdown, SkillServiceError } from './validator.mjs';
+import { inspectSkillPackage, inspectSingleSkillMarkdown, SkillServiceError } from './validator.mjs';
 import { fetchGitHubSkillMarkdown } from './source.mjs';
 
 const INSPECTION_TTL_MS = 10 * 60 * 1000;
 const inspections = new Map();
 
 function publicInspection(entry) {
-  const { skillMarkdown: _skillMarkdown, ...inspection } = entry.inspection;
+  const { skillMarkdown: _skillMarkdown, packageFiles: _packageFiles, contributedToolDefinitions: _definitions, ...inspection } = entry.inspection;
   return { inspectionId: entry.id, expiresAt: entry.expiresAt, ...inspection };
 }
 
@@ -26,6 +26,16 @@ export async function inspectSkillSource(source) {
   let sourceType = 'local';
   if (source.type === 'markdown' && typeof source.content === 'string') {
     content = source.content;
+  } else if (source.type === 'package' && Array.isArray(source.files)) {
+    const parsedInspection = inspectSkillPackage(source.files);
+    const inspection = { ...parsedInspection, sourceUri, sourceRevision, sourceType };
+    const entry = {
+      id: randomBytes(24).toString('base64url'),
+      expiresAt: Date.now() + INSPECTION_TTL_MS,
+      inspection,
+    };
+    inspections.set(entry.id, entry);
+    return publicInspection(entry);
   } else if (source.type === 'github' && typeof source.source === 'string') {
     const fetched = await fetchGitHubSkillMarkdown(source.source);
     content = fetched.content;
@@ -62,8 +72,12 @@ export function consumeInspection(inspectionId, expectedHash) {
 
 async function writeManagedSkill(tempPath, inspection, sourceUri, now) {
   await mkdir(tempPath, { recursive: false });
-  await writeFile(join(tempPath, 'SKILL.md'), inspection.skillMarkdown, { encoding: 'utf8', flag: 'wx' });
-  await writeFile(join(tempPath, 'manifest.json'), `${JSON.stringify(inspection.manifest, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' });
+  const packageFiles = inspection.packageFiles ?? { 'SKILL.md': inspection.skillMarkdown, 'manifest.json': JSON.stringify(inspection.manifest, null, 2) };
+  for (const [relativePath, content] of Object.entries(packageFiles)) {
+    const path = join(tempPath, relativePath);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, content, { encoding: 'utf8', flag: 'wx' });
+  }
   await writeFile(join(tempPath, '.tavern-lock.json'), `${JSON.stringify({
     source: sourceUri,
     revision: null,
@@ -113,7 +127,10 @@ export async function prepareSkillInstall(dataDir, inspection, sourceUri = inspe
       installedAt: now,
       updatedAt: now,
     },
-    toolBindings: inspection.requiredTools.map((toolName) => ({ toolName, source: 'required' })),
+    toolBindings: [
+      ...inspection.requiredTools.map((toolName) => ({ toolName, source: 'required' })),
+      ...(inspection.contributedToolDefinitions ?? []).map((definition) => ({ ...definition, source: 'contributed' })),
+    ],
   };
 }
 

@@ -28,6 +28,11 @@ import { AVATAR_STORAGE_SIZE, shrinkAvatarDataUrl } from '../avatarThumbnail';
 import { translate } from '../i18n';
 import { rollDice } from './builtinTools';
 import {
+  missingRuntimeCapabilities,
+  resolveContributedTool,
+  skillGrantedCapabilities,
+} from '../skills/runtimeRegistry';
+import {
   createSessionWorkspaceDir,
   executeGeneratedTool,
   normalizeWorkspaceDir,
@@ -60,6 +65,8 @@ interface ToolExecutionContext {
   loadSkill?: (qualifiedName: string) => Promise<string>;
   /** Skill 安装检查与确认链路；只有酒馆老板请求会提供。 */
   installSkill?: (source: string) => Promise<string>;
+  /** 当前任务链已加载的 Skill，用于贡献 Tool 的生命周期隔离。 */
+  loadedSkillNames?: ReadonlySet<string>;
   /** 用户确认回调：返回 Promise<boolean> */
   requestConfirmation: (req: ToolConfirmationRequest) => Promise<boolean>;
 }
@@ -75,9 +82,10 @@ export async function executeToolCall(
   ctx: ToolExecutionContext
 ): Promise<string> {
   const syntheticNative = [PERFORMANCE_GUIDANCE_TOOL_NAME, LOAD_SKILL_TOOL_NAME, INSTALL_SKILL_TOOL_NAME].includes(toolName);
-  const tool = syntheticNative ? null : await db.tools.where('name').equals(toolName).first();
+  const contributed = syntheticNative ? null : await resolveContributedTool(toolName, ctx.loadedSkillNames ?? new Set());
+  const tool = syntheticNative || contributed ? null : await db.tools.where('name').equals(toolName).first();
   const toolRecord = tool ?? null;
-  const route = routeFor(toolRecord, toolName);
+  const route = contributed ? 'STANDARD' : routeFor(toolRecord, toolName);
 
   let args: Record<string, unknown> = {};
   try {
@@ -94,6 +102,14 @@ export async function executeToolCall(
   // 原生路由
   if (route === 'NATIVE') {
     return runNativeTool(toolName, args, ctx);
+  }
+
+  // Skill 贡献工具：执行前由 Runtime 再次强制校验实际能力，不信任 Manifest 与定义的一致性。
+  if (contributed) {
+    const missing = missingRuntimeCapabilities(contributed.execution, skillGrantedCapabilities(contributed.skill));
+    if (missing.length) return `ERROR: Skill '${contributed.skill.qualifiedName}' lacks runtime capabilities: ${missing.join(', ')}`;
+    const workspaceDir = await applySessionWorkspace(ctx.sessionId, ctx.npcId);
+    return executeGeneratedTool(contributed.execution, args, ctx.requestConfirmation, workspaceDir);
   }
 
   // 生成式工具（STANDARD 路由）：不在当前会话启用检查由上层决定
@@ -883,7 +899,8 @@ async function handleDeleteLorebook(args: Record<string, unknown>): Promise<stri
 
 async function listToolNames(): Promise<string[]> {
   const tools = await db.tools.toArray();
-  return tools.map((t) => t.name).sort();
+  const contributed = await db.skillTools.where('source').equals('contributed').toArray();
+  return [...tools.map((t) => t.name), ...contributed.map((binding) => binding.toolName)].sort();
 }
 
 /** 根据会话与当前发言人获取已启用的工具列表（NPC 会话取 associatedId，群聊取当前发言人 NPC） */

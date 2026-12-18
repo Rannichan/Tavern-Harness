@@ -64,6 +64,7 @@ import {
   buildAvailableSkillsPrompt,
   createSkillTaskState,
   discoverableSkills,
+  getLoadedSkillTools,
   inspectGitHubSkillSource,
   installInspectedSkill,
   listInstalledSkills,
@@ -2327,6 +2328,7 @@ async function performAssistantTurn(
     if (knowledgeEnabled) tools.push(CHARACTER_BOOK_TOOL);
     if (useStore.getState().settings?.nsfwMode === true) tools.push(PERFORMANCE_GUIDANCE_TOOL);
     if (tavernKeeperTask) tools.push(LOAD_SKILL_TOOL, INSTALL_SKILL_TOOL);
+    tools.push(...await getLoadedSkillTools(new Set(skillTaskState.loaded.keys())));
 
     const request = buildChatRequest({
       model,
@@ -2682,6 +2684,7 @@ async function performAssistantTurn(
                 installedSkills = [...installedSkills.filter((skill) => skill.qualifiedName !== installed.qualifiedName), installed];
                 return `OK: Installed Skill '${installed.qualifiedName}' in disabled state.`;
               } : undefined,
+              loadedSkillNames: new Set(skillTaskState.loaded.keys()),
               requestConfirmation: (req) => requestGeneratedToolConfirmation(sessionId, req),
             });
           }
