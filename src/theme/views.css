@@ -366,12 +366,27 @@
   flex-direction: column;
   gap: 12px;
 }
-.skills-toolbar {
+.workshop-section-toolbar {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
+  min-height: 30px;
+  margin-bottom: 12px;
 }
+
+.workshop-section-toolbar > .group-label {
+  flex: 0 1 360px;
+  min-width: 0;
+  margin: 0;
+}
+
+.workshop-section-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .skills-hint,
 .skill-description {
   color: var(--text-secondary);

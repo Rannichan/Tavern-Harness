@@ -23,6 +23,7 @@ export function SkillsManager() {
   const [skills, setSkills] = useState<SkillRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyName, setBusyName] = useState<string | null>(null);
+  const [showFileChooser, setShowFileChooser] = useState(false);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [updateInspection, setUpdateInspection] = useState<Awaited<ReturnType<typeof checkSkillUpdate>> | null>(null);
   const [details, setDetails] = useState<SkillRecord | null>(null);
@@ -109,15 +110,15 @@ export function SkillsManager() {
 
   return (
     <div className="skills-manager">
-      <div className="skills-toolbar">
-        <div>
-          <div className="group-label">{t('workshop.skillsInstalled', { n: skills.length })}</div>
-          <div className="skills-hint">{t('workshop.skillsHint')}</div>
+      <div className="workshop-section-toolbar">
+        <div className="group-label">{t('workshop.skillsInstalled', { n: skills.length })}</div>
+        <div className="workshop-section-actions">
+          <button className="btn btn-primary btn-sm" onClick={() => setShowFileChooser(true)} disabled={busyName != null}>
+            <Icon name="plus" size={13} /> {t('workshop.installSkill')}
+          </button>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={() => fileRef.current?.click()} disabled={busyName != null}>
-          <Icon name="plus" size={13} /> {t('workshop.installSkill')}
-        </button>
       </div>
+      <div className="skills-hint">{t('workshop.skillsHint')}</div>
       <input
         ref={fileRef}
         type="file"
@@ -125,7 +126,10 @@ export function SkillsManager() {
         hidden
         onChange={(event) => {
           const file = event.target.files?.[0];
-          if (file) void inspectFile(file);
+          if (file) {
+            setShowFileChooser(false);
+            void inspectFile(file);
+          }
           event.target.value = '';
         }}
       />
@@ -187,6 +191,13 @@ export function SkillsManager() {
         </div>
       )}
 
+      {showFileChooser && (
+        <SkillFileChooserDialog
+          busy={busyName != null}
+          onCancel={() => setShowFileChooser(false)}
+          onChoose={() => fileRef.current?.click()}
+        />
+      )}
       {inspection && (
         <SkillInspectionDialog
           inspection={inspection}
@@ -235,6 +246,41 @@ function permissions(skill: SkillRecord): string[] {
   } catch {
     return [];
   }
+}
+
+function SkillFileChooserDialog({ busy, onCancel, onChoose }: {
+  busy: boolean;
+  onCancel: () => void;
+  onChoose: () => void;
+}) {
+  const t = useT();
+  return (
+    <Modal onClose={onCancel} size="compact">
+      <div className="modal-head">
+        <span className="typo-dialog-title dialog-title-inline">
+          <Icon name="import" size={15} /> {t('workshop.skillChooseFileTitle')}
+        </span>
+        <button className="icon-btn" onClick={onCancel}><Icon name="x" /></button>
+      </div>
+      <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <button
+          className="btn gameplay-file-btn"
+          onClick={onChoose}
+          disabled={busy}
+          style={{ justifyContent: 'center', padding: '14px 12px' }}
+        >
+          <Icon name="file" size={14} /> {t('workshop.skillChooseFile')}
+        </button>
+        <div className="gameplay-summary">{t('workshop.skillChooseFileSummary')}</div>
+      </div>
+      <div className="modal-foot">
+        <button className="btn" onClick={onCancel}>{t('common.cancel')}</button>
+        <button className="btn btn-primary" disabled={busy} onClick={onChoose}>
+          <Icon name="import" size={13} /> {t('workshop.skillChooseFileAction')}
+        </button>
+      </div>
+    </Modal>
+  );
 }
 
 function SkillInspectionDialog({ inspection, busy, onCancel, onInstall }: {

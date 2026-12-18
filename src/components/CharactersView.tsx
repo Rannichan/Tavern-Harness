@@ -220,9 +220,9 @@ function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; o
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <span className="group-label" style={{ margin: 0 }}>{t('workshop.charCount', { n: npcs.length })}</span>
-        <div style={{ display: 'flex', gap: 8 }}>
+      <div className="workshop-section-toolbar">
+        <span className="group-label">{t('workshop.charCount', { n: npcs.length })}</span>
+        <div className="workshop-section-actions">
           <button
             data-manual-two-target="new-character"
             className="btn btn-sm"
@@ -686,9 +686,9 @@ function WorldBookList({ books, onChanged }: {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <span className="group-label" style={{ margin: 0 }}>{t('workshop.wbCount', { n: books.length })}</span>
-        <div style={{ display: 'flex', gap: 8 }}>
+      <div className="workshop-section-toolbar">
+        <span className="group-label">{t('workshop.wbCount', { n: books.length })}</span>
+        <div className="workshop-section-actions">
           <button className="btn btn-sm" onClick={() => openEditor({ name: '', content: '', imageUri: null, createdAt: Date.now() })}>
             <Icon name="plus" size={13} /> {t('workshop.newWb')}
           </button>
@@ -1067,14 +1067,6 @@ function ToolRecordList() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <div className="tool-sort-hint">
-          <Icon name="sort" size={12} /> {t('workshop.sortHint')}
-        </div>
-        <button data-manual-three-target="import-tool" className="btn btn-primary btn-sm" onClick={() => importRef.current?.click()} title={t('workshop.importToolRecordTip')}>
-          <Icon name="import" size={12} /> {t('workshop.importToolRecord')}
-        </button>
-      </div>
       <input
         ref={importRef}
         type="file"
@@ -1088,12 +1080,21 @@ function ToolRecordList() {
       />
       {groupConfig.map((g) => (
         <div key={g.key} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span
-            className="group-label"
-            data-manual-three-target={g.key === 'custom' ? 'custom-tools' : 'builtin-tools'}
-          >
-            {t(g.labelKey, { n: g.items.length })}
-          </span>
+          <div className="workshop-section-toolbar">
+            <span
+              className="group-label"
+              data-manual-three-target={g.key === 'custom' ? 'custom-tools' : 'builtin-tools'}
+            >
+              {t(g.labelKey, { n: g.items.length })}
+            </span>
+            {g.key === 'custom' && (
+              <div className="workshop-section-actions">
+                <button data-manual-three-target="import-tool" className="btn btn-primary btn-sm" onClick={() => importRef.current?.click()} title={t('workshop.importToolRecordTip')}>
+                  <Icon name="import" size={12} /> {t('workshop.importToolRecord')}
+                </button>
+              </div>
+            )}
+          </div>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={g.items.map((x) => x.name)} strategy={verticalListSortingStrategy}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
