@@ -1,7 +1,7 @@
 import { persistenceRequest } from '../../db/database';
 import type { SkillActivationMode, SkillRecord } from '../../types/models';
 
-interface SkillInspectionResponse {
+export interface SkillInspectionResponse {
   inspectionId: string;
   expiresAt: number;
   qualifiedName: string;
@@ -22,6 +22,9 @@ interface SkillInspectionResponse {
   totalSize: number;
   integrityHash: string;
   warnings: string[];
+  sourceUri: string | null;
+  sourceRevision: string | null;
+  sourceType: 'local' | 'git';
 }
 
 function request<T>(path: string, body: Record<string, unknown> = {}): Promise<T> {
@@ -30,6 +33,11 @@ function request<T>(path: string, body: Record<string, unknown> = {}): Promise<T
 
 export async function inspectSkillMarkdownSource(content: string): Promise<SkillInspectionResponse> {
   const payload = await request<{ inspection: SkillInspectionResponse }>('inspect', { source: { type: 'markdown', content } });
+  return payload.inspection;
+}
+
+export async function inspectGitHubSkillSource(source: string): Promise<SkillInspectionResponse> {
+  const payload = await request<{ inspection: SkillInspectionResponse }>('inspect', { source: { type: 'github', source } });
   return payload.inspection;
 }
 

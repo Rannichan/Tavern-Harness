@@ -451,7 +451,7 @@ export interface ToolConfirmationRequest {
   message: string;
   inlineCode?: string;
   argsJson: string;
-  kind?: 'tool' | 'limit';
+  kind?: 'tool' | 'limit' | 'skill_install';
 }
 
 export interface GeneratedToolExecution {

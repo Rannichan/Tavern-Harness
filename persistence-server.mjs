@@ -430,7 +430,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (pathname === '/skills/inspect') {
-      json(res, 200, { ok: true, inspection: inspectSkillSource(body.source) });
+      json(res, 200, { ok: true, inspection: await inspectSkillSource(body.source) });
       return;
     }
     if (pathname === '/skills/list') {
@@ -462,7 +462,7 @@ const server = createServer(async (req, res) => {
         json(res, 409, { ok: false, message: 'A Skill with this qualifiedName is already installed' });
         return;
       }
-      const prepared = await prepareSkillInstall(dataDir, inspection, typeof body.sourceUri === 'string' ? body.sourceUri : null);
+      const prepared = await prepareSkillInstall(dataDir, inspection);
       const skillId = allocateNumericRecordId('skills');
       const bindingIds = prepared.toolBindings.map(() => allocateNumericRecordId('skillTools'));
       try {

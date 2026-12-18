@@ -21,6 +21,7 @@ import {
   ToolConfirmationRequest,
   WorldBook,
   NpcCharacter,
+  SkillRecord,
   ToolRecord,
 } from '../types/models';
 import { streamChatCompletions, buildChatRequest, summarizeContext } from '../core/openai';
@@ -51,6 +52,8 @@ import {
   MAX_TOOL_CALLS_PER_TURN,
   NEW_TOPIC_MARKER,
   PERFORMANCE_GUIDANCE_PENDING_MARKER,
+  INSTALL_SKILL_TOOL,
+  INSTALL_SKILL_TOOL_NAME,
   LOAD_SKILL_TOOL,
   LOAD_SKILL_TOOL_NAME,
   PERFORMANCE_GUIDANCE_TOOL,
@@ -61,8 +64,12 @@ import {
   buildAvailableSkillsPrompt,
   createSkillTaskState,
   discoverableSkills,
+  inspectGitHubSkillSource,
+  installInspectedSkill,
+  listInstalledSkills,
   loadInstalledSkillContent,
   loadSkillIntoTask,
+  updateInstalledSkill,
 } from '../core/skills';
 import { CHARACTER_BOOK_TOOL, hasUsableCharacterBook, injectCharacterBookToolContext, mergeCharacterBooks } from '../core/characterBook';
 import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir } from '../core/tools/generatedToolExecutor';
@@ -491,7 +498,7 @@ export const useStore = create<AppState>((set, get) => ({
     }
     set({ settings: next });
     const pending = get().pendingConfirmation;
-    if (next.yoloMode === true && pending && pending.kind !== 'limit') {
+    if (next.yoloMode === true && pending && pending.kind !== 'limit' && pending.kind !== 'skill_install') {
       get().resolveConfirmation(true);
     }
     if (partial.language !== undefined) {
@@ -722,9 +729,10 @@ export const useStore = create<AppState>((set, get) => ({
     }
 
     // 魔法命令（有附件时不生效）
-    const cmd = parseMagicCommand(text, attachments.length > 0, session.mode, nsfwEnabled);
+    const commandNpc = session.mode === 'NPC' && session.associatedId != null ? await db.npcs.get(session.associatedId) : null;
+    const cmd = parseMagicCommand(text, attachments.length > 0, session.mode, nsfwEnabled, commandNpc != null && isTavernKeeper(commandNpc));
     if (cmd) {
-      await handleMagicCommand(session, cmd.text);
+      await handleMagicCommand(session, cmd.text, cmd.name);
       await get().refreshSessions();
       return;
     }
@@ -1673,7 +1681,39 @@ function pickGreetingSpeakerId(
   return null;
 }
 
-async function handleMagicCommand(session: ChatSession, cmd: string): Promise<void> {
+async function handleMagicCommand(session: ChatSession, cmd: string, skillName?: string): Promise<void> {
+  if (cmd.startsWith('/skill')) {
+    const skills = await listInstalledSkills();
+    if (cmd === '/skill list') {
+      const summary = skills.length > 0
+        ? skills.map((skill) => `${skill.qualifiedName} · v${skill.version} · ${skill.enabled ? skill.activationMode : 'disabled'}`).join('\n')
+        : translate('chat.skillListEmpty');
+      useStore.getState().addToast(summary);
+      return;
+    }
+    const skill = skills.find((candidate) => candidate.qualifiedName === skillName || candidate.name === skillName);
+    if (!skill) {
+      useStore.getState().addToast(translate('chat.skillNotFound', { name: skillName ?? '' }), 'error');
+      return;
+    }
+    if (cmd === '/skill info') {
+      useStore.getState().addToast(`${skill.qualifiedName} · v${skill.version} · ${skill.description}`);
+      return;
+    }
+    if (cmd === '/skill disable') {
+      await updateInstalledSkill(skill.qualifiedName, { enabled: false, activationMode: 'disabled' });
+      useStore.getState().addToast(translate('chat.skillDisabled', { name: skill.qualifiedName }));
+      return;
+    }
+    if (!skill.enabled || skill.activationMode === 'disabled') {
+      useStore.getState().addToast(translate('chat.skillNotEnabled', { name: skill.qualifiedName }), 'error');
+      return;
+    }
+    const loaded = await loadInstalledSkillContent(skill.qualifiedName);
+    useStore.getState().addToast(translate('chat.skillUseReady', { name: skill.qualifiedName }));
+    await runConversationLoop(session, false, loaded);
+    return;
+  }
   if (cmd === '/new') {
     const marker: ChatMessage = {
       sessionId: session.id!,
@@ -1777,13 +1817,17 @@ function hasPerformanceGuidanceMarkerForReply(messages: ChatMessage[], reply: Ch
 
 /** 对话主循环：NPC / STANDARD 直接回复；GROUP 依队列轮转。
  * 返回该轮生成结果（供「重新生成」失败回退判断）。 */
-async function runConversationLoop(session: ChatSession, forcePerformanceGuidance = false): Promise<TurnResult> {
+async function runConversationLoop(
+  session: ChatSession,
+  forcePerformanceGuidance = false,
+  requestedSkill?: { skill: SkillRecord; content: string },
+): Promise<TurnResult> {
   if (session.mode === 'STANDARD') {
     return streamAssistantTurn(session, null, null, undefined, null, forcePerformanceGuidance);
   } else if (session.mode === 'NPC') {
     const npc = session.associatedId ? await db.npcs.get(session.associatedId) : null;
     if (npc) {
-      return streamAssistantTurn(session, npc, session.associatedId, undefined, null, forcePerformanceGuidance);
+      return streamAssistantTurn(session, npc, session.associatedId, undefined, null, forcePerformanceGuidance, requestedSkill);
     }
     return 'failed';
   } else if (session.mode === 'GROUP') {
@@ -2104,10 +2148,11 @@ async function streamAssistantTurn(
   participant?: ChatParticipant,
   turnLoopIndex: number | null = null,
   forcePerformanceGuidance = false,
+  requestedSkill?: { skill: SkillRecord; content: string },
 ): Promise<TurnResult> {
   const sessionId = session.id!;
   try {
-    return await performAssistantTurn(session, npc, participantId, participant, turnLoopIndex, forcePerformanceGuidance);
+    return await performAssistantTurn(session, npc, participantId, participant, turnLoopIndex, forcePerformanceGuidance, requestedSkill);
   } catch (error) {
     console.error('Assistant turn failed unexpectedly', error);
     useStore.getState().addToast(
@@ -2127,6 +2172,7 @@ async function performAssistantTurn(
   participant?: ChatParticipant,
   turnLoopIndex: number | null = null,
   forcePerformanceGuidance = false,
+  requestedSkill?: { skill: SkillRecord; content: string },
 ): Promise<TurnResult> {
   const settings = useStore.getState().settings;
   if (!settings) return 'failed';
@@ -2164,6 +2210,9 @@ async function performAssistantTurn(
   const tavernKeeperTask = session.mode === 'NPC' && npc != null && isTavernKeeper(npc);
   const skillTaskState = createSkillTaskState();
   let installedSkills = tavernKeeperTask ? await db.skills.toArray() : [];
+  let requestedSkillContext = requestedSkill && tavernKeeperTask
+    ? loadSkillIntoTask(skillTaskState, requestedSkill.skill, requestedSkill.content)
+    : null;
   let ephemeralPerformanceGuidance: NetworkMessage[] = forcePerformanceGuidance
     ? performanceGuidanceMessages(session)
     : [];
@@ -2251,6 +2300,7 @@ async function performAssistantTurn(
     if (tavernKeeperTask) {
       const catalog = buildAvailableSkillsPrompt(discoverableSkills(installedSkills, new Set(skillTaskState.loaded.keys())));
       if (catalog) systemPrompt += `\n\n${catalog}`;
+      if (requestedSkillContext?.ok) systemPrompt += `\n\n${requestedSkillContext.output}`;
     }
     nmessages.unshift({ role: 'system', content: systemPrompt });
 
@@ -2271,11 +2321,12 @@ async function performAssistantTurn(
       .filter((tool) =>
         tool.function.name !== CHARACTER_BOOK_TOOL.function.name &&
         tool.function.name !== PERFORMANCE_GUIDANCE_TOOL_NAME &&
-        tool.function.name !== LOAD_SKILL_TOOL_NAME
+        tool.function.name !== LOAD_SKILL_TOOL_NAME &&
+        tool.function.name !== INSTALL_SKILL_TOOL_NAME
       );
     if (knowledgeEnabled) tools.push(CHARACTER_BOOK_TOOL);
     if (useStore.getState().settings?.nsfwMode === true) tools.push(PERFORMANCE_GUIDANCE_TOOL);
-    if (tavernKeeperTask) tools.push(LOAD_SKILL_TOOL);
+    if (tavernKeeperTask) tools.push(LOAD_SKILL_TOOL, INSTALL_SKILL_TOOL);
 
     const request = buildChatRequest({
       model,
@@ -2609,6 +2660,27 @@ async function performAssistantTurn(
                   installedSkills = installedSkills.map((skill) => skill.qualifiedName === qualifiedName ? loaded.skill : skill);
                 }
                 return outcome.output;
+              } : undefined,
+              installSkill: tavernKeeperTask ? async (source) => {
+                const inspection = await inspectGitHubSkillSource(source);
+                const approved = await requestGeneratedToolConfirmation(sessionId, {
+                  sessionId,
+                  toolName: INSTALL_SKILL_TOOL_NAME,
+                  title: translate('confirm.skillInstallTitle', { name: inspection.metadata.displayName || inspection.metadata.name }),
+                  message: translate('confirm.skillInstallMessage', {
+                    source: inspection.sourceUri || source,
+                    version: inspection.metadata.version,
+                    permissions: inspection.permissions.join(', ') || translate('workshop.skillNone'),
+                    files: inspection.files.length,
+                    hash: inspection.integrityHash,
+                  }),
+                  argsJson: JSON.stringify({ source }),
+                  kind: 'skill_install',
+                });
+                if (!approved) return 'CANCELLED: user rejected Skill installation';
+                const installed = await installInspectedSkill(inspection);
+                installedSkills = [...installedSkills.filter((skill) => skill.qualifiedName !== installed.qualifiedName), installed];
+                return `OK: Installed Skill '${installed.qualifiedName}' in disabled state.`;
               } : undefined,
               requestConfirmation: (req) => requestGeneratedToolConfirmation(sessionId, req),
             });
@@ -2992,7 +3064,7 @@ async function continueRegeneratedGroupLoop(
 
 /** 工具确认在 YOLO 模式下自动批准；执行限额仍挂起等待用户应答。 */
 function suspendConfirmation(req: ToolConfirmationRequest): Promise<boolean> {
-  if (req.kind !== 'limit' && useStore.getState().settings?.yoloMode === true) {
+  if (req.kind !== 'limit' && req.kind !== 'skill_install' && useStore.getState().settings?.yoloMode === true) {
     return Promise.resolve(true);
   }
   return new Promise((resolve) => {

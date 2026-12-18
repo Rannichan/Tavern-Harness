@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { assertQualifiedName, ensureSkillsRoot, managedSkillPath } from './paths.mjs';
 import { inspectSingleSkillMarkdown, SkillServiceError } from './validator.mjs';
+import { fetchGitHubSkillMarkdown } from './source.mjs';
 
 const INSPECTION_TTL_MS = 10 * 60 * 1000;
 const inspections = new Map();
@@ -16,12 +17,29 @@ function cleanupInspections(now = Date.now()) {
   for (const [id, inspection] of inspections) if (inspection.expiresAt <= now) inspections.delete(id);
 }
 
-export function inspectSkillSource(source) {
+export async function inspectSkillSource(source) {
   cleanupInspections();
-  if (!source || typeof source !== 'object' || source.type !== 'markdown' || typeof source.content !== 'string') {
-    throw new SkillServiceError('INVALID_SOURCE', 'Phase 2 accepts a single SKILL.md source');
+  if (!source || typeof source !== 'object') throw new SkillServiceError('INVALID_SOURCE', 'A structured Skill source is required');
+  let content;
+  let sourceUri = null;
+  let sourceRevision = null;
+  let sourceType = 'local';
+  if (source.type === 'markdown' && typeof source.content === 'string') {
+    content = source.content;
+  } else if (source.type === 'github' && typeof source.source === 'string') {
+    const fetched = await fetchGitHubSkillMarkdown(source.source);
+    content = fetched.content;
+    sourceUri = fetched.sourceUri;
+    sourceRevision = fetched.sourceRevision;
+    sourceType = 'git';
+  } else {
+    throw new SkillServiceError('INVALID_SOURCE', 'Use one markdown or GitHub Skill source');
   }
-  const inspection = inspectSingleSkillMarkdown(source.content);
+  const parsedInspection = inspectSingleSkillMarkdown(content);
+  const qualifiedName = sourceType === 'git'
+    ? `${new URL(sourceUri).hostname}/${new URL(sourceUri).pathname.split('/').filter(Boolean).slice(0, 2).join('/')}/${parsedInspection.metadata.name}`
+    : parsedInspection.qualifiedName;
+  const inspection = { ...parsedInspection, qualifiedName, sourceUri, sourceRevision, sourceType };
   const entry = {
     id: randomBytes(24).toString('base64url'),
     expiresAt: Date.now() + INSPECTION_TTL_MS,
@@ -54,7 +72,7 @@ async function writeManagedSkill(tempPath, inspection, sourceUri, now) {
   }, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' });
 }
 
-export async function prepareSkillInstall(dataDir, inspection, sourceUri = null) {
+export async function prepareSkillInstall(dataDir, inspection, sourceUri = inspection.sourceUri ?? null) {
   const qualifiedName = assertQualifiedName(inspection.qualifiedName);
   const root = ensureSkillsRoot(dataDir);
   const finalPath = managedSkillPath(dataDir, qualifiedName);
@@ -82,9 +100,9 @@ export async function prepareSkillInstall(dataDir, inspection, sourceUri = null)
       displayName: inspection.metadata.displayName || inspection.metadata.name,
       description: inspection.metadata.description,
       version: inspection.metadata.version,
-      sourceType: 'local',
+      sourceType: inspection.sourceType ?? 'local',
       sourceUri,
-      sourceRevision: null,
+      sourceRevision: inspection.sourceRevision ?? null,
       installPath: basename(finalPath),
       manifestJson: JSON.stringify(inspection.manifest),
       permissionsJson: JSON.stringify(inspection.permissions),

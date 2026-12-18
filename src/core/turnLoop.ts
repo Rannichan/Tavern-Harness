@@ -13,24 +13,35 @@ interface MagicCommand {
 
 export interface ParsedMagicCommand {
   text: string;
+  name?: string;
 }
 
 const MAGIC_COMMANDS: MagicCommand[] = [
   { text: '/new', description: '' },
   { text: '/pass', description: '' },
   { text: '/nsfw', description: '' },
+  { text: '/skill list', description: '' },
+  { text: '/skill use', description: '' },
+  { text: '/skill info', description: '' },
+  { text: '/skill disable', description: '' },
 ];
 
-export function supportedMagicCommandTexts(mode: ChatSession['mode'], nsfwEnabled = true): string[] {
+export function supportedMagicCommandTexts(mode: ChatSession['mode'], nsfwEnabled = true, tavernKeeper = false): string[] {
   const commands = mode === 'GROUP' ? ['/new', '/pass'] : ['/new'];
-  return nsfwEnabled ? [...commands, '/nsfw'] : commands;
+  if (nsfwEnabled) commands.push('/nsfw');
+  if (tavernKeeper) commands.push('/skill list', '/skill use', '/skill info', '/skill disable');
+  return commands;
 }
 
 /** 获取命令描述（每次读取当前语言） */
 function commandDescription(text: string): string {
   if (text === '/new') return translate('chat.cmdNew');
   if (text === '/pass') return translate('chat.cmdPass');
-  return translate('chat.cmdNsfw');
+  if (text === '/nsfw') return translate('chat.cmdNsfw');
+  if (text === '/skill list') return translate('chat.cmdSkillList');
+  if (text === '/skill use') return translate('chat.cmdSkillUse');
+  if (text === '/skill info') return translate('chat.cmdSkillInfo');
+  return translate('chat.cmdSkillDisable');
 }
 
 /** 精确匹配当前会话支持的魔法命令（有附件时不生效）。 */
@@ -39,17 +50,21 @@ export function parseMagicCommand(
   hasAttachments: boolean,
   mode?: ChatSession['mode'],
   nsfwEnabled = true,
+  tavernKeeper = false,
 ): ParsedMagicCommand | null {
   if (hasAttachments) return null;
   const trimmed = text.trim();
-  const supported = mode ? supportedMagicCommandTexts(mode, nsfwEnabled) : MAGIC_COMMANDS.map((command) => command.text);
-  const cmd = MAGIC_COMMANDS.find((candidate) => candidate.text === trimmed && supported.includes(candidate.text));
-  return cmd ? { text: cmd.text } : null;
+  const supported = mode ? supportedMagicCommandTexts(mode, nsfwEnabled, tavernKeeper) : MAGIC_COMMANDS.map((command) => command.text);
+  if (supported.includes(trimmed)) return { text: trimmed };
+  const match = /^\/skill\s+(use|info|disable)\s+(\S+)$/i.exec(trimmed);
+  if (!match) return null;
+  const command = `/skill ${match[1].toLowerCase()}`;
+  return supported.includes(command) ? { text: command, name: match[2] } : null;
 }
 
-export function suggestMagicCommands(input: string, mode?: ChatSession['mode'], nsfwEnabled = true): MagicCommand[] {
+export function suggestMagicCommands(input: string, mode?: ChatSession['mode'], nsfwEnabled = true, tavernKeeper = false): MagicCommand[] {
   if (!input.startsWith('/') || input.includes('\n')) return [];
-  const supported = mode ? supportedMagicCommandTexts(mode, nsfwEnabled) : MAGIC_COMMANDS.map((command) => command.text);
+  const supported = mode ? supportedMagicCommandTexts(mode, nsfwEnabled, tavernKeeper) : MAGIC_COMMANDS.map((command) => command.text);
   return MAGIC_COMMANDS.filter((c) => supported.includes(c.text) && c.text.startsWith(input)).map((c) => ({
     text: c.text,
     description: commandDescription(c.text),

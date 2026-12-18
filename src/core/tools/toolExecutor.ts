@@ -17,6 +17,7 @@ import type {
 import {
   ALL_BUILTIN_TOOL_NAMES,
   BUILTIN_TOOL_NAMES,
+  INSTALL_SKILL_TOOL_NAME,
   LOAD_SKILL_TOOL_NAME,
   PERFORMANCE_GUIDANCE_TOOL_NAME,
 } from '../toolDefinitions';
@@ -44,7 +45,7 @@ import {
 type ToolRoute = 'NATIVE' | 'STANDARD' | 'BLOCKED';
 
 function routeFor(tool: ToolRecord | null, toolName: string): ToolRoute {
-  if (toolName === PERFORMANCE_GUIDANCE_TOOL_NAME || toolName === LOAD_SKILL_TOOL_NAME) return 'NATIVE';
+  if (toolName === PERFORMANCE_GUIDANCE_TOOL_NAME || toolName === LOAD_SKILL_TOOL_NAME || toolName === INSTALL_SKILL_TOOL_NAME) return 'NATIVE';
   // 生成式工具（非内置）永远不可进入原生路由，即使重用内置名字
   if (tool && !tool.isBuiltIn) return 'STANDARD';
   if (tool && (BUILTIN_TOOL_NAMES as readonly string[]).includes(tool.name)) return 'NATIVE';
@@ -57,6 +58,8 @@ interface ToolExecutionContext {
   npcId: number | null;
   /** 当前任务链的 Skill 加载器；只有酒馆老板请求会提供。 */
   loadSkill?: (qualifiedName: string) => Promise<string>;
+  /** Skill 安装检查与确认链路；只有酒馆老板请求会提供。 */
+  installSkill?: (source: string) => Promise<string>;
   /** 用户确认回调：返回 Promise<boolean> */
   requestConfirmation: (req: ToolConfirmationRequest) => Promise<boolean>;
 }
@@ -71,7 +74,8 @@ export async function executeToolCall(
   argsJson: string,
   ctx: ToolExecutionContext
 ): Promise<string> {
-  const tool = await db.tools.where('name').equals(toolName).first();
+  const syntheticNative = [PERFORMANCE_GUIDANCE_TOOL_NAME, LOAD_SKILL_TOOL_NAME, INSTALL_SKILL_TOOL_NAME].includes(toolName);
+  const tool = syntheticNative ? null : await db.tools.where('name').equals(toolName).first();
   const toolRecord = tool ?? null;
   const route = routeFor(toolRecord, toolName);
 
@@ -145,6 +149,13 @@ async function runNativeTool(
       if (!name) return 'ERROR: Missing Skill name';
       if (!ctx.loadSkill) return 'ERROR: load_skill is unavailable for this character or task.';
       return ctx.loadSkill(name);
+    }
+    case INSTALL_SKILL_TOOL_NAME: {
+      if (Object.keys(args).length !== 1 || typeof args.source !== 'string' || !args.source) {
+        return 'ERROR: install_skill accepts exactly one string source.';
+      }
+      if (!ctx.installSkill) return 'ERROR: install_skill is unavailable for this character or task.';
+      return ctx.installSkill(args.source);
     }
     case 'roll_dice': {
       const expr = String(args.expression ?? '');

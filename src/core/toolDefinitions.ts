@@ -8,6 +8,7 @@ export const NEW_TOPIC_MARKER = '开始新话题';
 export const PERFORMANCE_GUIDANCE_PENDING_MARKER = '下一条消息将注入演出指导';
 export const PERFORMANCE_GUIDANCE_TOOL_NAME = 'performance_guidance';
 export const LOAD_SKILL_TOOL_NAME = 'load_skill';
+export const INSTALL_SKILL_TOOL_NAME = 'install_skill';
 
 export const PERFORMANCE_GUIDANCE_TOOL: ChatCompletionTool = {
   type: 'function',
@@ -33,6 +34,22 @@ export const LOAD_SKILL_TOOL: ChatCompletionTool = {
         name: { type: 'string', minLength: 1, maxLength: 255, description: 'Exact qualified Skill name from available_skills.' },
       },
       required: ['name'],
+      additionalProperties: false,
+    },
+  },
+};
+
+export const INSTALL_SKILL_TOOL: ChatCompletionTool = {
+  type: 'function',
+  function: {
+    name: INSTALL_SKILL_TOOL_NAME,
+    description: 'Inspect one explicit public GitHub Skill source and ask the user to approve installation. Never pass commands or installation options.',
+    parameters: {
+      type: 'object',
+      properties: {
+        source: { type: 'string', minLength: 3, maxLength: 2048, description: 'One public GitHub HTTPS URL or owner/repo[/subdirectory] source.' },
+      },
+      required: ['source'],
       additionalProperties: false,
     },
   },

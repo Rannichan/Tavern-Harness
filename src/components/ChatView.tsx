@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type UIEvent } from 'react';
 import { useStore } from '../store/store';
-import { db } from '../db/database';
+import { db, isTavernKeeper } from '../db/database';
 import { type ChatMessage, type ChatParticipant, type ChatSession, type ContextCompression, type ToolCallRecord, displayModelName } from '../types/models';
 import { Avatar, Icon, Markdown, Collapse, Modal, AttachCard } from './shared';
 import { FileDisplayViewButton, parseStoredDisplayRef } from './FileDisplayModal';
@@ -813,6 +813,8 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
   const streaming = useStore((s) => s.streaming.sessionId != null);
   const stopStreaming = useStore((s) => s.stopStreaming);
   const session = useStore((s) => s.sessions.find((x) => x.id === sessionId));
+  const commandNpc = useStore((s) => session?.associatedId != null ? s.npcs.find((npc) => npc.id === session.associatedId) : undefined);
+  const tavernKeeper = session?.mode === 'NPC' && commandNpc != null && isTavernKeeper(commandNpc);
   const providers = useStore((s) => s.providers);
   const defaultModel = useStore((s) => s.settings?.defaultModel?.trim() || '');
   const defaultProviderId = useStore((s) => s.settings?.defaultProviderId ?? null);
@@ -824,7 +826,7 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
   const displayedModelName = defaultModel ? displayModelName(providers, defaultModel, defaultProviderId) : t('chat.chooseModel');
   const composerPlaceholder = session?.mode === 'GROUP' ? t('chat.phGroup') : t('chat.phSingle');
   const magicCommandHint = session
-    ? t('chat.hintMagicCommands', { commands: supportedMagicCommandTexts(session.mode, nsfwEnabled).join(' · ') })
+    ? t('chat.hintMagicCommands', { commands: supportedMagicCommandTexts(session.mode, nsfwEnabled, tavernKeeper).join(' · ') })
     : '';
 
   useLayoutEffect(() => {
@@ -1067,8 +1069,8 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
 
   // 输入区 / 魔法指令自动补全候选 + 键盘选中项（列表缩短时自动收敛）
   const cmdCandidates = useMemo(
-    () => suggestMagicCommands(text, session?.mode, nsfwEnabled),
-    [text, session?.mode, nsfwEnabled],
+    () => suggestMagicCommands(text, session?.mode, nsfwEnabled, tavernKeeper),
+    [text, session?.mode, nsfwEnabled, tavernKeeper],
   );
   const cmdIdx = Math.min(activeCmdIdx, Math.max(0, cmdCandidates.length - 1));
 
