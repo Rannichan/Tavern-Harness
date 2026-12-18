@@ -60,6 +60,14 @@ async function fetchJson(url, timeoutMs) {
   return response.json();
 }
 
+async function resolveCommitSha(owner, repo, ref, timeoutMs) {
+  const commit = await fetchJson(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(ref)}`, timeoutMs);
+  if (typeof commit.sha !== 'string' || !/^[0-9a-f]{40}$/i.test(commit.sha)) {
+    throw new SkillServiceError('SKILL_SOURCE_FETCH_FAILED', 'GitHub did not return a valid commit SHA', 502);
+  }
+  return commit.sha.toLowerCase();
+}
+
 export async function fetchGitHubSkillMarkdown(input, options = {}) {
   const normalized = normalizeGitHubSkillSource(input);
   const timeoutMs = options.timeoutMs ?? 10_000;
@@ -71,8 +79,9 @@ export async function fetchGitHubSkillMarkdown(input, options = {}) {
     }
     ref = repository.default_branch;
   }
+  const commitSha = await resolveCommitSha(normalized.owner, normalized.repo, ref, timeoutMs);
   const path = [normalized.subdirectory, 'SKILL.md'].filter(Boolean).join('/');
-  const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(normalized.owner)}/${encodeURIComponent(normalized.repo)}/${encodeURIComponent(ref)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+  const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(normalized.owner)}/${encodeURIComponent(normalized.repo)}/${commitSha}/${path.split('/').map(encodeURIComponent).join('/')}`;
   const response = await fetch(rawUrl, { redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
   if (!response.ok) throw new SkillServiceError('SKILL_SOURCE_FETCH_FAILED', `Unable to read SKILL.md from GitHub (${response.status})`, response.status === 404 ? 404 : 502);
   const declaredLength = Number(response.headers.get('content-length') || 0);
@@ -82,6 +91,6 @@ export async function fetchGitHubSkillMarkdown(input, options = {}) {
   return {
     content,
     sourceUri: `https://${GITHUB_HOST}/${normalized.owner}/${normalized.repo}${normalized.subdirectory ? `/tree/${ref}/${normalized.subdirectory}` : ''}`,
-    sourceRevision: ref,
+    sourceRevision: commitSha,
   };
 }

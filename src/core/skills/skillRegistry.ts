@@ -64,6 +64,29 @@ export async function loadInstalledSkillContent(qualifiedName: string): Promise<
   return request<{ skill: SkillRecord; content: string }>('content', { qualifiedName });
 }
 
+export interface SkillUpdateInspection extends SkillInspectionResponse {
+  updateAvailable: boolean;
+  previousVersion: string;
+  previousRevision: string | null;
+  previousIntegrityHash: string;
+  permissionDiff: { added: string[]; removed: string[] };
+}
+
+export async function checkSkillUpdate(qualifiedName: string): Promise<SkillUpdateInspection> {
+  return (await request<{ inspection: SkillUpdateInspection }>('check-update', { qualifiedName })).inspection;
+}
+
+export async function applySkillUpdate(
+  qualifiedName: string,
+  inspection: Pick<SkillInspectionResponse, 'inspectionId' | 'integrityHash'>,
+): Promise<SkillRecord> {
+  return (await request<{ skill: SkillRecord }>('apply-update', {
+    qualifiedName,
+    inspectionId: inspection.inspectionId,
+    integrityHash: inspection.integrityHash,
+  })).skill;
+}
+
 export async function updateInstalledSkill(
   qualifiedName: string,
   changes: { enabled?: boolean; activationMode?: SkillActivationMode },

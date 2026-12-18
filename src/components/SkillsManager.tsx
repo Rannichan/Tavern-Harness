@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SkillActivationMode, SkillRecord } from '../types/models';
 import {
+  applySkillUpdate,
+  checkSkillUpdate,
   inspectSkillMarkdownSource,
   installInspectedSkill,
   listInstalledSkills,
@@ -22,6 +24,7 @@ export function SkillsManager() {
   const [loading, setLoading] = useState(true);
   const [busyName, setBusyName] = useState<string | null>(null);
   const [inspection, setInspection] = useState<Inspection | null>(null);
+  const [updateInspection, setUpdateInspection] = useState<Awaited<ReturnType<typeof checkSkillUpdate>> | null>(null);
   const [details, setDetails] = useState<SkillRecord | null>(null);
   const [pendingDelete, setPendingDelete] = useState<SkillRecord | null>(null);
 
@@ -59,6 +62,34 @@ export function SkillsManager() {
       addToast(t('workshop.skillInstalled', { name: installed.displayName }));
     } catch (error) {
       addToast(t('workshop.skillInstallFailed', { msg: (error as Error).message }), 'error');
+    } finally {
+      setBusyName(null);
+    }
+  };
+
+  const checkUpdate = async (skill: SkillRecord) => {
+    setBusyName(skill.qualifiedName);
+    try {
+      const checked = await checkSkillUpdate(skill.qualifiedName);
+      if (checked.updateAvailable) setUpdateInspection(checked);
+      else addToast(t('workshop.skillUpToDate', { name: skill.displayName }));
+    } catch (error) {
+      addToast(t('workshop.skillCheckUpdateFailed', { msg: (error as Error).message }), 'error');
+    } finally {
+      setBusyName(null);
+    }
+  };
+
+  const applyUpdate = async () => {
+    if (!updateInspection) return;
+    setBusyName(updateInspection.qualifiedName);
+    try {
+      const updated = await applySkillUpdate(updateInspection.qualifiedName, updateInspection);
+      setUpdateInspection(null);
+      await refresh();
+      addToast(t('workshop.skillUpdated', { name: updated.displayName, version: updated.version }));
+    } catch (error) {
+      addToast(t('workshop.skillApplyUpdateFailed', { msg: (error as Error).message }), 'error');
     } finally {
       setBusyName(null);
     }
@@ -142,6 +173,9 @@ export function SkillsManager() {
                   <option value="disabled">{t('workshop.skillModeDisabled')}</option>
                 </select>
                 <div className="skill-actions">
+                  {skill.sourceType === 'git' && (
+                    <button className="btn btn-sm" disabled={busy} onClick={() => void checkUpdate(skill)}>{t('workshop.skillCheckUpdate')}</button>
+                  )}
                   <button className="btn btn-sm" onClick={() => setDetails(skill)}>{t('workshop.skillDetails')}</button>
                   <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => setPendingDelete(skill)}>
                     <Icon name="trash" size={12} />
@@ -159,6 +193,14 @@ export function SkillsManager() {
           busy={busyName === inspection.qualifiedName}
           onCancel={() => setInspection(null)}
           onInstall={() => void install()}
+        />
+      )}
+      {updateInspection && (
+        <SkillUpdateDialog
+          inspection={updateInspection}
+          busy={busyName === updateInspection.qualifiedName}
+          onCancel={() => setUpdateInspection(null)}
+          onUpdate={() => void applyUpdate()}
         />
       )}
       {details && <SkillDetailsDialog skill={details} onClose={() => setDetails(null)} />}
@@ -233,6 +275,41 @@ function SkillInspectionDialog({ inspection, busy, onCancel, onInstall }: {
   );
 }
 
+function SkillUpdateDialog({ inspection, busy, onCancel, onUpdate }: {
+  inspection: Awaited<ReturnType<typeof checkSkillUpdate>>;
+  busy: boolean;
+  onCancel: () => void;
+  onUpdate: () => void;
+}) {
+  const t = useT();
+  return (
+    <Modal onClose={onCancel} size="wide">
+      <div className="modal-head">
+        <span className="typo-dialog-title">{t('workshop.skillUpdateReviewTitle')}</span>
+        <button className="icon-btn" onClick={onCancel}><Icon name="x" /></button>
+      </div>
+      <div className="modal-body skill-review">
+        <div className="skill-review-summary">
+          <strong>{inspection.metadata.displayName || inspection.metadata.name}</strong>
+          <span className="tag">v{inspection.previousVersion} → v{inspection.metadata.version}</span>
+        </div>
+        <dl className="skill-detail-grid">
+          <dt>{t('workshop.skillRevision')}</dt><dd className="mono">{inspection.previousRevision || '—'} → {inspection.sourceRevision || '—'}</dd>
+          <dt>{t('workshop.skillIntegrity')}</dt><dd className="mono">{inspection.previousIntegrityHash} → {inspection.integrityHash}</dd>
+          <dt>{t('workshop.skillPermissionsAdded')}</dt><dd>{inspection.permissionDiff.added.join(', ') || t('workshop.skillNone')}</dd>
+          <dt>{t('workshop.skillPermissionsRemoved')}</dt><dd>{inspection.permissionDiff.removed.join(', ') || t('workshop.skillNone')}</dd>
+          <dt>{t('workshop.skillFiles')}</dt><dd>{inspection.files.length} / {inspection.totalSize} B</dd>
+        </dl>
+        {inspection.permissionDiff.added.length > 0 && <div className="skill-warning">{t('workshop.skillPermissionExpansionWarning')}</div>}
+      </div>
+      <div className="modal-foot">
+        <button className="btn" onClick={onCancel}>{t('common.cancel')}</button>
+        <button className="btn btn-primary" disabled={busy} onClick={onUpdate}>{t('workshop.skillApplyUpdate')}</button>
+      </div>
+    </Modal>
+  );
+}
+
 function SkillDetailsDialog({ skill, onClose }: { skill: SkillRecord; onClose: () => void }) {
   const t = useT();
   return (
@@ -247,6 +324,7 @@ function SkillDetailsDialog({ skill, onClose }: { skill: SkillRecord; onClose: (
         <dl className="skill-detail-grid">
           <dt>{t('workshop.skillQualifiedName')}</dt><dd>{skill.qualifiedName}</dd>
           <dt>{t('workshop.skillSource')}</dt><dd>{skill.sourceType}</dd>
+          <dt>{t('workshop.skillRevision')}</dt><dd className="mono">{skill.sourceRevision || '—'}</dd>
           <dt>{t('workshop.skillIntegrity')}</dt><dd className="mono">{skill.integrityHash}</dd>
           <dt>{t('workshop.skillActivation')}</dt><dd>{skill.activationMode}</dd>
           <dt>{t('workshop.skillTrust')}</dt><dd>{skill.trustState}</dd>

@@ -11,12 +11,17 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { normalizeBailianAudioUrl } from './voice-server.mjs';
 import {
+  activatePreparedUpdate,
+  commitPreparedUpdate,
   consumeInspection,
   inspectSkillSource,
+  inspectSkillUpdate,
   prepareSkillInstall,
+  prepareSkillUpdate,
   readInstalledSkillMarkdown,
   removeInstalledSkill,
   rollbackPreparedInstall,
+  rollbackPreparedUpdate,
 } from './server/skills/installer.mjs';
 
 const PORT = Number(process.argv[2] || process.env.PERSISTENCE_PORT || 17892);
@@ -230,6 +235,14 @@ function findSkillByQualifiedName(qualifiedName) {
 
 function listSkillRecords() {
   return listRecords.all('skills').map((row) => ({ key: row.record_key, value: JSON.parse(row.value_json) }));
+}
+
+function replaceSkillBindings(skillKey, bindings) {
+  for (const row of listRecordsByJsonField.all('skillTools', '$.skillId', Number(skillKey))) deleteRecord.run('skillTools', row.record_key);
+  for (const binding of bindings) {
+    const id = allocateNumericRecordId('skillTools');
+    saveRecord('skillTools', String(id), { id, skillId: Number(skillKey), ...binding });
+  }
 }
 
 function deleteSkillRecords(skillKey) {
@@ -478,6 +491,53 @@ const server = createServer(async (req, res) => {
       } catch (error) {
         try { database.exec('ROLLBACK'); } catch { /* transaction may not have started */ }
         await rollbackPreparedInstall(prepared.finalPath);
+        throw error;
+      }
+      return;
+    }
+    if (pathname === '/skills/check-update') {
+      const skill = findSkillByQualifiedName(body.qualifiedName);
+      if (!skill) {
+        json(res, 404, { ok: false, message: 'Skill not found' });
+        return;
+      }
+      json(res, 200, { ok: true, inspection: await inspectSkillUpdate(skill.value) });
+      return;
+    }
+    if (pathname === '/skills/apply-update') {
+      requireWriter(clientId);
+      const skill = findSkillByQualifiedName(body.qualifiedName);
+      if (!skill) {
+        json(res, 404, { ok: false, message: 'Skill not found' });
+        return;
+      }
+      const inspection = consumeInspection(body.inspectionId, body.integrityHash);
+      const prepared = await prepareSkillUpdate(dataDir, skill.value, inspection);
+      const previousBindings = listRecordsByJsonField.all('skillTools', '$.skillId', Number(skill.key)).map((row) => JSON.parse(row.value_json));
+      let swapped = false;
+      try {
+        await activatePreparedUpdate(prepared);
+        swapped = true;
+        database.exec('BEGIN IMMEDIATE');
+        saveRecord('skills', skill.key, prepared.record);
+        replaceSkillBindings(skill.key, prepared.toolBindings);
+        database.exec('COMMIT');
+        await commitPreparedUpdate(prepared);
+        json(res, 200, { ok: true, skill: prepared.record });
+      } catch (error) {
+        try { database.exec('ROLLBACK'); } catch { /* transaction may not have started */ }
+        await rollbackPreparedUpdate(prepared);
+        if (swapped) {
+          database.exec('BEGIN IMMEDIATE');
+          try {
+            saveRecord('skills', skill.key, skill.value);
+            replaceSkillBindings(skill.key, previousBindings.map(({ id: _id, skillId: _skillId, ...binding }) => binding));
+            database.exec('COMMIT');
+          } catch (restoreError) {
+            database.exec('ROLLBACK');
+            throw new AggregateError([error, restoreError], 'Skill update and metadata rollback failed');
+          }
+        }
         throw error;
       }
       return;
