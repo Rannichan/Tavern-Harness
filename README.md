@@ -41,6 +41,17 @@ npx tavern-harness --host 127.0.0.1  # Restrict access to this computer
 npx tavern-harness --workspace /absolute/path/to/workspace
 ```
 
+Skill management uses the same local registry as the web UI:
+
+```bash
+npx tavern-harness skill inspect owner/repository[/subdirectory]
+npx tavern-harness skill add owner/repository[/subdirectory]
+npx tavern-harness skill list
+npx tavern-harness skill remove github.com/owner/repository/skill-name
+```
+
+`skill add` displays the source, revision, content hash, requested capabilities, and file summary before prompting. The default answer is **No**. `--yes` is accepted only when the Skill requests no high-risk capabilities.
+
 ### Option 2: Global Installation (Recommended for Regular Use)
 
 Install once, then start Tavern Harness from any directory:

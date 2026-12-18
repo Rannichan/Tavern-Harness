@@ -10,6 +10,7 @@
   },
   "files": [
     "bin",
+    "server/skills",
     "src",
     "public",
     "index.html",
