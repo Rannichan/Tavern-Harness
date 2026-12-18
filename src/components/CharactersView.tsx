@@ -220,12 +220,11 @@ function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; o
 
   return (
     <div>
-      <div className="workshop-section-toolbar">
-        <span className="group-label">{t('workshop.charCount', { n: npcs.length })}</span>
+      <div className="workshop-section-actions-row">
         <div className="workshop-section-actions">
           <button
             data-manual-two-target="new-character"
-            className="btn btn-sm"
+            className="session-new-btn workshop-new-action"
             onClick={() =>
               onEdit(
                 {
@@ -249,6 +248,9 @@ function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; o
             <img className="btn-logo-icon" src="/sillytavern-logo.png" alt="" /> {t('workshop.importChar')}
           </button>
         </div>
+      </div>
+      <div className="workshop-section-toolbar">
+        <span className="group-label">{t('workshop.charCount', { n: npcs.length })}</span>
       </div>
       <MasonryGrid>
         {npcs.map((n) => (
@@ -686,16 +688,18 @@ function WorldBookList({ books, onChanged }: {
 
   return (
     <div>
-      <div className="workshop-section-toolbar">
-        <span className="group-label">{t('workshop.wbCount', { n: books.length })}</span>
+      <div className="workshop-section-actions-row">
         <div className="workshop-section-actions">
-          <button className="btn btn-sm" onClick={() => openEditor({ name: '', content: '', imageUri: null, createdAt: Date.now() })}>
+          <button className="session-new-btn workshop-new-action" onClick={() => openEditor({ name: '', content: '', imageUri: null, createdAt: Date.now() })}>
             <Icon name="plus" size={13} /> {t('workshop.newWb')}
           </button>
           <button className="btn btn-primary btn-sm" onClick={() => jsonFileRef.current?.click()} title={t('workshop.importWbTip')}>
             <img className="btn-logo-icon" src="/sillytavern-logo.png" alt="" /> {t('workshop.importWb')}
           </button>
         </div>
+      </div>
+      <div className="workshop-section-toolbar">
+        <span className="group-label">{t('workshop.wbCount', { n: books.length })}</span>
       </div>
       <input
         ref={jsonFileRef}
@@ -1079,7 +1083,16 @@ function ToolRecordList() {
         }}
       />
       {groupConfig.map((g) => (
-        <div key={g.key} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div key={g.key} style={{ display: 'flex', flexDirection: 'column' }}>
+          {g.key === 'custom' && (
+            <div className="workshop-section-actions-row">
+              <div className="workshop-section-actions">
+                <button data-manual-three-target="import-tool" className="btn btn-primary btn-sm" onClick={() => importRef.current?.click()} title={t('workshop.importToolRecordTip')}>
+                  <Icon name="import" size={12} /> {t('workshop.importToolRecord')}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="workshop-section-toolbar">
             <span
               className="group-label"
@@ -1087,13 +1100,6 @@ function ToolRecordList() {
             >
               {t(g.labelKey, { n: g.items.length })}
             </span>
-            {g.key === 'custom' && (
-              <div className="workshop-section-actions">
-                <button data-manual-three-target="import-tool" className="btn btn-primary btn-sm" onClick={() => importRef.current?.click()} title={t('workshop.importToolRecordTip')}>
-                  <Icon name="import" size={12} /> {t('workshop.importToolRecord')}
-                </button>
-              </div>
-            )}
           </div>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={g.items.map((x) => x.name)} strategy={verticalListSortingStrategy}>

@@ -110,13 +110,15 @@ export function SkillsManager() {
 
   return (
     <div className="skills-manager">
-      <div className="workshop-section-toolbar">
-        <div className="group-label">{t('workshop.skillsInstalled', { n: skills.length })}</div>
+      <div className="workshop-section-actions-row">
         <div className="workshop-section-actions">
           <button className="btn btn-primary btn-sm" onClick={() => setShowFileChooser(true)} disabled={busyName != null}>
             <Icon name="plus" size={13} /> {t('workshop.installSkill')}
           </button>
         </div>
+      </div>
+      <div className="workshop-section-toolbar">
+        <div className="group-label">{t('workshop.skillsInstalled', { n: skills.length })}</div>
       </div>
       <div className="skills-hint">{t('workshop.skillsHint')}</div>
       <input

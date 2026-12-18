@@ -364,7 +364,6 @@
 .skills-manager {
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
 .workshop-section-toolbar {
   display: flex;
@@ -380,11 +379,24 @@
   margin: 0;
 }
 
+.workshop-section-actions-row {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 30px;
+}
+
 .workshop-section-actions {
   display: flex;
   flex-shrink: 0;
   gap: 8px;
-  margin-left: auto;
+}
+
+.workshop-new-action {
+  min-height: 30px;
+}
+
+.skills-hint {
+  margin-bottom: 12px;
 }
 
 .skills-hint,
