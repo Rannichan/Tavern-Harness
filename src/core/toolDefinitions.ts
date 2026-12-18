@@ -55,7 +55,10 @@ export const INSTALL_SKILL_TOOL: ChatCompletionTool = {
   },
 };
 
+export const SKILL_MANAGEMENT_TOOL_NAMES = [LOAD_SKILL_TOOL_NAME, INSTALL_SKILL_TOOL_NAME] as const;
+
 export const BUILTIN_TOOL_NAMES = [
+  ...SKILL_MANAGEMENT_TOOL_NAMES,
   'run_shell_script',
   'roll_dice',
   'file_read',
@@ -85,6 +88,8 @@ const fn = (name: string, description: string, parameters: Record<string, unknow
 });
 
 export const BUILTIN_TOOLS: ChatCompletionTool[] = [
+  LOAD_SKILL_TOOL,
+  INSTALL_SKILL_TOOL,
   fn(
     'run_shell_script',
     'Execute local commands to process files, run code, or perform system operations.',

@@ -28,7 +28,7 @@ import { saveJsonFile } from '../core/fileDownload';
 import { characterBookEntryStats } from '../core/characterBook';
 import { textPreview } from '../core/textPreview';
 import { AVATAR_STORAGE_SIZE, shrinkAvatarDataUrl } from '../core/avatarThumbnail';
-import { ALL_BUILTIN_TOOL_NAMES } from '../core/toolDefinitions';
+import { ALL_BUILTIN_TOOL_NAMES, SKILL_MANAGEMENT_TOOL_NAMES } from '../core/toolDefinitions';
 import { useT } from '../core/i18n';
 import { unlockAchievement } from '../core/achievements';
 import { SkillsManager } from './SkillsManager';
@@ -524,12 +524,15 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
                         <span className="typo-label text-muted">{t('workshop.noTools')}</span>
                       ) : g.items.map((tool) => {
                         // 内置角色的内置工具锁定为勾选且不可操作
-                        const locked = npc.isBuiltIn && tool.isBuiltIn;
+                        const skillManagementTool = (SKILL_MANAGEMENT_TOOL_NAMES as readonly string[]).includes(tool.name);
+                        const unavailable = skillManagementTool && !npc.isTavernKeeper;
+                        const locked = (npc.isBuiltIn && tool.isBuiltIn) || unavailable;
                         const checked = enabledToolNames.includes(tool.name);
                         return (
                           <label
                             key={tool.name}
                             className={`tool-tag ${checked ? '' : 'locked'}`}
+                            title={unavailable ? t('workshop.skillManagementKeeperOnly') : undefined}
                             style={{
                               cursor: locked ? 'not-allowed' : 'pointer',
                               opacity: locked ? 0.6 : 1,
