@@ -44,10 +44,15 @@ test('parses the documented SKILL.md contract', () => {
 });
 
 test('uses stable validation error codes for required metadata', () => {
-  for (const [field, code] of [['name', 'MISSING_NAME'], ['version', 'MISSING_VERSION'], ['description', 'MISSING_DESCRIPTION']]) {
+  for (const [field, code] of [['name', 'MISSING_NAME'], ['description', 'MISSING_DESCRIPTION']]) {
     const markdown = validSkill.replace(new RegExp(`^${field}:.*\\n`, 'm'), '');
     assert.throws(() => inspectSkillMarkdown(markdown), (error) => error instanceof SkillValidationError && error.code === code);
   }
+});
+
+test('accepts standard SKILL.md metadata without a version', () => {
+  const inspection = inspectSkillMarkdown(validSkill.replace(/^version:.*\n/m, ''));
+  assert.equal(inspection.metadata.version, '0.0.0');
 });
 
 test('rejects unknown schema versions and capabilities', () => {

@@ -86,7 +86,7 @@ export function parseSkillMarkdown(markdown) {
   };
   const name = required('name', 'MISSING_NAME');
   if (!NAME_PATTERN.test(name)) throw new SkillServiceError('INVALID_NAME', 'Skill name must use lowercase letters, numbers, and hyphens');
-  const version = required('version', 'MISSING_VERSION');
+  const version = values.version == null || values.version === '' ? '0.0.0' : required('version', 'MISSING_VERSION');
   if (!VERSION_PATTERN.test(version)) throw new SkillServiceError('INVALID_VERSION', 'Skill version must be semantic');
   const description = required('description', 'MISSING_DESCRIPTION');
   const activationMode = object(values.activation).mode ?? 'manual';

@@ -108,7 +108,9 @@ export function parseSkillFrontMatter(markdown: string): { metadata: SkillFrontM
 
   const name = requiredString(values.name, 'MISSING_NAME', 'name');
   if (!NAME_PATTERN.test(name)) throw new SkillValidationError('INVALID_NAME', 'name 只能包含小写字母、数字和连字符');
-  const version = requiredString(values.version, 'MISSING_VERSION', 'version');
+  const version = values.version == null || values.version === ''
+    ? '0.0.0'
+    : requiredString(values.version, 'MISSING_VERSION', 'version');
   if (!VERSION_PATTERN.test(version)) throw new SkillValidationError('INVALID_VERSION', 'version 必须是语义化版本');
   const description = requiredString(values.description, 'MISSING_DESCRIPTION', 'description');
   const activationValue = record(values.activation).mode ?? 'manual';

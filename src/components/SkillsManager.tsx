@@ -144,48 +144,75 @@ export function SkillsManager() {
         <div className="skills-list">
           {skills.map((skill) => {
             const busy = busyName === skill.qualifiedName;
+            const active = skill.enabled && skill.activationMode !== 'disabled';
+            const loadingMode: SkillActivationMode = skill.activationMode === 'auto' ? 'auto' : 'manual';
             return (
               <div className="list-item skill-list-item" key={skill.qualifiedName}>
-                <label className="switch" title={skill.enabled ? t('workshop.disableSkill') : t('workshop.enableSkill')}>
-                  <input
-                    type="checkbox"
-                    checked={skill.enabled}
-                    disabled={busy || skill.activationMode === 'disabled'}
-                    onChange={(event) => void update(skill, { enabled: event.target.checked })}
-                  />
-                  <span className="switch-slider" />
-                </label>
-                <div className="l-main">
-                  <div className="skill-title-row">
-                    <span className="l-title">{skill.displayName}</span>
-                    <span className="tag">v{skill.version}</span>
-                    {!skill.enabled && <span className="tag">{t('workshop.skillDisabled')}</span>}
+                <div className="skill-card-header">
+                  <div className="skill-title-block">
+                    <div className="skill-title-row">
+                      <span className="l-title">{skill.displayName}</span>
+                      {skill.version !== '0.0.0' && <span className="tag">v{skill.version}</span>}
+                    </div>
+                    <code className="skill-qualified-name">{skill.qualifiedName}</code>
                   </div>
-                  <div className="skill-description">{skill.description}</div>
-                  <div className="l-sub">{skill.qualifiedName}</div>
-                  <div className="skill-permissions">
-                    {permissions(skill).map((permission) => <span className="tool-tag" key={permission}>{permission}</span>)}
-                  </div>
+                  <label className="skill-enabled-control" title={active ? t('workshop.disableSkill') : t('workshop.enableSkill')}>
+                    <span>
+                      <strong>{t('workshop.skillStatus')}</strong>
+                      <small>{active ? t('workshop.skillEnabled') : t('workshop.skillDisabled')}</small>
+                    </span>
+                    <span className="switch">
+                      <input
+                        type="checkbox"
+                        checked={active}
+                        disabled={busy}
+                        onChange={(event) => void update(skill, {
+                          enabled: event.target.checked,
+                          ...(event.target.checked && skill.activationMode === 'disabled' ? { activationMode: 'manual' } : {}),
+                        })}
+                      />
+                      <span className="switch-slider" />
+                    </span>
+                  </label>
                 </div>
-                <select
-                  className="select skill-mode-select"
-                  value={skill.activationMode}
-                  disabled={busy}
-                  aria-label={t('workshop.skillActivation')}
-                  onChange={(event) => void update(skill, { activationMode: event.target.value as SkillActivationMode })}
-                >
-                  <option value="auto">{t('workshop.skillModeAuto')}</option>
-                  <option value="manual">{t('workshop.skillModeManual')}</option>
-                  <option value="disabled">{t('workshop.skillModeDisabled')}</option>
-                </select>
-                <div className="skill-actions">
-                  {skill.sourceType === 'git' && (
-                    <button className="btn btn-sm" disabled={busy} onClick={() => void checkUpdate(skill)}>{t('workshop.skillCheckUpdate')}</button>
+                <div className="skill-card-body">
+                  <div className="skill-field-label">{t('workshop.skillDescription')}</div>
+                  <div className="skill-description" title={skill.description}>{skill.description}</div>
+                  {permissions(skill).length > 0 && (
+                    <div className="skill-permissions-row">
+                      <span className="skill-field-label">{t('workshop.skillPermissions')}</span>
+                      <div className="skill-permissions">
+                        {permissions(skill).map((permission) => <span className="tool-tag" key={permission}>{permission}</span>)}
+                      </div>
+                    </div>
                   )}
-                  <button className="btn btn-sm" onClick={() => setDetails(skill)}>{t('workshop.skillDetails')}</button>
-                  <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => setPendingDelete(skill)}>
-                    <Icon name="trash" size={12} />
-                  </button>
+                </div>
+                <div className="skill-card-footer">
+                  <label className="skill-mode-field">
+                    <span>
+                      <strong>{t('workshop.skillActivation')}</strong>
+                      <small>{t(`workshop.skillMode${loadingMode === 'auto' ? 'Auto' : 'Manual'}Hint`)}</small>
+                    </span>
+                    <select
+                      className="select skill-mode-select"
+                      value={loadingMode}
+                      disabled={busy || !active}
+                      aria-label={t('workshop.skillActivation')}
+                      onChange={(event) => void update(skill, { activationMode: event.target.value as SkillActivationMode })}
+                    >
+                      <option value="auto">{t('workshop.skillModeAuto')}</option>
+                      <option value="manual">{t('workshop.skillModeManual')}</option>
+                    </select>
+                  </label>
+                  <div className="skill-actions">
+                    {skill.sourceType === 'git' && (
+                      <button className="btn btn-sm" disabled={busy} onClick={() => void checkUpdate(skill)}>{t('workshop.skillCheckUpdate')}</button>
+                    )}
+                    <button className="btn btn-sm" onClick={() => setDetails(skill)}>{t('workshop.skillDetails')}</button>
+                    <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => setPendingDelete(skill)} aria-label={t('workshop.uninstallSkill')}>
+                      <Icon name="trash" size={12} />
+                    </button>
+                  </div>
                 </div>
               </div>
             );

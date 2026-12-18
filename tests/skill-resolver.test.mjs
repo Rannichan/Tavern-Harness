@@ -84,6 +84,12 @@ test('namespaces contributed tools and enforces runtime capabilities', () => {
   assert.deepEqual(missingRuntimeCapabilities({ type: 'shell', script: 'echo ok' }, new Set(['shell.execute'])), []);
 });
 
+test('server inspection accepts standard SKILL.md metadata without a version', () => {
+  const markdown = `---\nname: runtime-test\ndescription: Runtime test\n---\n\n# Workflow\nUse the tool.\n`;
+  const inspection = inspectSkillPackage([{ path: 'SKILL.md', content: markdown }]);
+  assert.equal(inspection.metadata.version, '0.0.0');
+});
+
 test('server inspection validates and namespaces contributed tool definitions', () => {
   const markdown = `---\nname: runtime-test\nversion: 1.0.0\ndescription: Runtime test\npermissions:\n  - network.public\n---\n\n# Workflow\nUse the tool.\n`;
   const manifest = JSON.stringify({ schemaVersion: 1, entry: 'SKILL.md', contributes: { tools: ['tools/definitions.json'] } });
