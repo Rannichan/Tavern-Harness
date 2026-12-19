@@ -28,6 +28,7 @@ export function loadSkillIntoTask(
   state: SkillTaskState,
   skill: SkillRecord,
   content: string,
+  workspaceMounted = false,
 ): SkillLoadResult {
   if (skill.unavailableReason || !skill.enabled || skill.activationMode === 'disabled') {
     return { ok: false, output: `ERROR: Skill '${skill.qualifiedName}' is internally unavailable.` };
@@ -46,5 +47,5 @@ export function loadSkillIntoTask(
   }
   state.loaded.set(skill.qualifiedName, content.length);
   state.totalInstructionChars += content.length;
-  return { ok: true, output: wrapLoadedSkillContext(skill, content) };
+  return { ok: true, output: wrapLoadedSkillContext(skill, content, workspaceMounted) };
 }

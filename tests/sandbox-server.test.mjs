@@ -18,6 +18,11 @@ const approvalToken = `test-approval-token-${process.pid}`;
 const fakeBin = mkdtempSync(join(tmpdir(), 'command-service-path-'));
 const runtimeRoot = realpathSync(mkdtempSync(join(tmpdir(), 'tavern-harness-runtime-')));
 const workspaceRoot = realpathSync(mkdtempSync(join(tmpdir(), 'tavern-harness-workspace-')));
+const dataRoot = realpathSync(mkdtempSync(join(tmpdir(), 'tavern-harness-data-')));
+const mountedSkill = 'local.test-skill';
+mkdirSync(join(dataRoot, 'skills', mountedSkill, 'references'), { recursive: true });
+writeFileSync(join(dataRoot, 'skills', mountedSkill, 'SKILL.md'), '# Test Skill\n');
+writeFileSync(join(dataRoot, 'skills', mountedSkill, 'references', 'guide.md'), 'read-only guide\n');
 writeFileSync(join(fakeBin, 'echo'), '#!/bin/sh\nprintf "PATH_HIJACKED\\n"\n');
 chmodSync(join(fakeBin, 'echo'), 0o755);
 const session = `confirmation-test-${process.pid}`;
@@ -40,6 +45,7 @@ const server = spawn(process.execPath, ['sandbox-server.mjs', '0'], {
     GIT_ASKPASS: `/tmp/test-git-askpass-${process.pid}`,
     TAVERN_HARNESS_RUNTIME_DIR: runtimeRoot,
     TAVERN_HARNESS_WORKSPACE: workspaceRoot,
+    TAVERN_HARNESS_DATA_DIR: dataRoot,
   },
 });
 let serverStderr = '';
@@ -142,6 +148,33 @@ try {
   assert.equal(sessionCreateResponse.status, 200);
   assert.equal(sessionCreate.ok, true);
   assert.equal(existsSync(join(workspaceRoot, createdSession, 'public')), false, 'session_create must not add a public symlink');
+
+  const skillMountResponse = await fetch(`http://127.0.0.1:${port}/skill_mount`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ session: createdSession, installPath: mountedSkill }),
+  });
+  const skillMount = await skillMountResponse.json();
+  assert.equal(skillMountResponse.status, 200);
+  assert.equal(skillMount.ok, true);
+  assert.equal(readFileSync(join(workspaceRoot, createdSession, 'skills', mountedSkill, 'references', 'guide.md'), 'utf8'), 'read-only guide\n');
+
+  const mountedSkillRead = await post({ session: createdSession, script: `cat skills/${mountedSkill}/references/guide.md` });
+  assert.equal(mountedSkillRead.ok, true);
+  assert.equal(mountedSkillRead.output, 'read-only guide');
+
+  const mountedSkillWriteResponse = await fetch(`http://127.0.0.1:${port}/file_write`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ session: createdSession, path: `skills/${mountedSkill}/references/guide.md`, content: 'changed' }),
+  });
+  const mountedSkillWrite = await mountedSkillWriteResponse.json();
+  assert.equal(mountedSkillWriteResponse.status, 400);
+  assert.match(mountedSkillWrite.message, /read-only/);
+
+  const mountedSkillShellWrite = await post({ session: createdSession, script: `echo changed > skills/${mountedSkill}/references/guide.md` });
+  assert.equal(mountedSkillShellWrite.ok, false);
+  assert.match(mountedSkillShellWrite.message, /read-only/);
 
   rmSync(join(workspaceRoot, otherSession), { recursive: true, force: true });
   const missingDirectoryListResponse = await fetch(`http://127.0.0.1:${port}/file_list`, {
@@ -608,10 +641,19 @@ try {
   const changedSession = await post({ script, session: otherSession, confirmationRequestId: changedScript.confirmationRequestId });
   assert.equal(changedSession.needConfirm, true, 'an approval must be bound to the session');
 } finally {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/session_delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+      body: JSON.stringify({ session: createdSession }),
+    });
+    await response.text();
+  } catch { /* server may already be stopped */ }
   server.kill('SIGKILL');
   rmSync(fakeBin, { recursive: true, force: true });
   rmSync(runtimeRoot, { recursive: true, force: true });
   rmSync(workspaceRoot, { recursive: true, force: true });
+  rmSync(dataRoot, { recursive: true, force: true });
 }
 
 console.log('local command policy tests passed');

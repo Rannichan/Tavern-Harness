@@ -38,12 +38,17 @@ export async function inspectSkillSource(source) {
     return publicInspection(entry);
   } else if (source.type === 'github' && typeof source.source === 'string') {
     const fetched = await fetchGitHubSkillMarkdown(source.source);
-    content = fetched.content;
-    sourceUri = fetched.sourceUri;
-    sourceRevision = fetched.sourceRevision;
-    sourceType = 'git';
+    const parsedInspection = inspectGitHubPackage(fetched);
+    const qualifiedName = `${new URL(fetched.sourceUri).hostname}/${new URL(fetched.sourceUri).pathname.split('/').filter(Boolean).slice(0, 2).join('/')}/${parsedInspection.metadata.name}`;
+    return storeInspection({
+      ...parsedInspection,
+      qualifiedName,
+      sourceUri: fetched.sourceUri,
+      sourceRevision: fetched.sourceRevision,
+      sourceType: 'git',
+    });
   } else {
-    throw new SkillServiceError('INVALID_SOURCE', 'Use one markdown or GitHub Skill source');
+    throw new SkillServiceError('INVALID_SOURCE', 'Use a Skill package, markdown, or GitHub Skill source');
   }
   const parsedInspection = inspectSingleSkillMarkdown(content);
   const qualifiedName = sourceType === 'git'
@@ -63,6 +68,10 @@ function storeInspection(inspection) {
   return publicInspection(entry);
 }
 
+function inspectGitHubPackage(fetched) {
+  return inspectSkillPackage(fetched.files);
+}
+
 function permissionDiff(previousJson, next) {
   let previous = [];
   try { previous = JSON.parse(previousJson); } catch { /* invalid legacy metadata has no grants */ }
@@ -80,7 +89,7 @@ export async function inspectSkillUpdate(record) {
     throw new SkillServiceError('SKILL_NOT_UPDATABLE', 'Only GitHub-installed Skills can be updated', 409);
   }
   const fetched = await fetchGitHubSkillMarkdown(record.sourceUri);
-  const parsed = inspectSingleSkillMarkdown(fetched.content);
+  const parsed = inspectGitHubPackage(fetched);
   if (parsed.metadata.name !== record.name) throw new SkillServiceError('SKILL_IDENTITY_CHANGED', 'Updated Skill name does not match the installed Skill', 409);
   const inspection = {
     ...parsed,
@@ -115,10 +124,11 @@ export function consumeInspection(inspectionId, expectedHash) {
 async function writeManagedSkill(tempPath, inspection, sourceUri, now) {
   await mkdir(tempPath, { recursive: false });
   const packageFiles = inspection.packageFiles ?? { 'SKILL.md': inspection.skillMarkdown, 'manifest.json': JSON.stringify(inspection.manifest, null, 2) };
-  for (const [relativePath, content] of Object.entries(packageFiles)) {
+  for (const [relativePath, value] of Object.entries(packageFiles)) {
     const path = join(tempPath, relativePath);
+    const content = Buffer.isBuffer(value) ? value : typeof value === 'string' ? value : value?.contentBase64 ? Buffer.from(value.contentBase64, 'base64') : value?.content;
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, content, { encoding: 'utf8', flag: 'wx' });
+    await writeFile(path, content, { flag: 'wx' });
   }
   await writeFile(join(tempPath, '.tavern-lock.json'), `${JSON.stringify({
     source: sourceUri,

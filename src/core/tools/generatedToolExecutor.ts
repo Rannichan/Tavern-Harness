@@ -44,6 +44,26 @@ export async function ensureSessionWorkspaceDir(dir: string | null | undefined):
   }
 }
 
+/** 将已安装 Skill 包只读挂载到当前会话的 skills/ 目录。 */
+export async function mountSkillWorkspace(
+  dir: string | null | undefined,
+  installPath: string | null | undefined,
+): Promise<boolean> {
+  if (!dir || typeof dir !== 'string' || !isValidWorkspaceDirName(dir)) return false;
+  if (!installPath || typeof installPath !== 'string' || !/^[a-z0-9_.-]+$/i.test(installPath)) return false;
+  try {
+    const response = await fetch('/api-v2/skill_mount', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session: dir, installPath }),
+    });
+    const result = (await response.json()) as { ok?: boolean };
+    return response.ok && result.ok === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 删除会话时清理其专属磁盘工作目录。
  * 沙箱不可用时不阻塞会话删除。

@@ -22,7 +22,7 @@ import { createServer } from 'node:http';
 import { spawn, spawnSync, execFile } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
-  writeFileSync, existsSync, lstatSync, readlinkSync, readFile, writeFile, mkdirSync, mkdtempSync, readdir, statSync, symlinkSync, realpathSync, rmSync, unlink, cpSync, createReadStream, createWriteStream,
+  writeFileSync, existsSync, lstatSync, readlinkSync, readFile, writeFile, mkdirSync, mkdtempSync, readdir, readdirSync, statSync, symlinkSync, realpathSync, rmSync, unlink, cpSync, chmodSync, createReadStream, createWriteStream,
 } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, dirname, resolve, sep, delimiter, isAbsolute } from 'node:path';
@@ -466,6 +466,7 @@ function resolveWorkspaceRoot() {
 }
 
 const WORKSPACE_ROOT = resolveWorkspaceRoot();
+const SKILLS_ROOT = resolve(process.env.TAVERN_HARNESS_DATA_DIR || join(homedir(), '.tavern-harness'), 'skills');
 const LEGACY_WORKSPACE_ROOT = resolve(__dirname, 'sandbox_workspace');
 
 function migrateLegacyWorkspace() {
@@ -545,6 +546,50 @@ function assertWritableParent(base, parent) {
   let existing = parent;
   while (!existsSync(existing) && existing !== base) existing = dirname(existing);
   assertInside(base, realpathSync(existing));
+}
+
+function isSkillMountPath(base, p) {
+  const skillsDir = join(base, 'skills');
+  const target = resolve(p);
+  return target === skillsDir || target.startsWith(skillsDir + sep);
+}
+
+function assertWorkspaceWritable(base, p) {
+  if (isSkillMountPath(base, p)) throw new Error('Mounted Skill files are read-only');
+}
+
+function resolveInstalledSkill(installPath) {
+  const name = String(installPath ?? '').trim();
+  if (!name || !/^[a-z0-9_.-]+$/i.test(name)) throw new Error('Invalid Skill install path');
+  const source = resolve(SKILLS_ROOT, name);
+  if (!isInside(SKILLS_ROOT, source) || !existsSync(source) || !lstatSync(source).isDirectory()) {
+    throw new Error('Installed Skill not found');
+  }
+  assertInside(SKILLS_ROOT, realpathSync(source));
+  return source;
+}
+
+function makeTreeReadOnly(root) {
+  if (IS_WIN) return;
+  const entry = lstatSync(root);
+  if (entry.isSymbolicLink()) throw new Error('Installed Skill packages must not contain symbolic links');
+  if (entry.isDirectory()) {
+    for (const child of readdirSync(root)) makeTreeReadOnly(join(root, child));
+    chmodSync(root, 0o555);
+  } else if (entry.isFile()) {
+    chmodSync(root, 0o444);
+  }
+}
+
+function makeTreeRemovable(root) {
+  if (IS_WIN || !existsSync(root)) return;
+  const entry = lstatSync(root);
+  if (entry.isDirectory()) {
+    chmodSync(root, 0o755);
+    for (const child of readdirSync(root)) makeTreeRemovable(join(root, child));
+  } else if (entry.isFile()) {
+    chmodSync(root, 0o644);
+  }
 }
 
 // ---- HTTP 服务 ----
@@ -663,6 +708,7 @@ const server = createServer(async (req, res) => {
           throw new Error('Path is outside the workspace');
         }
         const fp = resolve(base, rel);
+        assertWorkspaceWritable(base, fp);
         assertWritableParent(base, dirname(fp));
         mkdirSync(dirname(fp), { recursive: true });
         assertInside(base, realpathSync(dirname(fp)));
@@ -687,6 +733,7 @@ const server = createServer(async (req, res) => {
           throw new Error('Path is outside the workspace');
         }
         const fp = resolve(base, rel);
+        assertWorkspaceWritable(base, fp);
         if (!existsSync(fp)) throw new Error('File or directory not found');
         const entry = lstatSync(fp);
         if (!entry.isFile() && !entry.isDirectory()) throw new Error('Path is not a file or directory');
@@ -707,6 +754,36 @@ const server = createServer(async (req, res) => {
         const sliced = files.slice(0, MAX_LIST_ENTRIES);
         res.end(JSON.stringify({ ok: true, files: sliced, truncated: files.length > MAX_LIST_ENTRIES }));
       }
+    } catch (e) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ ok: false, message: String((e && e.message) || e) }));
+    }
+    return;
+  }
+
+  if (req.url === '/skill_mount') {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    if (body.length > 64 * 1024) {
+      res.writeHead(413);
+      res.end(JSON.stringify({ ok: false, message: 'body too large' }));
+      return;
+    }
+    try {
+      const payload = JSON.parse(body);
+      const base = resolveSessionBase(payload?.session);
+      const source = resolveInstalledSkill(payload?.installPath);
+      ensureSessionBase(base);
+      const skillsDir = join(base, 'skills');
+      const target = join(skillsDir, String(payload.installPath));
+      mkdirSync(skillsDir, { recursive: true });
+      if (existsSync(target)) {
+        makeTreeRemovable(target);
+        rmSync(target, { recursive: true, force: true });
+      }
+      cpSync(source, target, { recursive: true, dereference: false, errorOnExist: true });
+      makeTreeReadOnly(target);
+      res.end(JSON.stringify({ ok: true, path: `skills/${payload.installPath}` }));
     } catch (e) {
       res.writeHead(400);
       res.end(JSON.stringify({ ok: false, message: String((e && e.message) || e) }));
@@ -763,6 +840,7 @@ const server = createServer(async (req, res) => {
         ensureSessionBase(base);
       } else {
         if (base === PUBLIC_WORKSPACE) throw new Error('The public workspace cannot be deleted');
+        makeTreeRemovable(join(base, 'skills'));
         rmSync(base, { recursive: true, force: true });
       }
       res.end(JSON.stringify({ ok: true }));
@@ -1105,6 +1183,13 @@ function validateScript(script, sessionBase) {
         || redirectWriteTargets.some((arg) => !isNullDeviceSink(arg) && resolvesOutsideSession(arg, sessionBase))
       ) {
         hasExternalWrite = true;
+      }
+      const workspaceWriteTargets = [...commandWriteTargets, ...redirectWriteTargets.filter((arg) => !isNullDeviceSink(arg))]
+        .map((arg) => extractPathCandidate(arg))
+        .filter(Boolean)
+        .map((arg) => resolve(sessionBase, arg));
+      if (workspaceWriteTargets.some((target) => isSkillMountPath(sessionBase, target))) {
+        return 'Mounted Skill files are read-only';
       }
       const readTargets = [...shellReadTargets(cmd, args), ...(input ? [input] : [])];
       if (readTargets.some((arg) => resolvesOutsideSession(arg, sessionBase))) {

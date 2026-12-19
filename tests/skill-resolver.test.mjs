@@ -66,13 +66,21 @@ test('available_skills prompt escapes untrusted metadata and states boundaries',
 test('manual Skills can be explicitly loaded and repeat loading is prevented', () => {
   const state = createSkillTaskState();
   const record = skill('translator', { activationMode: 'manual' });
-  const first = loadSkillIntoTask(state, record, '# Workflow\nTranslate the file.');
+  const first = loadSkillIntoTask(state, record, '# Workflow\nTranslate the file.', true);
   assert.equal(first.ok, true);
   assert.match(first.output, /<skill_context name="local\/translator"/);
+  assert.match(first.output, /mounted read-only at skills\/translator\//);
   assert.match(first.output, /Translate the file/);
   const second = loadSkillIntoTask(state, record, '# Workflow');
   assert.equal(second.ok, false);
   assert.match(second.output, /already loaded/);
+});
+
+test('loaded Skill context reports a failed workspace mount accurately', () => {
+  const result = loadSkillIntoTask(createSkillTaskState(), skill('unmounted'), '# Workflow');
+  assert.equal(result.ok, true);
+  assert.match(result.output, /could not be mounted/);
+  assert.doesNotMatch(result.output, /mounted read-only/);
 });
 
 test('namespaces contributed tools and enforces runtime capabilities', () => {

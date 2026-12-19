@@ -287,6 +287,7 @@ function persistenceProxyPlugin(): Plugin {
   let childPort: number | null = null;
   const serviceToken = randomBytes(32).toString('base64url');
   const persistenceScript = join(projectRoot, 'persistence-server.mjs');
+  const persistenceSkillsDir = join(projectRoot, 'server', 'skills');
   const DEFAULT_PORT = 17892;
 
   const portOpen = (port: number) => new Promise<boolean>((resolve) => {
@@ -439,9 +440,10 @@ function persistenceProxyPlugin(): Plugin {
     name: 'persistence-proxy',
     closeBundle: stopPersistence,
     configureServer(server) {
-      server.watcher.add(persistenceScript);
+      server.watcher.add([persistenceScript, persistenceSkillsDir]);
       server.watcher.on('change', (path) => {
-        if (resolve(path) === persistenceScript) stopPersistence();
+        const changedPath = resolve(path);
+        if (changedPath === persistenceScript || changedPath.startsWith(`${persistenceSkillsDir}/`)) stopPersistence();
       });
       // server.restart()（改配置等）会 close 旧 httpServer 并新建插件实例，
       // 不在这里收尾的话旧子进程会一直占着端口，重启 20 次后整段端口耗尽。
@@ -698,7 +700,7 @@ function sandboxProxyPlugin(): Plugin {
   const registerMiddleware = (server: ViteDevServer | PreviewServer) => {
     server.middlewares.use((req: IncomingMessage, res: ServerResponse, next) => {
       // 转发与沙箱服务相关的端点：/exec 及真实工作区文件端点
-      const m = /^\/api-v2\/(exec|approve|file_read|file_write|file_write_base64|file_delete|file_list|preview_read|workspace_open|session_create|session_delete)$/.exec(req.url || '');
+      const m = /^\/api-v2\/(exec|approve|file_read|file_write|file_write_base64|file_delete|file_list|preview_read|workspace_open|session_create|session_delete|skill_mount)$/.exec(req.url || '');
       if (!m || req.method !== 'POST') return next();
       if (m[1] === 'workspace_open' && !isLoopbackRequest(req)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -132,10 +132,14 @@ try {
   const contributedSkillMarkdown = `---\nname: contributed-runtime\nversion: 1.0.0\ndescription: Contributed runtime test\npermissions:\n  - network.public\n---\n\n# Workflow\n\nCall the contributed tool.\n`;
   const contributedManifest = JSON.stringify({ schemaVersion: 1, entry: 'SKILL.md', contributes: { tools: ['tools/definitions.json'] } });
   const contributedDefinitions = JSON.stringify({ tools: [{ type: 'function', function: { name: 'fetch-page', description: 'Fetch page', parameters: { type: 'object', properties: {} } }, execution: { type: 'http_get', url: 'https://example.com' } }] });
+  const binaryAsset = Buffer.from([0, 255, 1, 2]);
   const contributedInspection = await request('/skills/inspect', { source: { type: 'package', files: [
-    { path: 'SKILL.md', content: contributedSkillMarkdown },
-    { path: 'manifest.json', content: contributedManifest },
-    { path: 'tools/definitions.json', content: contributedDefinitions },
+    { path: 'SKILL.md', contentBase64: Buffer.from(contributedSkillMarkdown).toString('base64') },
+    { path: 'manifest.json', contentBase64: Buffer.from(contributedManifest).toString('base64') },
+    { path: 'tools/definitions.json', contentBase64: Buffer.from(contributedDefinitions).toString('base64') },
+    { path: 'scripts/helper.sh', contentBase64: Buffer.from('#!/bin/sh\necho ok\n').toString('base64') },
+    { path: 'references/guide.md', contentBase64: Buffer.from('Use the helper.').toString('base64') },
+    { path: 'assets/icon.bin', contentBase64: binaryAsset.toString('base64') },
   ] } });
   assert.equal(contributedInspection.status, 200);
   const contributedInstall = await request('/skills/install', {
@@ -144,6 +148,10 @@ try {
     integrityHash: contributedInspection.body.inspection.integrityHash,
   });
   assert.equal(contributedInstall.status, 200);
+  const installedPackageRoot = join(dataDir, 'skills', contributedInstall.body.skill.installPath);
+  assert.equal(readFileSync(join(installedPackageRoot, 'scripts/helper.sh'), 'utf8'), '#!/bin/sh\necho ok\n');
+  assert.equal(readFileSync(join(installedPackageRoot, 'references/guide.md'), 'utf8'), 'Use the helper.');
+  assert.deepEqual(readFileSync(join(installedPackageRoot, 'assets/icon.bin')), binaryAsset);
   const contributedSnapshot = await request('/startup/snapshot', { clientId: clientB });
   assert.equal(contributedSnapshot.body.collections.skillTools.length, 1);
   assert.equal(contributedSnapshot.body.collections.skillTools[0].value.source, 'contributed');

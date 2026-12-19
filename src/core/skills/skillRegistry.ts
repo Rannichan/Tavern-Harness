@@ -33,8 +33,14 @@ function request<T>(path: string, body: Record<string, unknown> = {}): Promise<T
   return persistenceRequest<T>(`/skills/${path}`, body);
 }
 
+export interface SkillPackageSourceFile {
+  path: string;
+  content?: string;
+  contentBase64?: string;
+}
+
 export async function inspectSkillPackageSource(
-  files: Array<{ path: string; content: string }>,
+  files: SkillPackageSourceFile[],
 ): Promise<SkillInspectionResponse> {
   const payload = await request<{ inspection: SkillInspectionResponse }>('inspect', { source: { type: 'package', files } });
   return payload.inspection;

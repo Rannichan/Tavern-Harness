@@ -3,7 +3,7 @@ import type { SkillRecord } from '../types/models';
 import {
   applySkillUpdate,
   checkSkillUpdate,
-  inspectSkillMarkdownSource,
+  inspectSkillPackageSource,
   installInspectedSkill,
   listInstalledSkills,
   uninstallSkill,
@@ -16,12 +16,47 @@ import { useT } from '../core/i18n';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import { Icon, Modal } from './shared';
 
-type Inspection = Awaited<ReturnType<typeof inspectSkillMarkdownSource>>;
+type Inspection = Awaited<ReturnType<typeof inspectSkillPackageSource>>;
+
+const MAX_SKILL_FILES = 1_000;
+const MAX_SKILL_PACKAGE_BYTES = 100 * 1024 * 1024;
+
+function selectedPath(file: File): string {
+  return (file.webkitRelativePath || file.name).replace(/\\/g, '/').replace(/^\/+/, '');
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let result = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    result += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(result);
+}
+
+async function packageSourceFiles(files: File[]) {
+  if (!files.length || files.length > MAX_SKILL_FILES) throw new Error(`Skill package must contain 1-${MAX_SKILL_FILES} files`);
+  const selected = files.map((file) => ({ file, path: selectedPath(file) }));
+  const entry = selected.find(({ path }) => path === 'SKILL.md')
+    ?? selected.find(({ path }) => path.endsWith('/SKILL.md'));
+  if (!entry) throw new Error('Skill package must contain SKILL.md');
+  const root = entry.path.slice(0, -'SKILL.md'.length);
+  const scoped = selected.filter(({ path }) => path.startsWith(root) && path.length > root.length);
+  let totalSize = 0;
+  const sourceFiles = [];
+  for (const { file, path } of scoped) {
+    totalSize += file.size;
+    if (totalSize > MAX_SKILL_PACKAGE_BYTES) throw new Error('Skill package exceeds 100 MB');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    sourceFiles.push({ path: path.slice(root.length), contentBase64: bytesToBase64(bytes) });
+  }
+  return sourceFiles;
+}
 
 export function SkillsManager() {
   const t = useT();
   const addToast = useStore((state) => state.addToast);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement | null>(null);
   const [skills, setSkills] = useState<SkillRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyName, setBusyName] = useState<string | null>(null);
@@ -47,11 +82,10 @@ export function SkillsManager() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  const inspectFile = async (file: File) => {
+  const inspectFiles = async (files: File[]) => {
     setBusyName('inspect');
     try {
-      if (!/^(SKILL\.md|.+\.skill)$/i.test(file.name)) throw new Error(t('workshop.skillFileTypeError'));
-      setInspection(await inspectSkillMarkdownSource(await file.text()));
+      setInspection(await inspectSkillPackageSource(await packageSourceFiles(files)));
     } catch (error) {
       addToast(t('workshop.skillInspectFailed', { msg: (error as Error).message }), 'error');
     } finally {
@@ -128,15 +162,18 @@ export function SkillsManager() {
       </div>
       <div className="skills-hint">{t('workshop.skillsHint')}</div>
       <input
-        ref={fileRef}
+        ref={(element) => {
+          folderRef.current = element;
+          if (element) element.setAttribute('webkitdirectory', '');
+        }}
         type="file"
-        accept=".md,.skill,text/markdown"
+        multiple
         hidden
         onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) {
+          const files = Array.from(event.target.files ?? []);
+          if (files.length) {
             setShowFileChooser(false);
-            void inspectFile(file);
+            void inspectFiles(files);
           }
           event.target.value = '';
         }}
@@ -229,7 +266,7 @@ export function SkillsManager() {
         <SkillFileChooserDialog
           busy={busyName != null}
           onCancel={() => setShowFileChooser(false)}
-          onChoose={() => fileRef.current?.click()}
+          onChooseFolder={() => folderRef.current?.click()}
         />
       )}
       {inspection && (
@@ -282,10 +319,10 @@ function permissions(skill: SkillRecord): string[] {
   }
 }
 
-function SkillFileChooserDialog({ busy, onCancel, onChoose }: {
+function SkillFileChooserDialog({ busy, onCancel, onChooseFolder }: {
   busy: boolean;
   onCancel: () => void;
-  onChoose: () => void;
+  onChooseFolder: () => void;
 }) {
   const t = useT();
   return (
@@ -299,18 +336,18 @@ function SkillFileChooserDialog({ busy, onCancel, onChoose }: {
       <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <button
           className="btn gameplay-file-btn"
-          onClick={onChoose}
+          onClick={onChooseFolder}
           disabled={busy}
           style={{ justifyContent: 'center', padding: '14px 12px' }}
         >
-          <Icon name="file" size={14} /> {t('workshop.skillChooseFile')}
+          <Icon name="folder" size={14} /> {t('workshop.skillChooseFolder')}
         </button>
         <div className="gameplay-summary">{t('workshop.skillChooseFileSummary')}</div>
       </div>
       <div className="modal-foot">
         <button className="btn" onClick={onCancel}>{t('common.cancel')}</button>
-        <button className="btn btn-primary" disabled={busy} onClick={onChoose}>
-          <Icon name="import" size={13} /> {t('workshop.skillChooseFileAction')}
+        <button className="btn btn-primary" disabled={busy} onClick={onChooseFolder}>
+          <Icon name="import" size={13} /> {t('workshop.skillChooseFolderAction')}
         </button>
       </div>
     </Modal>

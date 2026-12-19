@@ -42,9 +42,12 @@ export function buildAvailableSkillsPrompt(skills: SkillRecord[]): string {
   ].join('\n');
 }
 
-export function wrapLoadedSkillContext(skill: SkillRecord, content: string): string {
+export function wrapLoadedSkillContext(skill: SkillRecord, content: string, workspaceMounted = false): string {
   return [
     `<skill_context name="${xml(skill.qualifiedName)}" version="${xml(skill.version)}" trust="${xml(skill.trustState)}">`,
+    workspaceMounted
+      ? `The Skill package is mounted read-only at skills/${xml(skill.installPath)}/ in the current session workspace.`
+      : 'The Skill package files could not be mounted; only the instructions in this context are available.',
     content,
     '</skill_context>',
   ].join('\n');

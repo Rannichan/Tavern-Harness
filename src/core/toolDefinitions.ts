@@ -99,7 +99,7 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
         script: {
           type: 'string',
           maxLength: 8000,
-          description: 'Local command script (max 20 commands) executed in the current session workspace. Unsupported: shell expansion, command substitution, heredocs, background execution, arbitrary file-descriptor operations, and interactive commands.',
+          description: 'Local command script (max 20 commands) executed in the current session workspace. All filesystem reads and writes must use paths inside the current session workspace. Absolute paths, "~", parent traversal, and access to files outside the workspace are forbidden. Do not search the host filesystem. Unsupported: shell expansion, command substitution, heredocs, background execution, arbitrary file-descriptor operations, and interactive commands.',
         },
       },
       required: ['script'],

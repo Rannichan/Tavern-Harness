@@ -163,6 +163,19 @@ function parseContributedDefinitions(raw, qualifiedName) {
   return result;
 }
 
+function decodePackageFile(file, path) {
+  if (typeof file.content === 'string' && file.contentBase64 == null) return Buffer.from(file.content, 'utf8');
+  if (typeof file.contentBase64 !== 'string' || file.content != null || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.contentBase64)) {
+    throw new SkillServiceError('INVALID_SOURCE', `File content is required for ${path}`);
+  }
+  return Buffer.from(file.contentBase64, 'base64');
+}
+
+function utf8PackageText(content, path) {
+  const text = new TextDecoder('utf-8', { fatal: true });
+  try { return text.decode(content); } catch { throw new SkillServiceError('INVALID_TEXT_ENCODING', `${path} must use UTF-8 encoding`); }
+}
+
 export function inspectSkillPackage(files) {
   if (!Array.isArray(files) || files.length === 0 || files.length > 1_000) throw new SkillServiceError('INVALID_SOURCE', 'A Skill package must contain 1-1000 files');
   const normalized = new Map();
@@ -170,15 +183,20 @@ export function inspectSkillPackage(files) {
   for (const file of files) {
     const path = normalizePackagePath(file?.path);
     if (normalized.has(path)) throw new SkillServiceError('INVALID_PATH', `Duplicate Skill package path: ${path}`);
-    if (typeof file.content !== 'string') throw new SkillServiceError('INVALID_SOURCE', `Text content is required for ${path}`);
-    const size = Buffer.byteLength(file.content, 'utf8');
-    if (size > 2 * 1024 * 1024) throw new SkillServiceError('FILE_TOO_LARGE', `Skill file exceeds 2 MB: ${path}`);
+    const content = decodePackageFile(file, path);
+    const size = content.byteLength;
+    const textFile = /\.(?:md|json|txt|ya?ml|js|mjs|cjs|ts|tsx|jsx|py|sh|css|html|xml|svg)$/i.test(path);
+    if (size > 2 * 1024 * 1024 && textFile) {
+      throw new SkillServiceError('FILE_TOO_LARGE', `Skill text file exceeds 2 MB: ${path}`);
+    }
+    if (size > 100 * 1024 * 1024) throw new SkillServiceError('FILE_TOO_LARGE', `Skill file exceeds 100 MB: ${path}`);
     totalSize += size;
     if (totalSize > 100 * 1024 * 1024) throw new SkillServiceError('PACKAGE_TOO_LARGE', 'Skill package exceeds 100 MB');
-    normalized.set(path, file.content);
+    normalized.set(path, content);
   }
-  const skillMarkdown = normalized.get('SKILL.md');
-  if (skillMarkdown == null) throw new SkillServiceError('MISSING_ENTRY', 'Skill package must contain SKILL.md');
+  const skillMarkdownBytes = normalized.get('SKILL.md');
+  if (skillMarkdownBytes == null) throw new SkillServiceError('MISSING_ENTRY', 'Skill package must contain SKILL.md');
+  const skillMarkdown = utf8PackageText(skillMarkdownBytes, 'SKILL.md');
   const parsed = parseSkillMarkdown(skillMarkdown);
   if (parsed.instructions.length > MAX_SKILL_INSTRUCTION_CHARS) {
     throw new SkillServiceError(
@@ -187,15 +205,19 @@ export function inspectSkillPackage(files) {
       413,
     );
   }
-  const manifest = parseManifest(normalized.get('manifest.json'));
+  const manifestBytes = normalized.get('manifest.json');
+  const manifest = parseManifest(manifestBytes == null ? undefined : utf8PackageText(manifestBytes, 'manifest.json'));
   const contributedPaths = [...new Set(manifest.contributes?.tools ?? [])].map(normalizePackagePath);
   const qualifiedName = `local/${parsed.metadata.name}`;
   const contributedToolDefinitions = contributedPaths.flatMap((path) => {
     const content = normalized.get(path);
     if (content == null) throw new SkillServiceError('INVALID_MANIFEST', `Contributed tool file is missing: ${path}`);
-    return parseContributedDefinitions(content, qualifiedName);
+    return parseContributedDefinitions(utf8PackageText(content, path), qualifiedName);
   });
-  const canonical = [...normalized].sort(([a], [b]) => a.localeCompare(b)).map(([path, content]) => `${path}\0${content}`).join('\n');
+  const canonical = [...normalized].sort(([a], [b]) => a.localeCompare(b)).flatMap(([path, content]) => [
+    Buffer.from(`${path}\0${content.byteLength}\0`, 'utf8'),
+    content,
+  ]);
   return {
     qualifiedName,
     metadata: parsed.metadata,
@@ -204,12 +226,19 @@ export function inspectSkillPackage(files) {
     requiredTools: parsed.metadata.requires.tools,
     contributedTools: contributedPaths,
     contributedToolDefinitions,
-    files: [...normalized].map(([path, content]) => ({ path, size: Buffer.byteLength(content), category: path === 'SKILL.md' ? 'entry' : path === 'manifest.json' ? 'manifest' : path.startsWith('tools/') ? 'tool' : 'reference' })),
+    files: [...normalized].map(([path, content]) => ({
+      path,
+      size: content.byteLength,
+      category: path === 'SKILL.md' ? 'entry' : path === 'manifest.json' ? 'manifest' : path.startsWith('tools/') ? 'tool' : path.startsWith('scripts/') ? 'script' : path.startsWith('assets/') ? 'asset' : path.startsWith('references/') ? 'reference' : 'unknown',
+    })),
     totalSize,
     instructionChars: parsed.instructions.length,
     estimatedTokens: Math.max(1, Math.round(parsed.instructions.length / 3.8)),
-    integrityHash: `sha256-${createHash('sha256').update(canonical).digest('base64')}`,
-    warnings: contributedPaths.length ? ['Package contributes executable tools. Runtime capability checks apply.'] : [],
+    integrityHash: `sha256-${createHash('sha256').update(Buffer.concat(canonical)).digest('base64')}`,
+    warnings: [
+      ...([...normalized.keys()].some((path) => path.startsWith('scripts/')) ? ['Package contains scripts. They are installed read-only and are not run during installation.'] : []),
+      ...(contributedPaths.length ? ['Package contributes executable tools. Runtime capability checks apply.'] : []),
+    ],
     skillMarkdown: parsed.normalized,
     packageFiles: Object.fromEntries(normalized),
   };

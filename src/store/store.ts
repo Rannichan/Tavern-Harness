@@ -73,7 +73,7 @@ import {
   loadSkillIntoTask,
 } from '../core/skills';
 import { CHARACTER_BOOK_TOOL, hasUsableCharacterBook, injectCharacterBookToolContext, mergeCharacterBooks } from '../core/characterBook';
-import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir } from '../core/tools/generatedToolExecutor';
+import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir, mountSkillWorkspace } from '../core/tools/generatedToolExecutor';
 import { applyTheme as applyThemeManual, cacheTheme, watchSystemTheme } from '../theme/theme';
 import { setLanguage, translate } from '../core/i18n';
 import { DEFAULT_BROWSER_UI_PREFERENCES, hasBrowserUiPreferences, parseBrowserUiPreferences, readBrowserUiPreferences, saveBrowserUiPreferences } from '../core/browserPreferences';
@@ -2192,8 +2192,11 @@ async function performAssistantTurn(
   const tavernKeeperTask = session.mode === 'NPC' && npc != null && isTavernKeeper(npc);
   const skillTaskState = createSkillTaskState();
   let installedSkills = tavernKeeperTask ? await db.skills.toArray() : [];
+  const requestedSkillMounted = requestedSkill && tavernKeeperTask
+    ? await mountSkillWorkspace(await applySessionWorkspace(sessionId, npc?.id ?? null), requestedSkill.skill.installPath)
+    : false;
   let requestedSkillContext = requestedSkill && tavernKeeperTask
-    ? loadSkillIntoTask(skillTaskState, requestedSkill.skill, requestedSkill.content)
+    ? loadSkillIntoTask(skillTaskState, requestedSkill.skill, requestedSkill.content, requestedSkillMounted)
     : null;
   let ephemeralPerformanceGuidance: NetworkMessage[] = forcePerformanceGuidance
     ? performanceGuidanceMessages(session)
@@ -2638,7 +2641,11 @@ async function performAssistantTurn(
                   return `ERROR: Skill '${qualifiedName}' is not installed or is internally unavailable.`;
                 }
                 const loaded = await loadInstalledSkillContent(qualifiedName);
-                const outcome = loadSkillIntoTask(skillTaskState, loaded.skill, loaded.content);
+                const mounted = await mountSkillWorkspace(
+                  await applySessionWorkspace(sessionId, npc?.id ?? null),
+                  loaded.skill.installPath,
+                );
+                const outcome = loadSkillIntoTask(skillTaskState, loaded.skill, loaded.content, mounted);
                 if (outcome.ok) {
                   installedSkills = installedSkills.map((skill) => skill.qualifiedName === qualifiedName ? loaded.skill : skill);
                 }

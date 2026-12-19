@@ -28,6 +28,7 @@ import {
 const PORT = Number(process.argv[2] || process.env.PERSISTENCE_PORT || 17892);
 // 记录读写（图片/附件）走大上限；锁和健康检查的请求体很小，单独收紧。
 const MAX_RECORD_BODY_BYTES = 30 * 1024 * 1024;
+const MAX_SKILL_BODY_BYTES = 140 * 1024 * 1024;
 const MAX_CONTROL_BODY_BYTES = 1024 * 1024;
 const SERVICE_TOKEN = process.env.PERSISTENCE_SERVICE_TOKEN;
 if (!SERVICE_TOKEN) {
@@ -440,7 +441,11 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    const bodyLimit = pathname.startsWith('/records/') ? MAX_RECORD_BODY_BYTES : MAX_CONTROL_BODY_BYTES;
+    const bodyLimit = pathname.startsWith('/records/')
+      ? MAX_RECORD_BODY_BYTES
+      : pathname === '/skills/inspect'
+        ? MAX_SKILL_BODY_BYTES
+        : MAX_CONTROL_BODY_BYTES;
     const body = await readJson(req, bodyLimit);
     const clientId = typeof body.clientId === 'string' ? body.clientId : '';
 
