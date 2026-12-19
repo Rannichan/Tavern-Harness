@@ -32,6 +32,7 @@ import {
   STANDARD_SYSTEM_PROMPT,
 } from '../core/prompts';
 import {
+  availableSkillShortcuts,
   completeTurn,
   initializeTurnQueue,
   mentionedParticipantIds,
@@ -70,7 +71,6 @@ import {
   listInstalledSkills,
   loadInstalledSkillContent,
   loadSkillIntoTask,
-  updateInstalledSkill,
 } from '../core/skills';
 import { CHARACTER_BOOK_TOOL, hasUsableCharacterBook, injectCharacterBookToolContext, mergeCharacterBooks } from '../core/characterBook';
 import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir } from '../core/tools/generatedToolExecutor';
@@ -731,7 +731,9 @@ export const useStore = create<AppState>((set, get) => ({
 
     // 魔法命令（有附件时不生效）
     const commandNpc = session.mode === 'NPC' && session.associatedId != null ? await db.npcs.get(session.associatedId) : null;
-    const cmd = parseMagicCommand(text, attachments.length > 0, session.mode, nsfwEnabled, commandNpc != null && isTavernKeeper(commandNpc));
+    const tavernKeeper = commandNpc != null && isTavernKeeper(commandNpc);
+    const skillShortcuts = tavernKeeper ? availableSkillShortcuts(await listInstalledSkills()) : [];
+    const cmd = parseMagicCommand(text, attachments.length > 0, session.mode, nsfwEnabled, skillShortcuts);
     if (cmd) {
       await handleMagicCommand(session, cmd.text, cmd.name);
       await get().refreshSessions();
@@ -1683,35 +1685,14 @@ function pickGreetingSpeakerId(
 }
 
 async function handleMagicCommand(session: ChatSession, cmd: string, skillName?: string): Promise<void> {
-  if (cmd.startsWith('/skill')) {
-    const skills = await listInstalledSkills();
-    if (cmd === '/skill list') {
-      const summary = skills.length > 0
-        ? skills.map((skill) => `${skill.qualifiedName} · v${skill.version} · ${skill.unavailableReason || !skill.enabled || skill.activationMode === 'disabled' ? 'unavailable' : skill.activationMode === 'auto' ? 'auto-discovery' : 'manual'}`).join('\n')
-        : translate('chat.skillListEmpty');
-      useStore.getState().addToast(summary);
-      return;
-    }
-    const skill = skills.find((candidate) => candidate.qualifiedName === skillName || candidate.name === skillName);
-    if (!skill) {
-      useStore.getState().addToast(translate('chat.skillNotFound', { name: skillName ?? '' }), 'error');
-      return;
-    }
-    if (cmd === '/skill info') {
-      useStore.getState().addToast(`${skill.qualifiedName} · v${skill.version} · ${skill.description}`);
-      return;
-    }
-    if (cmd === '/skill disable') {
-      await updateInstalledSkill(skill.qualifiedName, { activationMode: 'manual' });
-      useStore.getState().addToast(translate('chat.skillDiscoveryDisabled', { name: skill.qualifiedName }));
-      return;
-    }
-    if (skill.unavailableReason || !skill.enabled || skill.activationMode === 'disabled') {
-      useStore.getState().addToast(translate('chat.skillUnavailable', { name: skill.qualifiedName }), 'error');
+  if (cmd === '/skill' && skillName) {
+    const skill = (await listInstalledSkills()).find((candidate) => candidate.qualifiedName === skillName);
+    if (!skill || skill.unavailableReason || !skill.enabled || skill.activationMode === 'disabled') {
+      useStore.getState().addToast(translate('chat.skillUnavailable', { name: skillName }), 'error');
       return;
     }
     const loaded = await loadInstalledSkillContent(skill.qualifiedName);
-    useStore.getState().addToast(translate('chat.skillUseReady', { name: skill.qualifiedName }));
+    useStore.getState().addToast(translate('chat.skillUseReady', { name: skill.displayName }));
     await runConversationLoop(session, false, loaded);
     return;
   }

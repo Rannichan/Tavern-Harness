@@ -1,4 +1,4 @@
-import type { ChatParticipant, ChatSession, TurnOrderMode } from '../types/models';
+import type { ChatParticipant, ChatSession, SkillRecord, TurnOrderMode } from '../types/models';
 import { translate } from './i18n';
 import { escapeRegExp } from './strings';
 
@@ -11,6 +11,13 @@ interface MagicCommand {
   description: string;
 }
 
+export interface SkillShortcut {
+  name: string;
+  command: string;
+  qualifiedName: string;
+  description: string;
+}
+
 export interface ParsedMagicCommand {
   text: string;
   name?: string;
@@ -20,16 +27,29 @@ const MAGIC_COMMANDS: MagicCommand[] = [
   { text: '/new', description: '' },
   { text: '/pass', description: '' },
   { text: '/nsfw', description: '' },
-  { text: '/skill list', description: '' },
-  { text: '/skill use', description: '' },
-  { text: '/skill info', description: '' },
-  { text: '/skill disable', description: '' },
 ];
+const RESERVED_COMMAND_NAMES = new Set(MAGIC_COMMANDS.map((command) => command.text.slice(1).toLowerCase()));
 
-export function supportedMagicCommandTexts(mode: ChatSession['mode'], nsfwEnabled = true, tavernKeeper = false): string[] {
+export function availableSkillShortcuts(skills: SkillRecord[]): SkillShortcut[] {
+  const usable = skills.filter((skill) => !skill.unavailableReason && skill.enabled && skill.activationMode !== 'disabled');
+  const counts = new Map<string, number>();
+  for (const skill of usable) counts.set(skill.name.toLowerCase(), (counts.get(skill.name.toLowerCase()) ?? 0) + 1);
+  return usable
+    .map((skill) => {
+      const useShortName = !RESERVED_COMMAND_NAMES.has(skill.name.toLowerCase()) && counts.get(skill.name.toLowerCase()) === 1;
+      return {
+        name: skill.name,
+        command: `/${useShortName ? skill.name : skill.qualifiedName}`,
+        qualifiedName: skill.qualifiedName,
+        description: skill.description,
+      };
+    })
+    .sort((a, b) => a.command.localeCompare(b.command));
+}
+
+export function supportedMagicCommandTexts(mode: ChatSession['mode'], nsfwEnabled = true): string[] {
   const commands = mode === 'GROUP' ? ['/new', '/pass'] : ['/new'];
   if (nsfwEnabled) commands.push('/nsfw');
-  if (tavernKeeper) commands.push('/skill list', '/skill use', '/skill info', '/skill disable');
   return commands;
 }
 
@@ -37,38 +57,43 @@ export function supportedMagicCommandTexts(mode: ChatSession['mode'], nsfwEnable
 function commandDescription(text: string): string {
   if (text === '/new') return translate('chat.cmdNew');
   if (text === '/pass') return translate('chat.cmdPass');
-  if (text === '/nsfw') return translate('chat.cmdNsfw');
-  if (text === '/skill list') return translate('chat.cmdSkillList');
-  if (text === '/skill use') return translate('chat.cmdSkillUse');
-  if (text === '/skill info') return translate('chat.cmdSkillInfo');
-  return translate('chat.cmdSkillDisable');
+  return translate('chat.cmdNsfw');
 }
 
-/** 精确匹配当前会话支持的魔法命令（有附件时不生效）。 */
+/** 精确匹配当前会话支持的魔法命令或 Skill 快捷命令（有附件时不生效）。 */
 export function parseMagicCommand(
   text: string,
   hasAttachments: boolean,
   mode?: ChatSession['mode'],
   nsfwEnabled = true,
-  tavernKeeper = false,
+  skillShortcuts: readonly SkillShortcut[] = [],
 ): ParsedMagicCommand | null {
   if (hasAttachments) return null;
   const trimmed = text.trim();
-  const supported = mode ? supportedMagicCommandTexts(mode, nsfwEnabled, tavernKeeper) : MAGIC_COMMANDS.map((command) => command.text);
+  const supported = mode ? supportedMagicCommandTexts(mode, nsfwEnabled) : MAGIC_COMMANDS.map((command) => command.text);
   if (supported.includes(trimmed)) return { text: trimmed };
-  const match = /^\/skill\s+(use|info|disable)\s+(\S+)$/i.exec(trimmed);
-  if (!match) return null;
-  const command = `/skill ${match[1].toLowerCase()}`;
-  return supported.includes(command) ? { text: command, name: match[2] } : null;
+  const shortcut = skillShortcuts.find((skill) => skill.command.toLowerCase() === trimmed.toLowerCase());
+  return shortcut ? { text: '/skill', name: shortcut.qualifiedName } : null;
 }
 
-export function suggestMagicCommands(input: string, mode?: ChatSession['mode'], nsfwEnabled = true, tavernKeeper = false): MagicCommand[] {
-  if (!input.startsWith('/') || input.includes('\n')) return [];
-  const supported = mode ? supportedMagicCommandTexts(mode, nsfwEnabled, tavernKeeper) : MAGIC_COMMANDS.map((command) => command.text);
-  return MAGIC_COMMANDS.filter((c) => supported.includes(c.text) && c.text.startsWith(input)).map((c) => ({
-    text: c.text,
-    description: commandDescription(c.text),
+export function suggestMagicCommands(
+  input: string,
+  mode?: ChatSession['mode'],
+  nsfwEnabled = true,
+  skillShortcuts: readonly SkillShortcut[] = [],
+): MagicCommand[] {
+  if (!input.startsWith('/') || input.includes('\n') || input.includes(' ')) return [];
+  const supported = mode ? supportedMagicCommandTexts(mode, nsfwEnabled) : MAGIC_COMMANDS.map((command) => command.text);
+  const builtins = MAGIC_COMMANDS.filter((command) => supported.includes(command.text)).map((command) => ({
+    text: command.text,
+    description: commandDescription(command.text),
   }));
+  const skills = skillShortcuts.map((skill) => ({
+    text: skill.command,
+    description: skill.description,
+  }));
+  const query = input.toLowerCase();
+  return [...builtins, ...skills].filter((command) => command.text.toLowerCase().startsWith(query));
 }
 
 // ============================================================

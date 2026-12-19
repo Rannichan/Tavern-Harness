@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SkillRecord } from '../types/models';
 import {
   applySkillUpdate,
@@ -9,6 +9,7 @@ import {
   uninstallSkill,
   updateInstalledSkill,
 } from '../core/skills';
+import { availableSkillShortcuts } from '../core/turnLoop';
 import { useStore } from '../store/store';
 import { useT } from '../core/i18n';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
@@ -28,6 +29,10 @@ export function SkillsManager() {
   const [updateInspection, setUpdateInspection] = useState<Awaited<ReturnType<typeof checkSkillUpdate>> | null>(null);
   const [details, setDetails] = useState<SkillRecord | null>(null);
   const [pendingDelete, setPendingDelete] = useState<SkillRecord | null>(null);
+  const shortcutByQualifiedName = useMemo(
+    () => new Map(availableSkillShortcuts(skills).map((shortcut) => [shortcut.qualifiedName, shortcut.command])),
+    [skills],
+  );
 
   const refresh = useCallback(async () => {
     try {
@@ -146,7 +151,7 @@ export function SkillsManager() {
             const busy = busyName === skill.qualifiedName;
             const unavailable = Boolean(skill.unavailableReason) || !skill.enabled || skill.activationMode === 'disabled';
             const automaticallyDiscoverable = !unavailable && skill.activationMode === 'auto';
-            const manualCommand = `/skill use ${skill.qualifiedName}`;
+            const manualCommand = shortcutByQualifiedName.get(skill.qualifiedName) ?? `/${skill.qualifiedName}`;
             const statusSummary = unavailable
               ? t('workshop.skillStatusUnavailable', { reason: skill.unavailableReason || t('workshop.skillUnavailableUnknownReason') })
               : automaticallyDiscoverable

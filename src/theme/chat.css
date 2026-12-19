@@ -880,14 +880,24 @@
   color: var(--text-accent);
 }
 .cmd-text {
+  flex: 0 0 auto;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--text-accent);
   font-family: var(--font-family-mono);
   font-weight: var(--font-weight-bold);
-  color: var(--text-accent);
-  width: 60px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cmd-desc {
-  font-size: var(--font-size-body-sm);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-secondary);
+  font-size: var(--font-size-body-sm);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---------- Markdown 语义样式 ---------- */

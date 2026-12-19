@@ -6,7 +6,8 @@ import { Avatar, Icon, Markdown, Collapse, Modal, AttachCard } from './shared';
 import { FileDisplayViewButton, parseStoredDisplayRef } from './FileDisplayModal';
 import { formatMetrics } from '../core/stats';
 import { saveTextFile } from '../core/fileDownload';
-import { effectiveDisplayQueue, parseMagicCommand, speakerLabel, suggestMagicCommands, supportedMagicCommandTexts } from '../core/turnLoop';
+import { availableSkillShortcuts, effectiveDisplayQueue, parseMagicCommand, speakerLabel, suggestMagicCommands, supportedMagicCommandTexts, type SkillShortcut } from '../core/turnLoop';
+import { listInstalledSkills } from '../core/skills';
 import { PERFORMANCE_GUIDANCE_PENDING_MARKER } from '../core/toolDefinitions';
 import { onChatScroll, onQueueScroll, onQueueScrollIntent, registerChatEl, registerQueueEl, scrollChatTo, scrollQueueToLoop } from '../core/linkedScroll';
 import { useT, translate } from '../core/i18n';
@@ -37,6 +38,7 @@ function renderComposerRichNodes(
   names: string[],
   mode?: ChatSession['mode'],
   nsfwEnabled = true,
+  skillShortcuts: readonly SkillShortcut[] = [],
 ): ReactNode[] {
   if (!text) return [];
   const mentionRe =
@@ -50,9 +52,9 @@ function renderComposerRichNodes(
     }
   }
   // 行首魔法指令及其前缀也用高亮颜色
-  const cmdMatch = /^(\/[A-Za-z]*)/.exec(text);
+  const cmdMatch = /^(\/[^\s]*)/.exec(text);
   const cmdTok = cmdMatch ? cmdMatch[1] : '';
-  if (cmdTok && suggestMagicCommands(cmdTok, mode, nsfwEnabled).length > 0) {
+  if (cmdTok && suggestMagicCommands(cmdTok, mode, nsfwEnabled, skillShortcuts).length > 0) {
     hits.push({ start: 0, end: cmdTok.length, cls: 'cmd-live' });
   }
   if (hits.length === 0) return [];
@@ -802,6 +804,7 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [typing, setTyping] = useState(false);
   const [showModels, setShowModels] = useState(false);
+  const [skillShortcuts, setSkillShortcuts] = useState<SkillShortcut[]>([]);
   const [sendChargeState, setSendChargeState] = useState<'idle' | 'charging' | 'charged' | 'impact'>('idle');
   const fileRef = useRef<HTMLInputElement>(null);
   const sendChargeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -826,8 +829,20 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
   const displayedModelName = defaultModel ? displayModelName(providers, defaultModel, defaultProviderId) : t('chat.chooseModel');
   const composerPlaceholder = session?.mode === 'GROUP' ? t('chat.phGroup') : t('chat.phSingle');
   const magicCommandHint = session
-    ? t('chat.hintMagicCommands', { commands: supportedMagicCommandTexts(session.mode, nsfwEnabled, tavernKeeper).join(' · ') })
+    ? t('chat.hintMagicCommands', { commands: supportedMagicCommandTexts(session.mode, nsfwEnabled).join(' · ') })
     : '';
+
+  useEffect(() => {
+    if (!tavernKeeper) {
+      setSkillShortcuts([]);
+      return;
+    }
+    let active = true;
+    listInstalledSkills()
+      .then((skills) => { if (active) setSkillShortcuts(availableSkillShortcuts(skills)); })
+      .catch(() => { if (active) setSkillShortcuts([]); });
+    return () => { active = false; };
+  }, [tavernKeeper, showCmd]);
 
   useLayoutEffect(() => {
     const label = modelLabelRef.current;
@@ -842,7 +857,7 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
 
   const canSend = text.trim().length > 0 || attachments.length > 0;
   const inputIsMagicCommand = session
-    ? parseMagicCommand(text, attachments.length > 0, session.mode, nsfwEnabled) != null
+    ? parseMagicCommand(text, attachments.length > 0, session.mode, nsfwEnabled, skillShortcuts) != null
     : false;
 
   const doSend = (withNsfw = false, onSent?: () => void) => {
@@ -968,8 +983,8 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
     return groupMembers.filter((n) => !q || n.toLowerCase().includes(q));
   }, [showMention, mentionQuery, groupMembers, session?.mode]);
   const composerRichNodes = useMemo(
-    () => renderComposerRichNodes(text, session?.mode === 'GROUP' ? groupMembers : [], session?.mode, nsfwEnabled),
-    [session?.mode, text, groupMembers, nsfwEnabled]
+    () => renderComposerRichNodes(text, session?.mode === 'GROUP' ? groupMembers : [], session?.mode, nsfwEnabled, skillShortcuts),
+    [session?.mode, text, groupMembers, nsfwEnabled, skillShortcuts]
   );
   const [activeMentionIdx, setActiveMentionIdx] = useState(0);
   const cmdRef = useRef<HTMLDivElement>(null);
@@ -1069,8 +1084,8 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
 
   // 输入区 / 魔法指令自动补全候选 + 键盘选中项（列表缩短时自动收敛）
   const cmdCandidates = useMemo(
-    () => suggestMagicCommands(text, session?.mode, nsfwEnabled, tavernKeeper),
-    [text, session?.mode, nsfwEnabled, tavernKeeper],
+    () => suggestMagicCommands(text, session?.mode, nsfwEnabled, skillShortcuts),
+    [text, session?.mode, nsfwEnabled, skillShortcuts],
   );
   const cmdIdx = Math.min(activeCmdIdx, Math.max(0, cmdCandidates.length - 1));
 

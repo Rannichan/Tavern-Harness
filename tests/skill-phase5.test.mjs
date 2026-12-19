@@ -11,7 +11,7 @@ const vite = await createServer({
 });
 after(() => vite.close());
 
-const { parseMagicCommand, suggestMagicCommands } = await vite.ssrLoadModule('/src/core/turnLoop.ts');
+const { availableSkillShortcuts, parseMagicCommand, suggestMagicCommands } = await vite.ssrLoadModule('/src/core/turnLoop.ts');
 const { executeToolCall } = await vite.ssrLoadModule('/src/core/tools/toolExecutor.ts');
 
 const context = (overrides = {}) => ({
@@ -87,13 +87,33 @@ test('install_skill accepts exactly one source and remains host-routed', async (
   assert.match(await executeToolCall('install_skill', JSON.stringify({ source: 'owner/repo' }), context()), /unavailable/);
 });
 
-test('Skill slash commands are Tavern Keeper-only and preserve names', () => {
-  assert.equal(parseMagicCommand('/skill list', false, 'NPC', true, false), null);
-  assert.deepEqual(parseMagicCommand('/skill list', false, 'NPC', true, true), { text: '/skill list' });
-  assert.deepEqual(parseMagicCommand('/skill use local/translator', false, 'NPC', true, true), {
-    text: '/skill use', name: 'local/translator',
+test('Skill shortcuts are Tavern Keeper-only, autocomplete, and preserve qualified names', () => {
+  const record = (name, qualifiedName = `local/${name}`, overrides = {}) => ({
+    name, qualifiedName, description: `Use ${name}`, enabled: true, activationMode: 'manual', unavailableReason: null, ...overrides,
   });
-  assert.equal(parseMagicCommand('/skill use local/translator extra', false, 'NPC', true, true), null);
-  assert.ok(suggestMagicCommands('/skill', 'NPC', true, true).some((command) => command.text === '/skill use'));
-  assert.equal(suggestMagicCommands('/skill', 'NPC', true, false).length, 0);
+  const shortcuts = availableSkillShortcuts([
+    record('translator'),
+    record('reviewer', 'github.com/owner/repo/reviewer'),
+    record('new'),
+    record('duplicate', 'local/duplicate'),
+    record('duplicate', 'github.com/owner/repo/duplicate'),
+    record('broken', 'local/broken', { unavailableReason: 'missing runtime' }),
+  ]);
+  assert.deepEqual(shortcuts.map((shortcut) => shortcut.command), [
+    '/github.com/owner/repo/duplicate',
+    '/local/duplicate',
+    '/local/new',
+    '/reviewer',
+    '/translator',
+  ]);
+  assert.equal(parseMagicCommand('/translator', false, 'NPC', true, []), null);
+  assert.deepEqual(parseMagicCommand('/translator', false, 'NPC', true, shortcuts), {
+    text: '/skill', name: 'local/translator',
+  });
+  assert.deepEqual(parseMagicCommand('/local/new', false, 'NPC', true, shortcuts), {
+    text: '/skill', name: 'local/new',
+  });
+  assert.equal(parseMagicCommand('/skill use local/translator', false, 'NPC', true, shortcuts), null);
+  assert.deepEqual(suggestMagicCommands('/tra', 'NPC', true, shortcuts), [{ text: '/translator', description: 'Use translator' }]);
+  assert.ok(suggestMagicCommands('/', 'NPC', true, shortcuts).some((command) => command.text === '/translator'));
 });
