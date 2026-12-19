@@ -82,7 +82,7 @@ test('manual Skills can be explicitly loaded and repeat loading is prevented', (
   const first = loadSkillIntoTask(state, record, '# Workflow\nTranslate the file.', true);
   assert.equal(first.ok, true);
   assert.match(first.output, /<skill_context name="local\/translator"/);
-  assert.match(first.output, /mounted read-only at skills\/translator\//);
+  assert.match(first.output, /mounted read-only at \$SKILLS_DIR\/translator\//);
   assert.match(first.output, /Translate the file/);
   const second = loadSkillIntoTask(state, record, '# Workflow');
   assert.equal(second.ok, false);

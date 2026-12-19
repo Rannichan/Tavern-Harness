@@ -109,7 +109,13 @@ export async function executeToolCall(
     const missing = missingRuntimeCapabilities(contributed.execution, skillGrantedCapabilities(contributed.skill));
     if (missing.length) return `ERROR: Skill '${contributed.skill.qualifiedName}' lacks runtime capabilities: ${missing.join(', ')}`;
     const workspaceDir = await applySessionWorkspace(ctx.sessionId, ctx.npcId);
-    return executeGeneratedTool(contributed.execution, args, ctx.requestConfirmation, workspaceDir);
+    return executeGeneratedTool(
+      contributed.execution,
+      args,
+      ctx.requestConfirmation,
+      workspaceDir,
+      contributed.skill.installPath,
+    );
   }
 
   // 生成式工具（STANDARD 路由）：不在当前会话启用检查由上层决定

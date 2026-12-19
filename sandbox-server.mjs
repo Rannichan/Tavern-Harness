@@ -10,7 +10,7 @@
 //   - 白名单命令直接执行，无需确认
 //   - 任一非白名单命令均需用户批准并回传服务端签发的一次性确认票据
 //   - 支持受控的 &&、||、;、管道及 < / > / >> 重定向；无 shell 解释器（spawn shell:false），
-//     不支持变量展开、命令替换或其它 shell 语法
+//     仅展开服务端派生的路径变量；不支持通用变量、命令替换或其它 shell 语法
 //   - 每个命令组 5s 超时，超时即 kill 进程树
 //   - 输出截断 64KB，合并 stderr
 //
@@ -83,22 +83,43 @@ const SPAWN_ENV = {
 
 /**
  * 命令行分词：支持单引号/双引号（去引号）、反斜杠转义、引号内空白保持原样。
- * `& | ; > < $ ( ) \` 等字符在引号外保持字面量（不作为 shell 操作符）——
- * 仍然每行一条命令、经 spawn 直接执行（无 shell 解释器），不构成拼接/注入。
+ * `& | ; > < ( ) \` 等字符在引号外保持字面量；`$` 仅展开服务端提供的白名单路径变量，
+ * 不支持通用 shell 变量或参数展开。仍然每行一条命令、经 spawn 直接执行（无 shell 解释器），
+ * 不构成拼接/注入。
  * 参数以空白开头/结尾（如 printf 的 \n" 结尾）会被 trim 掉，与之前行为一致。
  */
-function tokenize(line) {
+function tokenize(line, variables = null) {
   const tokens = [];
   let cur = null;   // 当前 token 缓冲（null 表示不在 token 中）
   let quote = null; // null | "'" | '"'
   let i = 0;
+  const appendVariable = () => {
+    let name;
+    if (line[i + 1] === '{') {
+      const end = line.indexOf('}', i + 2);
+      if (end < 0) throw new Error('Unsupported variable expression');
+      name = line.slice(i + 2, end);
+      i = end + 1;
+    } else {
+      const match = line.slice(i + 1).match(/^[A-Za-z_][A-Za-z0-9_]*/);
+      if (!match) throw new Error('Unsupported variable expression');
+      [name] = match;
+      i += name.length + 1;
+    }
+    if (!['WORKSPACE', 'TMPDIR', 'SKILLS_DIR', 'SKILL_DIR'].includes(name)) {
+      throw new Error(`Unknown or unsupported variable: $${name}`);
+    }
+    if (name === 'SKILL_DIR' && !variables?.SKILL_DIR) {
+      throw new Error('$SKILL_DIR is unavailable outside a Skill execution context');
+    }
+    cur += variables?.[name] ?? `$${name}`;
+  };
   while (i < line.length) {
     const ch = line[i];
     if (quote) {
       if (ch === '\\' && quote === '"' && i + 1 < line.length) {
-        // 双引号内只转义 \" \\；其余反斜杠保留字面量（与 bash 一致）
         const nx = line[i + 1];
-        if (nx === '"' || nx === '\\') {
+        if (nx === '"' || nx === '\\' || nx === '$') {
           cur += nx;
           i += 2;
           continue;
@@ -112,6 +133,10 @@ function tokenize(line) {
         i += 1;
         continue;
       }
+      if (ch === '$' && quote === '"') {
+        appendVariable();
+        continue;
+      }
       cur += ch;
       i += 1;
       continue;
@@ -123,10 +148,14 @@ function tokenize(line) {
       continue;
     }
     if (ch === '\\' && i + 1 < line.length) {
-      // 引号外：反斜杠转义下一个字符，避免引号被当作语法（如 \" 保留为字面量 "）
       if (cur === null) cur = '';
       cur += line[i + 1];
       i += 2;
+      continue;
+    }
+    if (ch === '$') {
+      if (cur === null) cur = '';
+      appendVariable();
       continue;
     }
     if (/\s/.test(ch)) {
@@ -242,7 +271,7 @@ function separateRedirectOperators(value) {
 }
 
 /** 解析单个命令组中的管道和受控重定向。 */
-function parseCommandGroup(group) {
+function parseCommandGroup(group, variables = null) {
   const segments = [];
   let start = 0;
   let quote = null;
@@ -277,7 +306,7 @@ function parseCommandGroup(group) {
   segments.push(lastSegment);
 
   return segments.map((segment) => {
-    const tokens = tokenize(separateRedirectOperators(segment));
+    const tokens = tokenize(separateRedirectOperators(segment), variables);
     const args = [];
     let input = null;
     let output = null;
@@ -311,6 +340,7 @@ function parseCommandGroup(group) {
       }
     }
     if (!args.length) throw new Error('Missing command');
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(args[0])) throw new Error('Variable assignments are unsupported');
     return { cmd: args[0], args: args.slice(1), input, output, errorOutput, mergeErrorToOutput };
   });
 }
@@ -883,12 +913,41 @@ const server = createServer(async (req, res) => {
     return;
   }
   ensureSessionBase(sessionBase);
+  sessionBase = realpathSync(sessionBase);
 
-  // 校验：非白名单命令只能凭服务端签发、绑定脚本与会话的一次性票据执行。
-  let check = validateScript(script, sessionBase);
+  let skillDir = null;
+  try {
+    if (payload?.skillInstallPath !== undefined && payload?.skillInstallPath !== null) {
+      const installPath = String(payload.skillInstallPath).trim();
+      resolveInstalledSkill(installPath);
+      const mounted = join(sessionBase, 'skills', installPath);
+      if (!existsSync(mounted) || !lstatSync(mounted).isDirectory()) throw new Error('Skill is not mounted in this session workspace');
+      const realMounted = realpathSync(mounted);
+      if (!isInside(join(sessionBase, 'skills'), realMounted)) throw new Error('Invalid Skill execution context');
+      skillDir = realMounted;
+    }
+  } catch (e) {
+    res.end(JSON.stringify({ ok: false, message: String((e && e.message) || e) }));
+    return;
+  }
+
+  const executionId = randomBytes(16).toString('hex');
+  const executionTmp = join(sessionBase, '.tmp', executionId);
+  mkdirSync(executionTmp, { recursive: true });
+  const variables = {
+    WORKSPACE: sessionBase,
+    TMPDIR: executionTmp,
+    SKILLS_DIR: join(sessionBase, 'skills'),
+    SKILL_DIR: skillDir,
+  };
+  const confirmationOperation = JSON.stringify([script, skillDir]);
+
+  // 校验：非白名单命令只能凭服务端签发、绑定脚本、会话与 Skill 上下文的一次性票据执行。
+  let check = validateScript(script, sessionBase, variables);
   if (check?.needConfirmReason) {
-    if (!consumeApprovedConfirmation(payload?.confirmationRequestId, script, sessionBase)) {
-      const confirmationRequestId = issueConfirmationRequest(script, sessionBase);
+    if (!consumeApprovedConfirmation(payload?.confirmationRequestId, confirmationOperation, sessionBase)) {
+      const confirmationRequestId = issueConfirmationRequest(confirmationOperation, sessionBase);
+      rmSync(executionTmp, { recursive: true, force: true });
       res.end(JSON.stringify({
         ok: false,
         needConfirm: true,
@@ -902,6 +961,7 @@ const server = createServer(async (req, res) => {
     check = null;
   }
   if (check) {
+    rmSync(executionTmp, { recursive: true, force: true });
     res.end(JSON.stringify({ ok: false, message: check }));
     return;
   }
@@ -915,7 +975,7 @@ const server = createServer(async (req, res) => {
     for (let i = 0; i < commands.length; i++) {
       const previousOperator = operators[i - 1];
       if ((previousOperator === '&&' && lastCode !== 0) || (previousOperator === '||' && lastCode === 0)) continue;
-      const parsed = parseCommandGroup(commands[i]);
+      const parsed = parseCommandGroup(commands[i], variables);
       if (parsed.length === 1 && parsed[0].cmd === 'cd') {
         try {
           currentDirectory = resolveCdTarget(currentDirectory, parsed[0].args, sessionBase);
@@ -928,7 +988,7 @@ const server = createServer(async (req, res) => {
         }
         continue;
       }
-      const result = await runCommandGroup(commands[i], currentDirectory);
+      const result = await runCommandGroup(commands[i], currentDirectory, variables, executionTmp);
       lastCode = result.code;
       lastError = result.stderr || (lastCode !== 0 ? `Exit code ${lastCode}` : '');
       if (result.stdout) outputs.push(result.stdout.trimEnd());
@@ -938,6 +998,8 @@ const server = createServer(async (req, res) => {
   } catch (e) {
     res.end(JSON.stringify({ ok: false, message: `${(e).message}` }));
     return;
+  } finally {
+    rmSync(executionTmp, { recursive: true, force: true });
   }
   res.end(JSON.stringify({ ok: true, output: outputs.join('\n').slice(0, MAX_OUTPUT) }));
 });
@@ -1176,11 +1238,11 @@ function resolveCdTarget(currentDirectory, args, sessionBase) {
   return realTarget;
 }
 
-function validateScript(script, sessionBase) {
+function validateScript(script, sessionBase, variables) {
   if (script.length > MAX_SCRIPT_CHARS) return 'Script exceeds 8,000 characters';
   let groups;
   try {
-    groups = parseCommandLine(script).commands.map(parseCommandGroup);
+    groups = parseCommandLine(script).commands.map((group) => parseCommandGroup(group, variables));
   } catch (e) {
     return e.message;
   }
@@ -1269,9 +1331,9 @@ function killChild(child) {
   } catch { /* ignore */ }
 }
 
-function runCommandGroup(group, currentDirectory) {
+function runCommandGroup(group, currentDirectory, variables, executionTmp) {
   // 管道形状（< 只能在首段、> 只能在末段）已由 validateScript 保证。
-  const commands = parseCommandGroup(group);
+  const commands = parseCommandGroup(group, variables);
 
   return new Promise((resolveResult, reject) => {
     const children = [];
@@ -1340,7 +1402,7 @@ function runCommandGroup(group, currentDirectory) {
           cwd: currentDirectory,
           shell: false,
           stdio: ['pipe', 'pipe', 'pipe'],
-          env: SPAWN_ENV,
+          env: { ...SPAWN_ENV, TMPDIR: executionTmp },
           detached: !IS_WIN,
         });
         children.push(child);

@@ -99,7 +99,7 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
         script: {
           type: 'string',
           maxLength: 8000,
-          description: 'Local command script (max 20 commands) executed in the current session workspace. A standalone cd command may change the working directory for later commands in the same script. All filesystem reads and writes must use paths inside the current session workspace. Absolute paths, "~", parent traversal, and access to files outside the workspace are forbidden. Do not search the host filesystem. Unsupported: shell expansion, command substitution, heredocs, background execution, arbitrary file-descriptor operations, and interactive commands.',
+          description: 'Local command script (max 20 commands) executed in the current session workspace. $WORKSPACE is the persistent workspace root, $TMPDIR is a writable temporary directory for this execution, and $SKILLS_DIR contains mounted read-only Skills. Every filesystem path must start with one of these variables. Other variable expansion is unsupported. Unsupported: variable assignments, parameter expansion, command substitution, glob expansion, heredocs, background execution, arbitrary file-descriptor operations, and interactive commands.',
         },
       },
       required: ['script'],

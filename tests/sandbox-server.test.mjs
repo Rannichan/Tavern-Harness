@@ -163,6 +163,59 @@ try {
   assert.equal(mountedSkillRead.ok, true);
   assert.equal(mountedSkillRead.output, 'read-only guide');
 
+  const workspaceVariable = await post({
+    session: createdSession,
+    script: `cd skills/${mountedSkill}/references && printf '%s' "$WORKSPACE"`,
+  });
+  assert.equal(workspaceVariable.ok, true);
+  assert.equal(workspaceVariable.output.replace(/\\/g, '/'), forward(join(workspaceRoot, createdSession)));
+
+  const skillsVariable = await post({
+    session: createdSession,
+    script: `cat "$SKILLS_DIR/${mountedSkill}/references/guide.md"`,
+  });
+  assert.equal(skillsVariable.ok, true);
+  assert.equal(skillsVariable.output, 'read-only guide');
+
+  const skillVariable = await post({
+    session: createdSession,
+    skillInstallPath: mountedSkill,
+    script: 'cat "${SKILL_DIR}/references/guide.md"',
+  });
+  assert.equal(skillVariable.ok, true);
+  assert.equal(skillVariable.output, 'read-only guide');
+
+  const unavailableSkillVariable = await post({ session: createdSession, script: 'cat "$SKILL_DIR/SKILL.md"' });
+  assert.equal(unavailableSkillVariable.ok, false);
+  assert.equal(unavailableSkillVariable.message, '$SKILL_DIR is unavailable outside a Skill execution context');
+
+  for (const script of ['echo "$HOME"', 'echo "${WORKSPACE:-fallback}"', 'echo "${!WORKSPACE}"']) {
+    const unsupportedVariable = await post({ session: createdSession, script });
+    assert.equal(unsupportedVariable.ok, false);
+    assert.match(unsupportedVariable.message, /Unknown or unsupported variable|Unsupported variable expression/);
+  }
+
+  const variableAssignment = await post({ session: createdSession, script: 'NAME=WORKSPACE' });
+  assert.equal(variableAssignment.ok, false);
+  assert.equal(variableAssignment.message, 'Variable assignments are unsupported');
+
+  const literalVariables = await post({
+    session: createdSession,
+    script: `printf '%s\\n%s' '$WORKSPACE' \\$WORKSPACE`,
+  });
+  assert.equal(literalVariables.ok, true);
+  assert.equal(literalVariables.output, '$WORKSPACE\n$WORKSPACE');
+
+  const tempVariable = await post({
+    session: createdSession,
+    script: `printf temp > "$TMPDIR/result.txt" && cat "$TMPDIR/result.txt" && printf '\\n%s' "$TMPDIR"`,
+  });
+  assert.equal(tempVariable.ok, true);
+  const [tempOutput, tempPath] = tempVariable.output.split('\n').filter(Boolean);
+  assert.equal(tempOutput, 'temp');
+  assert.match(tempPath.replace(/\\/g, '/'), new RegExp(`${forward(join(workspaceRoot, createdSession, '.tmp'))}/[a-f0-9]{32}$`));
+  assert.equal(existsSync(tempPath), false, 'request-scoped temporary directory must be removed after execution');
+
   const mountedSkillReadAfterCd = await post({
     session: createdSession,
     script: `cd skills/${mountedSkill}/references && cat guide.md`,
@@ -531,9 +584,9 @@ try {
     [],
     'child commands must not inherit any other environment variables',
   );
-  // MSYS 会把沙箱 HOME/TMPDIR 渲染成 POSIX 风格（/tmp/tavern-harness-env-*/home），Unix 亦然
+  // HOME 固定隔离；TMPDIR 则是本次执行在会话工作区内的临时目录。
   assert.match(childEnvironment.HOME, /tavern-harness-env-[^/]+\/home$/);
-  assert.match(childEnvironment.TMPDIR, /tavern-harness-env-[^/]+\/tmp$/);
+  assert.match(childEnvironment.TMPDIR.replace(/\\/g, '/'), new RegExp(`${forward(join(workspaceRoot, session, '.tmp'))}/[a-f0-9]{32}$`));
   assert.notEqual(childEnvironment.HOME, process.env.HOME);
   assert.equal(environmentResult.output.includes(hostSecret), false);
   assert.equal(environmentResult.output.includes(serviceToken), false);

@@ -122,6 +122,7 @@ export async function executeGeneratedTool(
   args: Record<string, unknown>,
   confirm?: ToolConfirmFn | null,
   workspaceDir?: string | null,
+  skillInstallPath?: string | null,
 ): Promise<string> {
   switch (execution.type) {
     case 'template':
@@ -131,7 +132,7 @@ export async function executeGeneratedTool(
     case 'javascript':
       return execJavaScript(execution, args, workspaceDir);
     case 'shell':
-      return execShell(execution, args, confirm, workspaceDir);
+      return execShell(execution, args, confirm, workspaceDir, skillInstallPath);
     default:
       return `ERROR: Unknown execution type ${(execution as GeneratedToolExecution).type}`;
   }
@@ -660,6 +661,7 @@ async function execShell(
   args: Record<string, unknown>,
   confirm?: ToolConfirmFn | null,
   workspaceDir?: string | null,
+  skillInstallPath?: string | null,
 ): Promise<string> {
   const script = interpolate(execution.script ?? '', args);
   if (script.length > 8000) return 'ERROR: Script exceeds 8,000 characters';
@@ -674,7 +676,7 @@ async function execShell(
 
   // 先尝试让本地命令服务执行（服务端决定是否需要确认）
   const safeWorkspaceDir = normalizeWorkspaceDir(workspaceDir);
-  const result = await sendToSandbox(script, safeWorkspaceDir);
+  const result = await sendToSandbox(script, safeWorkspaceDir, skillInstallPath);
   if (typeof result === 'string') return result; // ERROR: ...
 
   // 服务端返回需要确认：脚本包含非白名单命令
@@ -697,7 +699,7 @@ async function execShell(
     if (!approved) return 'CANCELLED: user rejected shell';
     const approvalError = await approveSandboxScript(confirmationRequestId!);
     if (approvalError) return approvalError;
-    return await execSandboxScript(script, confirmationRequestId!, safeWorkspaceDir!);
+    return await execSandboxScript(script, confirmationRequestId!, safeWorkspaceDir!, skillInstallPath);
   }
 
   return truncateToolOutput(result.output ?? '');
@@ -711,14 +713,14 @@ interface SandboxResult {
 }
 
 /** 发送脚本到本地沙箱；返回 needConfirm=true 表示需用户批准后重发 */
-async function sendToSandbox(script: string, workspaceDir: string | null): Promise<SandboxResult | string> {
+async function sendToSandbox(script: string, workspaceDir: string | null, skillInstallPath?: string | null): Promise<SandboxResult | string> {
   const available = await detectSandbox(workspaceDir);
   if (!available) return 'ERROR: Local command service is not running (start it with node sandbox-server.mjs)';
   try {
     const resp = await fetch('/api-v2/exec', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ script: script.slice(0, 8000), session: workspaceDir }),
+      body: JSON.stringify({ script: script.slice(0, 8000), session: workspaceDir, skillInstallPath }),
     });
     const data = (await resp.json()) as {
       ok?: boolean;
@@ -759,7 +761,12 @@ async function approveSandboxScript(confirmationRequestId: string): Promise<stri
 }
 
 /** 消费已由受信任批准端点授权的一次性请求。 */
-async function execSandboxScript(script: string, confirmationRequestId: string, workspaceDir: string): Promise<string> {
+async function execSandboxScript(
+  script: string,
+  confirmationRequestId: string,
+  workspaceDir: string,
+  skillInstallPath?: string | null,
+): Promise<string> {
   const resp = await fetch('/api-v2/exec', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -767,6 +774,7 @@ async function execSandboxScript(script: string, confirmationRequestId: string, 
       script: script.slice(0, 8000),
       confirmationRequestId,
       session: workspaceDir,
+      skillInstallPath,
     }),
   });
   const data = (await resp.json()) as { ok?: boolean; message?: string; output?: string };
