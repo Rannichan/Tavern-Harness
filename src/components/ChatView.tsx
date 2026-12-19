@@ -434,12 +434,18 @@ function useMessageLongPress(msg: ChatMessage, session: ChatSession) {
   );
 }
 
-function MessageActionRow({ msg, session, metrics }: { msg: ChatMessage; session: ChatSession; metrics?: string }) {
+function MessageActionRow({ msg, session }: { msg: ChatMessage; session: ChatSession }) {
   const actions = useMessageActions(msg, session);
+  const hasMetrics = msg.latencyMs != null || msg.promptTokens > 0 || msg.completionTokens > 0;
 
   return (
     <div className="message-actions" role="toolbar">
-      {metrics && <span className="message-action-metrics">{metrics}</span>}
+      {hasMetrics && (
+        <>
+          <span className="message-action-metrics message-action-metrics-wide">{formatMetrics(msg)}</span>
+          <span className="message-action-metrics message-action-metrics-narrow">{formatMetrics(msg, false)}</span>
+        </>
+      )}
       {actions.map((action) => (
         <button
           key={action.label}
@@ -617,11 +623,7 @@ function MessageBubble({
               {displayContent ? <Markdown text={displayContent} mentionNames={mentionNames} /> : streaming && <span className="stream-cursor" />}
             </div>
             {!streaming && (
-              <MessageActionRow
-                msg={msg}
-                session={session}
-                metrics={msg.latencyMs != null || msg.promptTokens > 0 || msg.completionTokens > 0 ? formatMetrics(msg) : undefined}
-              />
+              <MessageActionRow msg={msg} session={session} />
             )}
           </div>
         )}

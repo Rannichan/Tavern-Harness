@@ -125,6 +125,9 @@
   letter-spacing: 0.2px;
   white-space: nowrap;
 }
+.message-action-metrics-narrow {
+  display: none;
+}
 .message-action-btn {
   display: inline-flex;
   align-items: center;
@@ -1451,8 +1454,13 @@
 }
 
 @media (max-width: 680px) {
-  .turn-queue {
+  .turn-queue,
+  .message-action-metrics-wide {
     display: none;
+  }
+
+  .message-action-metrics-narrow {
+    display: inline;
   }
 
   .msg-row {

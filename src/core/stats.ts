@@ -124,11 +124,14 @@ export function estimateTokensFromChars(chars: number): number {
   return Math.max(1, Math.round(chars / 3.8));
 }
 
-export function formatMetrics(m: Pick<ChatMessage, 'latencyMs' | 'tokensPerSec' | 'promptTokens' | 'completionTokens'>): string {
+export function formatMetrics(
+  m: Pick<ChatMessage, 'latencyMs' | 'tokensPerSec' | 'promptTokens' | 'completionTokens'>,
+  includeTokenCounts = true,
+): string {
   const parts: string[] = [];
   if (m.latencyMs != null) parts.push(`${m.latencyMs}ms`);
   if (m.tokensPerSec != null) parts.push(`${m.tokensPerSec.toFixed(1)} t/s`);
-  if (m.promptTokens > 0 || m.completionTokens > 0) {
+  if (includeTokenCounts && (m.promptTokens > 0 || m.completionTokens > 0)) {
     parts.push(`↑ ${m.promptTokens}`);
     parts.push(`↓ ${m.completionTokens}`);
   }
