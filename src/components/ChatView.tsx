@@ -19,6 +19,7 @@ import { keepStickyBottom, isNearBottom } from '../core/stickyBottom';
 import { PopoverMenu } from './PopoverMenu';
 import { requestStarUnlock } from './StarUnlockDialog';
 import { useGithubStarUnlock, isGithubStarUnlocked } from '../core/githubStar';
+import { shouldSuppressImeEnter } from '../core/ime';
 
 const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
 
@@ -822,6 +823,8 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
   const mentionRef = useRef<HTMLDivElement>(null);
   const richRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const imeComposingRef = useRef(false);
+  const imeJustEndedRef = useRef(false);
   const [typing, setTyping] = useState(false);
   const [showModels, setShowModels] = useState(false);
   const [skillShortcuts, setSkillShortcuts] = useState<SkillShortcut[]>([]);
@@ -1225,8 +1228,25 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
               if (cmdOpen && !showCmd) setActiveCmdIdx(0);
               detectMention(v, e.target.selectionStart ?? v.length);
             }}
+            onCompositionStart={() => {
+              imeComposingRef.current = true;
+              imeJustEndedRef.current = false;
+            }}
+            onCompositionEnd={() => {
+              imeComposingRef.current = false;
+              imeJustEndedRef.current = true;
+              window.setTimeout(() => { imeJustEndedRef.current = false; }, 0);
+            }}
             onKeyDown={(e) => {
-              const composing = e.nativeEvent.isComposing;
+              const suppressImeEnter = shouldSuppressImeEnter(
+                { key: e.key, isComposing: e.nativeEvent.isComposing, keyCode: e.nativeEvent.keyCode },
+                { composing: imeComposingRef.current, justEnded: imeJustEndedRef.current },
+              );
+              const composing = e.nativeEvent.isComposing || imeComposingRef.current;
+              if (suppressImeEnter) {
+                if (!composing && e.nativeEvent.keyCode !== 229) e.preventDefault();
+                return;
+              }
               // 输入法组词期间不劫持方向键/回车（否则拼音候选选择被破坏）
               const mentionOpen = !composing && showMention && mentionCandidates.length > 0;
               // 仅在输入仍是「前缀」时拦截回车/Tab；键入完整命令（如 /new）时回车直接发送
