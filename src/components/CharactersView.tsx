@@ -37,6 +37,61 @@ const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
 
 type WorkshopTab = 'characters' | 'worldbooks' | 'tools' | 'skills';
 
+function ImportFileDialog({ title, description, accept, onClose, onSelect }: {
+  title: string;
+  description: string;
+  accept: string;
+  onClose: () => void;
+  onSelect: (file: File) => void;
+}) {
+  const t = useT();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const confirmImport = () => {
+    if (!selectedFile) return;
+    onClose();
+    onSelect(selectedFile);
+  };
+  return (
+    <Modal onClose={onClose} size="compact">
+      <div className="modal-head">
+        <span className="typo-dialog-title dialog-title-inline">
+          <Icon name="import" size={15} /> {title}
+        </span>
+        <button className="icon-btn" onClick={onClose} aria-label={t('common.close')}><Icon name="x" /></button>
+      </div>
+      <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <button
+          className="btn gameplay-file-btn"
+          onClick={() => fileRef.current?.click()}
+          style={{ justifyContent: 'center', padding: '14px 12px' }}
+        >
+          <Icon name="file" size={14} />
+          {selectedFile?.name ?? t('workshop.importChooseFile')}
+        </button>
+        <div className="gameplay-summary">{description}</div>
+      </div>
+      <div className="modal-foot">
+        <button className="btn" onClick={onClose}>{t('common.cancel')}</button>
+        <button className="btn btn-primary" disabled={!selectedFile} onClick={confirmImport}>
+          <Icon name="import" size={13} /> {t('workshop.importFileAction')}
+        </button>
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept={accept}
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) setSelectedFile(file);
+        }}
+      />
+    </Modal>
+  );
+}
+
 function invalidJsonLine(value: string): number | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -98,9 +153,7 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
   };
   const [editing, setEditing] = useState<NpcCharacter | null>(null);
   const [isNew, setIsNew] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  const openFilePicker = () => fileRef.current?.click();
+  const [showImportDialog, setShowImportDialog] = useState(false);
 
   const refresh = useStore((s) => s.refreshNpcs);
   const refreshWb = useStore((s) => s.refreshWorldBooks);
@@ -155,7 +208,7 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
               setEditing(n);
               setIsNew(isNew);
             }}
-            onImportCard={openFilePicker}
+            onImportCard={() => setShowImportDialog(true)}
           />
         </div>
         <div className="workshop-tab-panel" data-active={tab === 'worldbooks' ? 'true' : 'false'}>
@@ -168,17 +221,15 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
           {mountedTabs.has('skills') && <SkillsManager />}
         </div>
       </div>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/png,application/json,.json"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) handleImport(f);
-          e.target.value = '';
-        }}
-      />
+      {showImportDialog && (
+        <ImportFileDialog
+          title={t('workshop.importChar')}
+          description={t('workshop.importCharDialogDescription')}
+          accept="image/png,application/json,.json"
+          onClose={() => setShowImportDialog(false)}
+          onSelect={(file) => void handleImport(file)}
+        />
+      )}
 
       {editing && (
         <CharacterEditorModal
@@ -607,7 +658,7 @@ function WorldBookList({ books, onChanged }: {
   const [editing, setEditing] = useState<WorldBookDraft | null>(null);
   const [editorTab, setEditorTab] = useState<'worldbook' | 'knowledge'>('worldbook');
   const [pendingDelete, setPendingDelete] = useState<WorldBook | null>(null);
-  const jsonFileRef = useRef<HTMLInputElement>(null);
+  const [showImportDialog, setShowImportDialog] = useState(false);
   const statsByBook = useMemo(() => {
     const map = new Map<number, { total: number; enabled: number }>();
     for (const book of books) {
@@ -693,7 +744,7 @@ function WorldBookList({ books, onChanged }: {
           <button className="session-new-btn workshop-new-action" onClick={() => openEditor({ name: '', content: '', imageUri: null, createdAt: Date.now() })}>
             <Icon name="plus" size={13} /> {t('workshop.newWb')}
           </button>
-          <button className="btn btn-primary btn-sm" onClick={() => jsonFileRef.current?.click()} title={t('workshop.importWbTip')}>
+          <button className="btn btn-primary btn-sm" onClick={() => setShowImportDialog(true)} title={t('workshop.importWbTip')}>
             <img className="btn-logo-icon" src="/sillytavern-logo.png" alt="" /> {t('workshop.importWb')}
           </button>
         </div>
@@ -701,17 +752,15 @@ function WorldBookList({ books, onChanged }: {
       <div className="workshop-section-toolbar">
         <span className="group-label">{t('workshop.wbCount', { n: books.length })}</span>
       </div>
-      <input
-        ref={jsonFileRef}
-        type="file"
-        accept="application/json,.json"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void importWorldInfo(f);
-          e.target.value = '';
-        }}
-      />
+      {showImportDialog && (
+        <ImportFileDialog
+          title={t('workshop.importWb')}
+          description={t('workshop.importWbDialogDescription')}
+          accept="application/json,.json"
+          onClose={() => setShowImportDialog(false)}
+          onSelect={(file) => void importWorldInfo(file)}
+        />
+      )}
       {books.length === 0 && (
         <div className="empty-state">
           <div className="big">📖</div>
@@ -961,7 +1010,7 @@ function ToolRecordList() {
   const [pendingDelete, setPendingDelete] = useState<ToolRecord | null>(null);
   const [detail, setDetail] = useState<ToolRecord | null>(null);
   const [importDraft, setImportDraft] = useState<ToolRecord | null>(null);
-  const importRef = useRef<HTMLInputElement>(null);
+  const [showImportDialog, setShowImportDialog] = useState(false);
 
   const [custom, setCustom] = useState<ToolRecord[]>([]);
   const [builtin, setBuiltin] = useState<ToolRecord[]>([]);
@@ -1071,23 +1120,12 @@ function ToolRecordList() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <input
-        ref={importRef}
-        type="file"
-        accept="application/json,.json"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void importToolRecord(f);
-          e.target.value = '';
-        }}
-      />
       {groupConfig.map((g) => (
         <div key={g.key} style={{ display: 'flex', flexDirection: 'column' }}>
           {g.key === 'custom' && (
             <div className="workshop-section-actions-row">
               <div className="workshop-section-actions">
-                <button data-manual-three-target="import-tool" className="btn btn-primary btn-sm" onClick={() => importRef.current?.click()} title={t('workshop.importToolRecordTip')}>
+                <button data-manual-three-target="import-tool" className="btn btn-primary btn-sm" onClick={() => setShowImportDialog(true)} title={t('workshop.importToolRecordTip')}>
                   <Icon name="import" size={12} /> {t('workshop.importToolRecord')}
                 </button>
               </div>
@@ -1110,6 +1148,15 @@ function ToolRecordList() {
           </DndContext>
         </div>
       ))}
+      {showImportDialog && (
+        <ImportFileDialog
+          title={t('workshop.importToolRecord')}
+          description={t('workshop.importToolDialogDescription')}
+          accept="application/json,.json"
+          onClose={() => setShowImportDialog(false)}
+          onSelect={(file) => void importToolRecord(file)}
+        />
+      )}
       {detail && <ToolRecordDetailModal tool={detail} onClose={() => setDetail(null)} />}
       {importDraft && <ToolRecordDetailModal tool={importDraft} onClose={() => setImportDraft(null)} />}
       {pendingDelete && (

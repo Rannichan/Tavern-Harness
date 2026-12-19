@@ -56,7 +56,6 @@ async function packageSourceFiles(files: File[]) {
 export function SkillsManager() {
   const t = useT();
   const addToast = useStore((state) => state.addToast);
-  const folderRef = useRef<HTMLInputElement | null>(null);
   const [skills, setSkills] = useState<SkillRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyName, setBusyName] = useState<string | null>(null);
@@ -161,24 +160,6 @@ export function SkillsManager() {
         <div className="group-label">{t('workshop.skillsInstalled', { n: skills.length })}</div>
       </div>
       <div className="skills-hint">{t('workshop.skillsHint')}</div>
-      <input
-        ref={(element) => {
-          folderRef.current = element;
-          if (element) element.setAttribute('webkitdirectory', '');
-        }}
-        type="file"
-        multiple
-        hidden
-        onChange={(event) => {
-          const files = Array.from(event.target.files ?? []);
-          if (files.length) {
-            setShowFileChooser(false);
-            void inspectFiles(files);
-          }
-          event.target.value = '';
-        }}
-      />
-
       {loading ? (
         <div className="empty-state">{t('workshop.skillsLoading')}</div>
       ) : skills.length === 0 ? (
@@ -266,7 +247,10 @@ export function SkillsManager() {
         <SkillFileChooserDialog
           busy={busyName != null}
           onCancel={() => setShowFileChooser(false)}
-          onChooseFolder={() => folderRef.current?.click()}
+          onConfirm={(files) => {
+            setShowFileChooser(false);
+            void inspectFiles(files);
+          }}
         />
       )}
       {inspection && (
@@ -319,37 +303,53 @@ function permissions(skill: SkillRecord): string[] {
   }
 }
 
-function SkillFileChooserDialog({ busy, onCancel, onChooseFolder }: {
+function SkillFileChooserDialog({ busy, onCancel, onConfirm }: {
   busy: boolean;
   onCancel: () => void;
-  onChooseFolder: () => void;
+  onConfirm: (files: File[]) => void;
 }) {
   const t = useT();
+  const folderRef = useRef<HTMLInputElement | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const selectedFolder = selectedFiles[0]?.webkitRelativePath.split('/')[0] || null;
   return (
     <Modal onClose={onCancel} size="compact">
       <div className="modal-head">
         <span className="typo-dialog-title dialog-title-inline">
           <Icon name="import" size={15} /> {t('workshop.skillChooseFileTitle')}
         </span>
-        <button className="icon-btn" onClick={onCancel}><Icon name="x" /></button>
+        <button className="icon-btn" onClick={onCancel} aria-label={t('common.close')}><Icon name="x" /></button>
       </div>
       <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <button
           className="btn gameplay-file-btn"
-          onClick={onChooseFolder}
+          onClick={() => folderRef.current?.click()}
           disabled={busy}
           style={{ justifyContent: 'center', padding: '14px 12px' }}
         >
-          <Icon name="folder" size={14} /> {t('workshop.skillChooseFolder')}
+          <Icon name="folder" size={14} /> {selectedFolder ?? t('workshop.skillChooseFolder')}
         </button>
         <div className="gameplay-summary">{t('workshop.skillChooseFileSummary')}</div>
       </div>
       <div className="modal-foot">
         <button className="btn" onClick={onCancel}>{t('common.cancel')}</button>
-        <button className="btn btn-primary" disabled={busy} onClick={onChooseFolder}>
-          <Icon name="import" size={13} /> {t('workshop.skillChooseFolderAction')}
+        <button className="btn btn-primary" disabled={busy || selectedFiles.length === 0} onClick={() => onConfirm(selectedFiles)}>
+          <Icon name="import" size={13} /> {t('workshop.installSkill')}
         </button>
       </div>
+      <input
+        ref={(element) => {
+          folderRef.current = element;
+          if (element) element.setAttribute('webkitdirectory', '');
+        }}
+        type="file"
+        multiple
+        hidden
+        onChange={(event) => {
+          setSelectedFiles(Array.from(event.target.files ?? []));
+          event.target.value = '';
+        }}
+      />
     </Modal>
   );
 }
