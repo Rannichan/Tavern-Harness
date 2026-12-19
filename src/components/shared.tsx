@@ -1,7 +1,7 @@
 import { Children, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DOMPurify from 'dompurify';
-import { renderMarkdown, highlightMentions } from '../core/markdown';
+import { renderMarkdown, highlightMentions, highlightSkillReferences } from '../core/markdown';
 import { useT } from '../core/i18n';
 import { useAvatarImageUrl } from '../core/avatarThumbnail';
 
@@ -44,6 +44,7 @@ interface MdProps {
   text: string;
   mathEnabled?: boolean;
   mentionNames?: string[];
+  skillCommands?: string[];
 }
 
 /** LRU cache for sanitized Markdown. */
@@ -67,8 +68,8 @@ function trimMarkdownCache(): void {
   }
 }
 
-function renderSanitizedMarkdown(text: string, mathEnabled: boolean, mentionKey: string): string {
-  const key = `${mathEnabled ? 1 : 0}\u0001${mentionKey}\u0001${text}`;
+function renderSanitizedMarkdown(text: string, mathEnabled: boolean, mentionKey: string, skillKey: string): string {
+  const key = `${mathEnabled ? 1 : 0}\u0001${mentionKey}\u0001${skillKey}\u0001${text}`;
   const cached = markdownCache.get(key);
   if (cached != null) {
     // 刷新 LRU 顺序。
@@ -79,6 +80,8 @@ function renderSanitizedMarkdown(text: string, mathEnabled: boolean, mentionKey:
   let html = renderMarkdown(text, { mathEnabled });
   const mentionNames = mentionKey ? mentionKey.split(MENTION_SEPARATOR) : [];
   if (mentionNames.length > 0) html = highlightMentions(html, mentionNames);
+  const skillCommands = skillKey ? skillKey.split(MENTION_SEPARATOR) : [];
+  if (skillCommands.length > 0) html = highlightSkillReferences(html, skillCommands);
   const sanitized = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     ALLOW_UNKNOWN_PROTOCOLS: false,
@@ -92,13 +95,14 @@ function renderSanitizedMarkdown(text: string, mathEnabled: boolean, mentionKey:
   return sanitized;
 }
 
-export function Markdown({ text, mathEnabled = true, mentionNames = [] }: MdProps) {
-  // 调用方每次渲染都会新建 mentionNames 数组，直接用数组做依赖会让缓存永远失效；
-  // 这里把它折叠成内容键（成员名按调用方顺序拼接）。
+export function Markdown({ text, mathEnabled = true, mentionNames = [], skillCommands = [] }: MdProps) {
+  // 调用方每次渲染都会新建数组，直接用数组做依赖会让缓存永远失效；
+  // 这里把它们折叠成内容键。
   const mentionKey = mentionNames.join(MENTION_SEPARATOR);
+  const skillKey = skillCommands.join(MENTION_SEPARATOR);
   const html = useMemo(
-    () => renderSanitizedMarkdown(text, mathEnabled, mentionKey),
-    [text, mathEnabled, mentionKey],
+    () => renderSanitizedMarkdown(text, mathEnabled, mentionKey, skillKey),
+    [text, mathEnabled, mentionKey, skillKey],
   );
 
   return <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;

@@ -169,3 +169,23 @@ export function highlightMentions(html: string, names: string[]): string {
   }
   return result;
 }
+
+/** 已安装 Skill 的斜杠引用高亮；代码片段保持原样。 */
+export function highlightSkillReferences(html: string, commands: string[]): string {
+  const alternatives = [...new Set(commands)]
+    .filter((command) => command.startsWith('/') && command.length > 1)
+    .sort((a, b) => b.length - a.length)
+    .map((command) => command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (alternatives.length === 0) return html;
+
+  const reference = new RegExp(
+    `(^|[>\\s（(\\[【"'“‘])(${alternatives.join('|')})(?=\\s|[，。！？,.!?、；;：:）)\\]】"'”’]|<|$)`,
+    'g',
+  );
+  return html
+    .split(/(<(?:pre|code)\b[^>]*>[\s\S]*?<\/(?:pre|code)>)/gi)
+    .map((part, index) => index % 2 === 1
+      ? part
+      : part.replace(reference, '$1<span class="skill-reference" title="Skill 引用">$2</span>'))
+    .join('');
+}

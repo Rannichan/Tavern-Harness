@@ -1025,7 +1025,8 @@
   max-width: 100%;
   border-radius: 10px;
 }
-.mention {
+.mention,
+.skill-reference {
   font-weight: var(--font-weight-extrabold);
   font-style: italic;
   color: var(--text-accent);

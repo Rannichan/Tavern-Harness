@@ -28,6 +28,16 @@ export function discoverableSkills(skills: SkillRecord[], loadedNames: ReadonlyS
     .slice(0, MAX_DISCOVERABLE_SKILLS);
 }
 
+export function resolveInstalledSkill(skills: SkillRecord[], reference: string): SkillRecord | null {
+  const normalized = reference.trim().replace(/^\//, '').toLowerCase();
+  if (!normalized) return null;
+  const usable = skills.filter((skill) => !skill.unavailableReason && skill.enabled && skill.activationMode !== 'disabled');
+  const qualified = usable.find((skill) => skill.qualifiedName.toLowerCase() === normalized);
+  if (qualified) return qualified;
+  const shortMatches = usable.filter((skill) => skill.name.toLowerCase() === normalized);
+  return shortMatches.length === 1 ? shortMatches[0] : null;
+}
+
 export function buildAvailableSkillsPrompt(skills: SkillRecord[]): string {
   if (skills.length === 0) return '';
   const entries = skills.map((skill) =>

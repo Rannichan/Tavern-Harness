@@ -12,6 +12,7 @@ const vite = await createServer({
 after(() => vite.close());
 
 const { availableSkillShortcuts, parseMagicCommand, suggestMagicCommands } = await vite.ssrLoadModule('/src/core/turnLoop.ts');
+const { highlightSkillReferences, renderMarkdown } = await vite.ssrLoadModule('/src/core/markdown.ts');
 const { executeToolCall } = await vite.ssrLoadModule('/src/core/tools/toolExecutor.ts');
 
 const context = (overrides = {}) => ({
@@ -154,4 +155,12 @@ test('Skill shortcuts are Tavern Keeper-only, autocomplete, and preserve qualifi
   assert.equal(parseMagicCommand('/skill use local/translator', false, 'NPC', true, shortcuts), null);
   assert.deepEqual(suggestMagicCommands('/tra', 'NPC', true, shortcuts), [{ text: '/translator', description: 'Use translator' }]);
   assert.ok(suggestMagicCommands('/', 'NPC', true, shortcuts).some((command) => command.text === '/translator'));
+});
+
+test('installed Skill references are highlighted inside message prose', () => {
+  const html = renderMarkdown('/character-card-author 看下这个skill，有没有内置的代码脚本');
+  const highlighted = highlightSkillReferences(html, ['/character-card-author']);
+  assert.match(highlighted, /<span class="skill-reference"[^>]*>\/character-card-author<\/span>/);
+  assert.equal(highlightSkillReferences('<code>/character-card-author</code>', ['/character-card-author']), '<code>/character-card-author</code>');
+  assert.doesNotMatch(highlightSkillReferences('<p>/character-card-authoring</p>', ['/character-card-author']), /skill-reference/);
 });

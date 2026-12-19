@@ -71,6 +71,7 @@ import {
   listInstalledSkills,
   loadInstalledSkillContent,
   loadSkillIntoTask,
+  resolveInstalledSkill,
 } from '../core/skills';
 import { CHARACTER_BOOK_TOOL, hasUsableCharacterBook, injectCharacterBookToolContext, mergeCharacterBooks } from '../core/characterBook';
 import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir, mountSkillWorkspace } from '../core/tools/generatedToolExecutor';
@@ -2635,19 +2636,19 @@ async function performAssistantTurn(
             result = await executeToolCall(tc.name, tc.argumentsJson, {
               sessionId,
               npcId: npc?.id ?? null,
-              loadSkill: tavernKeeperTask ? async (qualifiedName) => {
-                const known = installedSkills.find((skill) => skill.qualifiedName === qualifiedName);
-                if (!known || known.unavailableReason || !known.enabled || known.activationMode === 'disabled') {
-                  return `ERROR: Skill '${qualifiedName}' is not installed or is internally unavailable.`;
+              loadSkill: tavernKeeperTask ? async (requestedName) => {
+                const known = resolveInstalledSkill(installedSkills, requestedName);
+                if (!known) {
+                  return `ERROR: Skill '${requestedName}' is not installed, is unavailable, or its short name is ambiguous.`;
                 }
-                const loaded = await loadInstalledSkillContent(qualifiedName);
+                const loaded = await loadInstalledSkillContent(known.qualifiedName);
                 const mounted = await mountSkillWorkspace(
                   await applySessionWorkspace(sessionId, npc?.id ?? null),
                   loaded.skill.installPath,
                 );
                 const outcome = loadSkillIntoTask(skillTaskState, loaded.skill, loaded.content, mounted);
                 if (outcome.ok) {
-                  installedSkills = installedSkills.map((skill) => skill.qualifiedName === qualifiedName ? loaded.skill : skill);
+                  installedSkills = installedSkills.map((skill) => skill.qualifiedName === known.qualifiedName ? loaded.skill : skill);
                 }
                 return outcome.output;
               } : undefined,

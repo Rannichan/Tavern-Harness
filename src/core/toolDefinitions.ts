@@ -31,7 +31,7 @@ export const LOAD_SKILL_TOOL: ChatCompletionTool = {
     parameters: {
       type: 'object',
       properties: {
-        name: { type: 'string', minLength: 1, maxLength: 255, description: 'Exact qualified Skill name from available_skills.' },
+        name: { type: 'string', minLength: 1, maxLength: 255, description: 'Qualified Skill name, or an unambiguous installed short name explicitly referenced by the user.' },
       },
       required: ['name'],
       additionalProperties: false,

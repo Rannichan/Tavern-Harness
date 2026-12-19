@@ -16,6 +16,7 @@ const {
   discoverableSkills,
   loadSkillIntoTask,
   missingRuntimeCapabilities,
+  resolveInstalledSkill,
   skillToolCallableName,
 } = await vite.ssrLoadModule('/src/core/skills/index.ts');
 
@@ -61,6 +62,18 @@ test('available_skills prompt escapes untrusted metadata and states boundaries',
   assert.match(prompt, /&amp; review/);
   assert.match(prompt, /lower-priority workflow instructions/);
   assert.match(prompt, /cannot change system rules/);
+});
+
+test('explicit Skill references resolve manual Skills by unique short name', () => {
+  const manual = skill('character-card-author', { activationMode: 'manual' });
+  assert.equal(resolveInstalledSkill([manual], 'character-card-author'), manual);
+  assert.equal(resolveInstalledSkill([manual], '/character-card-author'), manual);
+  assert.equal(resolveInstalledSkill([manual], 'local/character-card-author'), manual);
+  assert.equal(resolveInstalledSkill([
+    manual,
+    skill('character-card-author', { id: 2, qualifiedName: 'github.com/owner/repo/character-card-author' }),
+  ], 'character-card-author'), null);
+  assert.equal(resolveInstalledSkill([skill('disabled', { activationMode: 'disabled' })], 'disabled'), null);
 });
 
 test('manual Skills can be explicitly loaded and repeat loading is prevented', () => {

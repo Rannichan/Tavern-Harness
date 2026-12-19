@@ -125,6 +125,7 @@ export function ChatView({
     atBottom: true,
   });
   const updateStreaming = useStore((s) => s.streaming.sessionId === session.id);
+  const [skillCommands, setSkillCommands] = useState<string[]>([]);
   const t = useT();
   const compressionsByEndMessageId = useMemo(
     () => new Map(compressions.map((compression) => [compression.endMessageId, compression])),
@@ -318,6 +319,22 @@ export function ChatView({
     const personaId = session.userPersonaNpcId;
     return personaId != null ? s.npcs.find((npc) => npc.id === personaId)?.name ?? null : null;
   });
+  const chatNpc = useStore((s) => session.associatedId != null ? s.npcs.find((candidate) => candidate.id === session.associatedId) : undefined);
+  const tavernKeeper = session.mode === 'NPC' && chatNpc != null && isTavernKeeper(chatNpc);
+
+  useEffect(() => {
+    if (!tavernKeeper) {
+      setSkillCommands([]);
+      return;
+    }
+    let active = true;
+    listInstalledSkills()
+      .then((skills) => {
+        if (active) setSkillCommands(availableSkillShortcuts(skills).map((shortcut) => shortcut.command));
+      })
+      .catch(() => { if (active) setSkillCommands([]); });
+    return () => { active = false; };
+  }, [tavernKeeper, messages.length]);
 
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget;
@@ -373,6 +390,7 @@ export function ChatView({
               streaming={streaming && m.id === lastMsgId(messages)}
               toolResultsByCallId={toolMessageData.resultsByCallId}
               suppressedResultIds={toolMessageData.displayedCallIds}
+              skillCommands={skillCommands}
             />
             {compressionsByEndMessageId.has(m.id!) && (
               <div className="compression-banner-wrap">
@@ -424,6 +442,7 @@ function MessageBubble({
   loopIndex,
   toolResultsByCallId,
   suppressedResultIds,
+  skillCommands,
 }: {
   msg: ChatMessage;
   session: ChatSession;
@@ -436,6 +455,7 @@ function MessageBubble({
   toolResultsByCallId: Map<string, ChatMessage[]>;
   /** 已在 assistant 消息工具卡片内展示结果的 toolCallId 集合（独立结果行不再重复渲染） */
   suppressedResultIds: Set<string>;
+  skillCommands: string[];
 }) {
   const t = useT();
   const providers = useStore((s) => s.providers);
@@ -506,7 +526,7 @@ function MessageBubble({
   );
 
   if (isUser) {
-    return <UserBubble msg={msg} session={session} userPersonaName={userPersonaName} loopIndex={loopIndex} />;
+    return <UserBubble msg={msg} session={session} userPersonaName={userPersonaName} loopIndex={loopIndex} skillCommands={skillCommands} />;
   }
 
   if (pureMode && !displayContent && msg.attachments.length === 0) return null;
@@ -697,7 +717,7 @@ function MessageEditorModal({
   );
 }
 
-function UserBubble({ msg, session, userPersonaName, loopIndex }: { msg: ChatMessage; session: ChatSession; userPersonaName: string | null; loopIndex?: number | null }) {
+function UserBubble({ msg, session, userPersonaName, loopIndex, skillCommands }: { msg: ChatMessage; session: ChatSession; userPersonaName: string | null; loopIndex?: number | null; skillCommands: string[] }) {
   const t = useT();
   const participants = useStore((s) => (session.id != null ? (s.participants[session.id] ?? []) : []));
   const longPressProps = useMessageLongPress(msg, session);
@@ -728,7 +748,7 @@ function UserBubble({ msg, session, userPersonaName, loopIndex }: { msg: ChatMes
             </div>
           )}
           <div className="bubble-text">
-            {msg.content && <Markdown text={displayUserPersonaPlaceholder(msg.content, userPersonaName)} mentionNames={mentionNames} />}
+            {msg.content && <Markdown text={displayUserPersonaPlaceholder(msg.content, userPersonaName)} mentionNames={mentionNames} skillCommands={skillCommands} />}
           </div>
         </div>
       </div>
