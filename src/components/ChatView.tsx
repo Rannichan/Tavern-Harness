@@ -878,13 +878,21 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
     return () => observer.disconnect();
   }, [displayedModelName]);
 
-  const canSend = text.trim().length > 0 || attachments.length > 0;
+  const bareSkillShortcut = attachments.length === 0
+    ? skillShortcuts.find((skill) => skill.command.toLowerCase() === text.trim().toLowerCase())
+    : undefined;
+  const hasMessageContent = text.trim().length > 0 || attachments.length > 0;
+  const canSend = hasMessageContent && !bareSkillShortcut;
   const inputIsMagicCommand = session
     ? parseMagicCommand(text, attachments.length > 0, session.mode, nsfwEnabled, skillShortcuts) != null
     : false;
 
   const doSend = (withNsfw = false, onSent?: () => void) => {
     if (document.documentElement.hasAttribute('data-manual-four-require-charge') && !withNsfw) return;
+    if (bareSkillShortcut) {
+      addToast(t('chat.skillQueryRequired', { command: bareSkillShortcut.command }), 'error');
+      return;
+    }
     if (!canSend || typing) return;
     if (streaming) return;
     const sendingText = text.trim();
@@ -1343,7 +1351,7 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
             data-opening-target="message-send"
             data-manual-four-target="charged-send"
             className={`btn btn-primary btn-round send-charge${sendChargeState !== 'idle' ? ` ${sendChargeState}` : ''}`}
-            disabled={!canSend || typing}
+            disabled={!hasMessageContent || typing}
             onClick={() => {
               if (suppressSendClickRef.current) {
                 suppressSendClickRef.current = false;

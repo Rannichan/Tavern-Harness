@@ -21,7 +21,6 @@ import {
   ToolConfirmationRequest,
   WorldBook,
   NpcCharacter,
-  SkillRecord,
   ToolRecord,
 } from '../types/models';
 import { streamChatCompletions, buildChatRequest, summarizeContext } from '../core/openai';
@@ -35,6 +34,7 @@ import {
   availableSkillShortcuts,
   completeTurn,
   initializeTurnQueue,
+  isBareSkillShortcut,
   mentionedParticipantIds,
   parseMagicCommand,
   passPlayer,
@@ -734,9 +734,10 @@ export const useStore = create<AppState>((set, get) => ({
     const commandNpc = session.mode === 'NPC' && session.associatedId != null ? await db.npcs.get(session.associatedId) : null;
     const tavernKeeper = commandNpc != null && isTavernKeeper(commandNpc);
     const skillShortcuts = tavernKeeper ? availableSkillShortcuts(await listInstalledSkills()) : [];
+    if (attachments.length === 0 && isBareSkillShortcut(text, skillShortcuts)) return;
     const cmd = parseMagicCommand(text, attachments.length > 0, session.mode, nsfwEnabled, skillShortcuts);
     if (cmd) {
-      await handleMagicCommand(session, cmd.text, cmd.name);
+      await handleMagicCommand(session, cmd.text);
       await get().refreshSessions();
       return;
     }
@@ -1685,18 +1686,7 @@ function pickGreetingSpeakerId(
   return null;
 }
 
-async function handleMagicCommand(session: ChatSession, cmd: string, skillName?: string): Promise<void> {
-  if (cmd === '/skill' && skillName) {
-    const skill = (await listInstalledSkills()).find((candidate) => candidate.qualifiedName === skillName);
-    if (!skill || skill.unavailableReason || !skill.enabled || skill.activationMode === 'disabled') {
-      useStore.getState().addToast(translate('chat.skillUnavailable', { name: skillName }), 'error');
-      return;
-    }
-    const loaded = await loadInstalledSkillContent(skill.qualifiedName);
-    useStore.getState().addToast(translate('chat.skillUseReady', { name: skill.displayName }));
-    await runConversationLoop(session, false, loaded);
-    return;
-  }
+async function handleMagicCommand(session: ChatSession, cmd: string): Promise<void> {
   if (cmd === '/new') {
     const marker: ChatMessage = {
       sessionId: session.id!,
@@ -1803,14 +1793,13 @@ function hasPerformanceGuidanceMarkerForReply(messages: ChatMessage[], reply: Ch
 async function runConversationLoop(
   session: ChatSession,
   forcePerformanceGuidance = false,
-  requestedSkill?: { skill: SkillRecord; content: string },
 ): Promise<TurnResult> {
   if (session.mode === 'STANDARD') {
     return streamAssistantTurn(session, null, null, undefined, null, forcePerformanceGuidance);
   } else if (session.mode === 'NPC') {
     const npc = session.associatedId ? await db.npcs.get(session.associatedId) : null;
     if (npc) {
-      return streamAssistantTurn(session, npc, session.associatedId, undefined, null, forcePerformanceGuidance, requestedSkill);
+      return streamAssistantTurn(session, npc, session.associatedId, undefined, null, forcePerformanceGuidance);
     }
     return 'failed';
   } else if (session.mode === 'GROUP') {
@@ -2131,11 +2120,10 @@ async function streamAssistantTurn(
   participant?: ChatParticipant,
   turnLoopIndex: number | null = null,
   forcePerformanceGuidance = false,
-  requestedSkill?: { skill: SkillRecord; content: string },
 ): Promise<TurnResult> {
   const sessionId = session.id!;
   try {
-    return await performAssistantTurn(session, npc, participantId, participant, turnLoopIndex, forcePerformanceGuidance, requestedSkill);
+    return await performAssistantTurn(session, npc, participantId, participant, turnLoopIndex, forcePerformanceGuidance);
   } catch (error) {
     console.error('Assistant turn failed unexpectedly', error);
     useStore.getState().addToast(
@@ -2155,7 +2143,6 @@ async function performAssistantTurn(
   participant?: ChatParticipant,
   turnLoopIndex: number | null = null,
   forcePerformanceGuidance = false,
-  requestedSkill?: { skill: SkillRecord; content: string },
 ): Promise<TurnResult> {
   const settings = useStore.getState().settings;
   if (!settings) return 'failed';
@@ -2193,12 +2180,6 @@ async function performAssistantTurn(
   const tavernKeeperTask = session.mode === 'NPC' && npc != null && isTavernKeeper(npc);
   const skillTaskState = createSkillTaskState();
   let installedSkills = tavernKeeperTask ? await db.skills.toArray() : [];
-  const requestedSkillMounted = requestedSkill && tavernKeeperTask
-    ? await mountSkillWorkspace(await applySessionWorkspace(sessionId, npc?.id ?? null), requestedSkill.skill.installPath)
-    : false;
-  let requestedSkillContext = requestedSkill && tavernKeeperTask
-    ? loadSkillIntoTask(skillTaskState, requestedSkill.skill, requestedSkill.content, requestedSkillMounted)
-    : null;
   let ephemeralPerformanceGuidance: NetworkMessage[] = forcePerformanceGuidance
     ? performanceGuidanceMessages(session)
     : [];
@@ -2286,7 +2267,6 @@ async function performAssistantTurn(
     if (tavernKeeperTask) {
       const catalog = buildAvailableSkillsPrompt(discoverableSkills(installedSkills, new Set(skillTaskState.loaded.keys())));
       if (catalog) systemPrompt += `\n\n${catalog}`;
-      if (requestedSkillContext?.ok) systemPrompt += `\n\n${requestedSkillContext.output}`;
     }
     nmessages.unshift({ role: 'system', content: systemPrompt });
 

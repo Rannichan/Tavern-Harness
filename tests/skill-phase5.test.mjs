@@ -11,7 +11,7 @@ const vite = await createServer({
 });
 after(() => vite.close());
 
-const { availableSkillShortcuts, parseMagicCommand, suggestMagicCommands } = await vite.ssrLoadModule('/src/core/turnLoop.ts');
+const { availableSkillShortcuts, isBareSkillShortcut, parseMagicCommand, suggestMagicCommands } = await vite.ssrLoadModule('/src/core/turnLoop.ts');
 const { highlightSkillReferences, renderMarkdown } = await vite.ssrLoadModule('/src/core/markdown.ts');
 const { executeToolCall } = await vite.ssrLoadModule('/src/core/tools/toolExecutor.ts');
 
@@ -146,12 +146,12 @@ test('Skill shortcuts are Tavern Keeper-only, autocomplete, and preserve qualifi
     '/translator',
   ]);
   assert.equal(parseMagicCommand('/translator', false, 'NPC', true, []), null);
-  assert.deepEqual(parseMagicCommand('/translator', false, 'NPC', true, shortcuts), {
-    text: '/skill', name: 'local/translator',
-  });
-  assert.deepEqual(parseMagicCommand('/local/new', false, 'NPC', true, shortcuts), {
-    text: '/skill', name: 'local/new',
-  });
+  assert.equal(parseMagicCommand('/translator', false, 'NPC', true, shortcuts), null);
+  assert.equal(isBareSkillShortcut('  /TRANSLATOR  ', shortcuts), true);
+  assert.equal(isBareSkillShortcut('/new', shortcuts), false);
+  assert.equal(parseMagicCommand('/translator Translate this card', false, 'NPC', true, shortcuts), null);
+  assert.equal(parseMagicCommand('/local/new\nReview this card', false, 'NPC', true, shortcuts), null);
+  assert.deepEqual(parseMagicCommand('/new', false, 'NPC', true, shortcuts), { text: '/new' });
   assert.equal(parseMagicCommand('/skill use local/translator', false, 'NPC', true, shortcuts), null);
   assert.deepEqual(suggestMagicCommands('/tra', 'NPC', true, shortcuts), [{ text: '/translator', description: 'Use translator' }]);
   assert.ok(suggestMagicCommands('/', 'NPC', true, shortcuts).some((command) => command.text === '/translator'));

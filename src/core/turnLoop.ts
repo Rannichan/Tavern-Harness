@@ -20,7 +20,6 @@ export interface SkillShortcut {
 
 export interface ParsedMagicCommand {
   text: string;
-  name?: string;
 }
 
 const MAGIC_COMMANDS: MagicCommand[] = [
@@ -60,20 +59,24 @@ function commandDescription(text: string): string {
   return translate('chat.cmdNsfw');
 }
 
-/** 精确匹配当前会话支持的魔法命令或 Skill 快捷命令（有附件时不生效）。 */
+/** 精确匹配当前会话支持的内置魔法命令（有附件时不生效）。 */
 export function parseMagicCommand(
   text: string,
   hasAttachments: boolean,
   mode?: ChatSession['mode'],
   nsfwEnabled = true,
-  skillShortcuts: readonly SkillShortcut[] = [],
+  _skillShortcuts: readonly SkillShortcut[] = [],
 ): ParsedMagicCommand | null {
   if (hasAttachments) return null;
   const trimmed = text.trim();
   const supported = mode ? supportedMagicCommandTexts(mode, nsfwEnabled) : MAGIC_COMMANDS.map((command) => command.text);
   if (supported.includes(trimmed)) return { text: trimmed };
-  const shortcut = skillShortcuts.find((skill) => skill.command.toLowerCase() === trimmed.toLowerCase());
-  return shortcut ? { text: '/skill', name: shortcut.qualifiedName } : null;
+  return null;
+}
+
+export function isBareSkillShortcut(text: string, skillShortcuts: readonly SkillShortcut[]): boolean {
+  const trimmed = text.trim().toLowerCase();
+  return skillShortcuts.some((skill) => skill.command.toLowerCase() === trimmed);
 }
 
 export function suggestMagicCommands(
