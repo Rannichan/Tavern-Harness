@@ -163,6 +163,26 @@ try {
   assert.equal(mountedSkillRead.ok, true);
   assert.equal(mountedSkillRead.output, 'read-only guide');
 
+  const mountedSkillReadAfterCd = await post({
+    session: createdSession,
+    script: `cd skills/${mountedSkill}/references && cat guide.md`,
+  });
+  assert.equal(mountedSkillReadAfterCd.ok, true);
+  assert.equal(mountedSkillReadAfterCd.output, 'read-only guide');
+
+  const cdDoesNotPersistAcrossCalls = await post({ session: createdSession, script: 'pwd' });
+  assert.equal(cdDoesNotPersistAcrossCalls.ok, true);
+  assert.equal(cdDoesNotPersistAcrossCalls.output.replace(/\\/g, '/'), forward(join(workspaceRoot, createdSession)));
+
+  const failedCd = await post({ session: createdSession, script: 'cd missing-directory && touch must-not-exist.txt' });
+  assert.equal(failedCd.ok, false);
+  assert.equal(existsSync(join(workspaceRoot, createdSession, 'must-not-exist.txt')), false);
+
+  for (const script of ['cd .. && pwd', 'cd / && pwd', `cd skills/${mountedSkill}/references | cat`]) {
+    const unsafeCd = await post({ session: createdSession, script });
+    assert.equal(unsafeCd.ok, false);
+  }
+
   const mountedSkillWriteResponse = await fetch(`http://127.0.0.1:${port}/file_write`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },

@@ -909,12 +909,26 @@ const server = createServer(async (req, res) => {
   const outputs = [];
   try {
     const { commands, operators } = parseCommandLine(script);
+    let currentDirectory = sessionBase;
     let lastCode = 0;
     let lastError = '';
     for (let i = 0; i < commands.length; i++) {
       const previousOperator = operators[i - 1];
       if ((previousOperator === '&&' && lastCode !== 0) || (previousOperator === '||' && lastCode === 0)) continue;
-      const result = await runCommandGroup(commands[i], sessionBase);
+      const parsed = parseCommandGroup(commands[i]);
+      if (parsed.length === 1 && parsed[0].cmd === 'cd') {
+        try {
+          currentDirectory = resolveCdTarget(currentDirectory, parsed[0].args, sessionBase);
+          lastCode = 0;
+          lastError = '';
+        } catch (error) {
+          lastCode = 1;
+          lastError = error.message;
+          outputs.push(lastError);
+        }
+        continue;
+      }
+      const result = await runCommandGroup(commands[i], currentDirectory);
       lastCode = result.code;
       lastError = result.stderr || (lastCode !== 0 ? `Exit code ${lastCode}` : '');
       if (result.stdout) outputs.push(result.stdout.trimEnd());
@@ -960,14 +974,14 @@ function isNullDeviceSink(value) {
   return IS_WIN ? normalized.toUpperCase() === 'NUL' : normalized === '/dev/null';
 }
 
-function redirectWritePath(value, sessionBase) {
-  return isNullDeviceSink(value) ? (IS_WIN ? 'NUL' : '/dev/null') : join(sessionBase, value);
+function redirectWritePath(value, currentDirectory) {
+  return isNullDeviceSink(value) ? (IS_WIN ? 'NUL' : '/dev/null') : resolve(currentDirectory, value);
 }
 
-function resolvesOutsideSession(value, sessionBase) {
+function resolvesOutsideSession(value, sessionBase, currentDirectory = sessionBase) {
   const candidate = extractPathCandidate(value);
   if (!candidate) return false;
-  const target = resolve(sessionBase, candidate);
+  const target = resolve(currentDirectory, candidate);
   if (!isInside(sessionBase, target)) return true;
 
   try {
@@ -1150,6 +1164,18 @@ function shellReadTargets(command, args) {
   return [];
 }
 
+function resolveCdTarget(currentDirectory, args, sessionBase) {
+  if (args.length !== 1 || !args[0]) throw new Error('cd requires exactly one directory');
+  const target = resolve(currentDirectory, args[0]);
+  if (!isInside(sessionBase, target) || resolvesOutsideSession(args[0], sessionBase, currentDirectory)) {
+    throw new Error('cd target must stay within the current session workspace');
+  }
+  if (!existsSync(target) || !lstatSync(target).isDirectory()) throw new Error(`cd: no such directory: ${args[0]}`);
+  const realTarget = realpathSync(target);
+  if (!isInside(realpathSync(sessionBase), realTarget)) throw new Error('cd target must stay within the current session workspace');
+  return realTarget;
+}
+
 function validateScript(script, sessionBase) {
   if (script.length > MAX_SCRIPT_CHARS) return 'Script exceeds 8,000 characters';
   let groups;
@@ -1164,6 +1190,7 @@ function validateScript(script, sessionBase) {
   let hasExternalWrite = false;
   let hasExternalRead = false;
   let hasExternalPath = false;
+  let currentDirectory = sessionBase;
   for (const commands of groups) {
     commandCount += commands.length;
     if (commandCount > MAX_LINES) return 'Script contains more than 20 commands';
@@ -1174,28 +1201,41 @@ function validateScript(script, sessionBase) {
     if (commands.some((command, index) => command.output && index !== commands.length - 1)) {
       return 'Output redirection is only supported for the last pipeline command';
     }
+    if (commands.some((command) => command.cmd === 'cd')) {
+      if (commands.length !== 1) return 'cd cannot be used in a pipeline';
+      const [command] = commands;
+      if (command.input || command.output || command.errorOutput || command.mergeErrorToOutput) {
+        return 'cd does not support redirection';
+      }
+      try {
+        currentDirectory = resolveCdTarget(currentDirectory, command.args, sessionBase);
+      } catch (error) {
+        return error.message;
+      }
+      continue;
+    }
     for (const { cmd, args, input, output, errorOutput } of commands) {
       if (!SHELL_ALLOWED_REAL.has(cmd)) hasNonAllowlistedCommand = true;
       const commandWriteTargets = shellWriteTargets(cmd, args);
       const redirectWriteTargets = [...(output ? [output.path] : []), ...(errorOutput ? [errorOutput.path] : [])];
       if (
-        commandWriteTargets.some((arg) => resolvesOutsideSession(arg, sessionBase))
-        || redirectWriteTargets.some((arg) => !isNullDeviceSink(arg) && resolvesOutsideSession(arg, sessionBase))
+        commandWriteTargets.some((arg) => resolvesOutsideSession(arg, sessionBase, currentDirectory))
+        || redirectWriteTargets.some((arg) => !isNullDeviceSink(arg) && resolvesOutsideSession(arg, sessionBase, currentDirectory))
       ) {
         hasExternalWrite = true;
       }
       const workspaceWriteTargets = [...commandWriteTargets, ...redirectWriteTargets.filter((arg) => !isNullDeviceSink(arg))]
         .map((arg) => extractPathCandidate(arg))
         .filter(Boolean)
-        .map((arg) => resolve(sessionBase, arg));
+        .map((arg) => resolve(currentDirectory, arg));
       if (workspaceWriteTargets.some((target) => isSkillMountPath(sessionBase, target))) {
         return 'Mounted Skill files are read-only';
       }
       const readTargets = [...shellReadTargets(cmd, args), ...(input ? [input] : [])];
-      if (readTargets.some((arg) => resolvesOutsideSession(arg, sessionBase))) {
+      if (readTargets.some((arg) => resolvesOutsideSession(arg, sessionBase, currentDirectory))) {
         hasExternalRead = true;
       }
-      if ([cmd, ...args].some((arg) => resolvesOutsideSession(arg, sessionBase))) {
+      if ([cmd, ...args].some((arg) => resolvesOutsideSession(arg, sessionBase, currentDirectory))) {
         hasExternalPath = true;
       }
     }
@@ -1229,18 +1269,18 @@ function killChild(child) {
   } catch { /* ignore */ }
 }
 
-function runCommandGroup(group, sessionBase) {
+function runCommandGroup(group, currentDirectory) {
   // 管道形状（< 只能在首段、> 只能在末段）已由 validateScript 保证。
   const commands = parseCommandGroup(group);
 
-  return new Promise((resolve, reject) => {
+  return new Promise((resolveResult, reject) => {
     const children = [];
     const input = commands[0].input
-      ? createReadStream(join(sessionBase, commands[0].input))
+      ? createReadStream(resolve(currentDirectory, commands[0].input))
       : null;
     const last = commands.at(-1);
     const output = last.output
-      ? createWriteStream(redirectWritePath(last.output.path, sessionBase), { flags: last.output.append ? 'a' : 'w' })
+      ? createWriteStream(redirectWritePath(last.output.path, currentDirectory), { flags: last.output.append ? 'a' : 'w' })
       : null;
     /** 每段各自的 2> / 2>> 目标；中间段的 stderr 写入文件后不再进入后续段。 */
     const errorSinks = new Set();
@@ -1261,7 +1301,7 @@ function runCommandGroup(group, sessionBase) {
         children.forEach(killChild);
         reject(error);
       } else {
-        resolve({
+        resolveResult({
           code: children.at(-1)?.exitCode ?? 1,
           stdout,
           stderr: stderr.trim(),
@@ -1289,7 +1329,7 @@ function runCommandGroup(group, sessionBase) {
     try {
       for (const command of commands) {
         const stderrSink = command.errorOutput
-          ? createWriteStream(redirectWritePath(command.errorOutput.path, sessionBase), { flags: command.errorOutput.append ? 'a' : 'w' })
+          ? createWriteStream(redirectWritePath(command.errorOutput.path, currentDirectory), { flags: command.errorOutput.append ? 'a' : 'w' })
           : null;
         if (stderrSink) {
           stderrSink.on('error', (error) => finish(new Error(`Failed to write standard error: ${error.message}`)));
@@ -1297,7 +1337,7 @@ function runCommandGroup(group, sessionBase) {
           trackWrite(stderrSink);
         }
         const child = spawn(commandPath(command.cmd), command.args, {
-          cwd: sessionBase,
+          cwd: currentDirectory,
           shell: false,
           stdio: ['pipe', 'pipe', 'pipe'],
           env: SPAWN_ENV,
