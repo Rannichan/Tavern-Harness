@@ -1,3 +1,4 @@
+import { estimateTokensFromChars } from '../stats';
 import { parseSkillFrontMatter } from './skillFrontMatter';
 import { contributedToolPaths, parseSkillManifest } from './skillManifest';
 import {
@@ -11,6 +12,7 @@ import {
 } from './skillTypes';
 
 const TEXT_DECODER = new TextDecoder('utf-8', { fatal: true });
+const MAX_SKILL_INSTRUCTION_CHARS = 40_000;
 const RESERVED_SEGMENTS = new Set(['.', '..']);
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 
@@ -106,6 +108,9 @@ export function inspectSkillPackage(files: SkillPackageFile[], options: InspectS
   if (!entry) throw new SkillValidationError('MISSING_ENTRY', 'Skill 包根目录缺少 SKILL.md');
   const manifestFile = normalized.get('manifest.json');
   const { metadata, body } = parseSkillFrontMatter(fileText(entry, 'SKILL.md'));
+  if (body.length > MAX_SKILL_INSTRUCTION_CHARS) {
+    throw new SkillValidationError('SKILL_INSTRUCTIONS_TOO_LARGE', `Skill 指令超过 ${MAX_SKILL_INSTRUCTION_CHARS} 字符限制`, 'SKILL.md');
+  }
   const manifest = parseSkillManifest(manifestFile ? fileText(manifestFile, 'manifest.json') : undefined);
   const contributedTools = contributedToolPaths(manifest).map(normalizePath);
   for (const path of contributedTools) {
@@ -131,6 +136,8 @@ export function inspectSkillPackage(files: SkillPackageFile[], options: InspectS
     contributedTools,
     files: inspectedFiles,
     totalSize,
+    instructionChars: body.length,
+    estimatedTokens: estimateTokensFromChars(body.length),
     integrityHash: stableHash(canonical),
     warnings,
   };

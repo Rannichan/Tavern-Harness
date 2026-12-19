@@ -3,7 +3,7 @@ import type { SkillRecord } from '../../types/models';
 export const MAX_DISCOVERABLE_SKILLS = 30;
 export const MAX_SKILL_SUMMARY_CHARS = 300;
 export const MAX_LOADED_SKILLS_PER_TASK = 3;
-export const MAX_SKILL_INSTRUCTION_CHARS = 20_000;
+export const MAX_SKILL_INSTRUCTION_CHARS = 40_000;
 export const MAX_TASK_SKILL_INSTRUCTION_CHARS = 40_000;
 
 function xml(value: string): string {

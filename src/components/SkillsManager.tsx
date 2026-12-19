@@ -10,6 +10,7 @@ import {
   updateInstalledSkill,
 } from '../core/skills';
 import { availableSkillShortcuts } from '../core/turnLoop';
+import { estimateTokensFromChars } from '../core/stats';
 import { useStore } from '../store/store';
 import { useT } from '../core/i18n';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
@@ -152,6 +153,7 @@ export function SkillsManager() {
             const unavailable = Boolean(skill.unavailableReason) || !skill.enabled || skill.activationMode === 'disabled';
             const automaticallyDiscoverable = !unavailable && skill.activationMode === 'auto';
             const manualCommand = shortcutByQualifiedName.get(skill.qualifiedName) ?? `/${skill.qualifiedName}`;
+            const estimatedTokens = skill.estimatedTokens ?? (skill.instructionChars != null ? estimateTokensFromChars(skill.instructionChars) : null);
             const statusSummary = unavailable
               ? t('workshop.skillStatusUnavailable', { reason: skill.unavailableReason || t('workshop.skillUnavailableUnknownReason') })
               : automaticallyDiscoverable
@@ -201,7 +203,12 @@ export function SkillsManager() {
                   )}
                 </div>
                 <div className="skill-card-footer">
-                  <small className={`skill-status-summary${unavailable ? ' is-unavailable' : ''}`}>{statusSummary}</small>
+                  <div className="skill-card-footer-summary">
+                    <small className={`skill-status-summary${unavailable ? ' is-unavailable' : ''}`}>{statusSummary}</small>
+                    {estimatedTokens != null && (
+                      <small className="skill-token-estimate">{t('workshop.skillEstimatedTokens', { tokens: estimatedTokens.toLocaleString() })}</small>
+                    )}
+                  </div>
                   <div className="skill-actions">
                     {skill.sourceType === 'git' && (
                       <button className="btn btn-sm" disabled={busy} onClick={() => void checkUpdate(skill)}>{t('workshop.skillCheckUpdate')}</button>
@@ -332,6 +339,7 @@ function SkillInspectionDialog({ inspection, busy, onCancel, onInstall }: {
         <dl className="skill-detail-grid">
           <dt>{t('workshop.skillQualifiedName')}</dt><dd>{inspection.qualifiedName}</dd>
           <dt>{t('workshop.skillIntegrity')}</dt><dd className="mono">{inspection.integrityHash}</dd>
+          <dt>{t('workshop.skillEstimatedTokenUsage')}</dt><dd>{t('workshop.skillEstimatedTokens', { tokens: inspection.estimatedTokens.toLocaleString() })}</dd>
           <dt>{t('workshop.skillFiles')}</dt><dd>{inspection.files.length} / {inspection.totalSize} B</dd>
           <dt>{t('workshop.skillActivation')}</dt><dd>{inspection.metadata.activation.mode}</dd>
           <dt>{t('workshop.skillPermissions')}</dt><dd>{inspection.permissions.join(', ') || t('workshop.skillNone')}</dd>
@@ -371,6 +379,7 @@ function SkillUpdateDialog({ inspection, busy, onCancel, onUpdate }: {
           <dt>{t('workshop.skillIntegrity')}</dt><dd className="mono">{inspection.previousIntegrityHash} → {inspection.integrityHash}</dd>
           <dt>{t('workshop.skillPermissionsAdded')}</dt><dd>{inspection.permissionDiff.added.join(', ') || t('workshop.skillNone')}</dd>
           <dt>{t('workshop.skillPermissionsRemoved')}</dt><dd>{inspection.permissionDiff.removed.join(', ') || t('workshop.skillNone')}</dd>
+          <dt>{t('workshop.skillEstimatedTokenUsage')}</dt><dd>{t('workshop.skillEstimatedTokens', { tokens: inspection.estimatedTokens.toLocaleString() })}</dd>
           <dt>{t('workshop.skillFiles')}</dt><dd>{inspection.files.length} / {inspection.totalSize} B</dd>
         </dl>
         {inspection.permissionDiff.added.length > 0 && <div className="skill-warning">{t('workshop.skillPermissionExpansionWarning')}</div>}
@@ -399,6 +408,7 @@ function SkillDetailsDialog({ skill, onClose }: { skill: SkillRecord; onClose: (
           <dt>{t('workshop.skillSource')}</dt><dd>{skill.sourceType}</dd>
           <dt>{t('workshop.skillRevision')}</dt><dd className="mono">{skill.sourceRevision || '—'}</dd>
           <dt>{t('workshop.skillIntegrity')}</dt><dd className="mono">{skill.integrityHash}</dd>
+          <dt>{t('workshop.skillEstimatedTokenUsage')}</dt><dd>{skill.estimatedTokens != null ? t('workshop.skillEstimatedTokens', { tokens: skill.estimatedTokens.toLocaleString() }) : '—'}</dd>
           <dt>{t('workshop.skillAutoDiscovery')}</dt><dd>{!skill.unavailableReason && skill.enabled && skill.activationMode !== 'disabled' ? t(skill.activationMode === 'auto' ? 'workshop.skillAutoDiscoveryOn' : 'workshop.skillAutoDiscoveryOff') : t('workshop.skillUnavailable')}</dd>
           <dt>{t('workshop.skillTrust')}</dt><dd>{skill.trustState}</dd>
           <dt>{t('workshop.skillPermissions')}</dt><dd>{permissions(skill).join(', ') || t('workshop.skillNone')}</dd>

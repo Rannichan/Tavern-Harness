@@ -107,10 +107,23 @@ test('server inspection validates and namespaces contributed tool definitions', 
   assert.equal(JSON.parse(inspection.contributedToolDefinitions[0].executionJson).type, 'http_get');
 });
 
+test('server inspection rejects instructions beyond the runtime limit', () => {
+  const markdown = `---\nname: oversized\nversion: 1.0.0\ndescription: Oversized\n---\n\n${'x'.repeat(40_001)}`;
+  assert.throws(() => inspectSkillPackage([{ path: 'SKILL.md', content: markdown }]), (error) => error?.code === 'SKILL_INSTRUCTIONS_TOO_LARGE');
+});
+
+test('server inspection reports instruction size and estimated tokens', () => {
+  const instructions = 'x'.repeat(3_800);
+  const markdown = `---\nname: measured\nversion: 1.0.0\ndescription: Measured\n---\n\n${instructions}`;
+  const inspection = inspectSkillPackage([{ path: 'SKILL.md', content: markdown }]);
+  assert.equal(inspection.instructionChars, 3_800);
+  assert.equal(inspection.estimatedTokens, 1_000);
+});
+
 test('load_skill enforces per-Skill and per-task loading limits', () => {
-  const oversized = loadSkillIntoTask(createSkillTaskState(), skill('large'), 'x'.repeat(20_001));
+  const oversized = loadSkillIntoTask(createSkillTaskState(), skill('large'), 'x'.repeat(40_001));
   assert.equal(oversized.ok, false);
-  assert.match(oversized.output, /20000-character/);
+  assert.match(oversized.output, /40000-character/);
 
   const state = createSkillTaskState();
   for (const name of ['one', 'two', 'three']) assert.equal(loadSkillIntoTask(state, skill(name), 'ok').ok, true);

@@ -10,6 +10,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { normalizeBailianAudioUrl } from './voice-server.mjs';
+import { parseSkillMarkdown } from './server/skills/validator.mjs';
 import {
   activatePreparedUpdate,
   commitPreparedUpdate,
@@ -235,6 +236,18 @@ function normalizeSkillRecord(record) {
   return record;
 }
 
+async function skillRecordWithMetrics(record) {
+  const normalized = normalizeSkillRecord(record);
+  if (Number.isSafeInteger(normalized.instructionChars) && Number.isSafeInteger(normalized.estimatedTokens)) return normalized;
+  try {
+    const parsed = parseSkillMarkdown(await readInstalledSkillMarkdown(dataDir, normalized));
+    const instructionChars = parsed.instructions.length;
+    return { ...normalized, instructionChars, estimatedTokens: Math.max(1, Math.round(instructionChars / 3.8)) };
+  } catch {
+    return normalized;
+  }
+}
+
 function findSkillByQualifiedName(qualifiedName) {
   const row = listRecordsByJsonField.get('skills', '$.qualifiedName', qualifiedName);
   return row ? { key: row.record_key, value: JSON.parse(row.value_json) } : null;
@@ -454,7 +467,8 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (pathname === '/skills/list') {
-      json(res, 200, { ok: true, skills: listSkillRecords().map((row) => normalizeSkillRecord(row.value)) });
+      const skills = await Promise.all(listSkillRecords().map((row) => skillRecordWithMetrics(row.value)));
+      json(res, 200, { ok: true, skills });
       return;
     }
     if (pathname === '/skills/get') {
@@ -463,7 +477,7 @@ const server = createServer(async (req, res) => {
         json(res, 404, { ok: false, message: 'Skill not found' });
         return;
       }
-      json(res, 200, { ok: true, skill: normalizeSkillRecord(skill.value) });
+      json(res, 200, { ok: true, skill: await skillRecordWithMetrics(skill.value) });
       return;
     }
     if (pathname === '/skills/content') {

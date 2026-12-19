@@ -345,6 +345,8 @@ export interface SkillRecord {
   manifestJson: string;
   permissionsJson: string;
   integrityHash: string;
+  instructionChars?: number;
+  estimatedTokens?: number;
   activationMode: SkillActivationMode;
   trustState: SkillTrustState;
   /** Set only by internal validation/runtime checks; users cannot toggle this state. */

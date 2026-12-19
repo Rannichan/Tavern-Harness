@@ -11,6 +11,7 @@ const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?
 const TOOL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/;
 const ACTIVATION_MODES = new Set(['auto', 'manual', 'disabled']);
 const MAX_SKILL_MARKDOWN_BYTES = 200 * 1024;
+export const MAX_SKILL_INSTRUCTION_CHARS = 40_000;
 
 export class SkillServiceError extends Error {
   constructor(code, message, status = 400) {
@@ -179,6 +180,13 @@ export function inspectSkillPackage(files) {
   const skillMarkdown = normalized.get('SKILL.md');
   if (skillMarkdown == null) throw new SkillServiceError('MISSING_ENTRY', 'Skill package must contain SKILL.md');
   const parsed = parseSkillMarkdown(skillMarkdown);
+  if (parsed.instructions.length > MAX_SKILL_INSTRUCTION_CHARS) {
+    throw new SkillServiceError(
+      'SKILL_INSTRUCTIONS_TOO_LARGE',
+      `Skill instructions exceed the ${MAX_SKILL_INSTRUCTION_CHARS}-character limit`,
+      413,
+    );
+  }
   const manifest = parseManifest(normalized.get('manifest.json'));
   const contributedPaths = [...new Set(manifest.contributes?.tools ?? [])].map(normalizePackagePath);
   const qualifiedName = `local/${parsed.metadata.name}`;
@@ -198,6 +206,8 @@ export function inspectSkillPackage(files) {
     contributedToolDefinitions,
     files: [...normalized].map(([path, content]) => ({ path, size: Buffer.byteLength(content), category: path === 'SKILL.md' ? 'entry' : path === 'manifest.json' ? 'manifest' : path.startsWith('tools/') ? 'tool' : 'reference' })),
     totalSize,
+    instructionChars: parsed.instructions.length,
+    estimatedTokens: Math.max(1, Math.round(parsed.instructions.length / 3.8)),
     integrityHash: `sha256-${createHash('sha256').update(canonical).digest('base64')}`,
     warnings: contributedPaths.length ? ['Package contributes executable tools. Runtime capability checks apply.'] : [],
     skillMarkdown: parsed.normalized,

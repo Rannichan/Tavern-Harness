@@ -168,6 +168,8 @@ try {
   });
   assert.equal(installed.status, 200);
   assert.equal(installed.body.skill.enabled, true, 'new Skills must support explicit manual use');
+  assert.equal(installed.body.skill.instructionChars, reinspected.body.inspection.instructionChars);
+  assert.equal(installed.body.skill.estimatedTokens, reinspected.body.inspection.estimatedTokens);
   assert.equal(installed.body.skill.activationMode, 'manual', 'automatic discovery must start off');
   assert.equal(installed.body.skill.trustState, 'user-approved');
   const loaded = await request('/skills/content', { qualifiedName: 'local/test-translator' });

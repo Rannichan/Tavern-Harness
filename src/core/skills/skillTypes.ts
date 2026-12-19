@@ -83,6 +83,8 @@ export interface SkillInspection {
   contributedTools: string[];
   files: SkillInspectionFile[];
   totalSize: number;
+  instructionChars: number;
+  estimatedTokens: number;
   integrityHash: string;
   warnings: string[];
 }
@@ -126,6 +128,7 @@ export type SkillValidationErrorCode =
   | 'PACKAGE_TOO_LARGE'
   | 'FILE_TOO_LARGE'
   | 'SKILL_MARKDOWN_TOO_LARGE'
+  | 'SKILL_INSTRUCTIONS_TOO_LARGE'
   | 'DIRECTORY_TOO_DEEP'
   | 'INVALID_TEXT_ENCODING';
 

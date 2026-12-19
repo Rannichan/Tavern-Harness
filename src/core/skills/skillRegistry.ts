@@ -20,6 +20,8 @@ export interface SkillInspectionResponse {
   contributedTools: string[];
   files: Array<{ path: string; size: number; category: string }>;
   totalSize: number;
+  instructionChars: number;
+  estimatedTokens: number;
   integrityHash: string;
   warnings: string[];
   sourceUri: string | null;

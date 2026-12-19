@@ -476,10 +476,22 @@
   color: var(--text-muted);
   font-size: var(--font-size-xs);
 }
+.skill-card-footer-summary {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
 .skill-status-summary {
   color: var(--text-muted);
   font-size: var(--font-size-xs);
   line-height: 1.45;
+}
+.skill-token-estimate {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
 }
 .skill-status-summary.is-unavailable {
   color: var(--warning);
