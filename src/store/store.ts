@@ -202,8 +202,8 @@ interface AppState {
   deleteSession: (id: number) => Promise<void>;
   /** 切换会话置顶状态（置顶会话排列表最前，可跨会话固定） */
   togglePin: (id: number) => Promise<void>;
-  /** 从指定消息分叉（Fork）：复制该消息及之前的内容到新会话并跳转过去。返回新会话 id */
-  forkSession: (messageId: number) => Promise<number | null>;
+  /** 从指定消息分叉（Fork）：复制该消息及之前的内容到命名的新会话并跳转过去。返回新会话 id */
+  forkSession: (messageId: number, title?: string) => Promise<number | null>;
   updateSessionSettings: (sessionId: number, opts: {
     title?: string;
     npcIds: number[];
@@ -1122,7 +1122,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   /** 从指定消息分叉：复制会话与该消息之前（含）的消息到新会话，并跳转过去 */
-  forkSession: async (messageId: number) => {
+  forkSession: async (messageId: number, title?: string) => {
     const message = await db.messages.get(messageId);
     if (!message) return null;
     const sessionId = message.sessionId;
@@ -1147,7 +1147,7 @@ export const useStore = create<AppState>((set, get) => ({
     const newSession: ChatSession = {
       ...session,
       id: undefined,
-      title: `${session.title} #fork`,
+      title: title?.trim() || `${session.title} #fork`,
       turnQueueJson: '[]',
       turnQueueHistoryJson: '[]',
       loopIndex: 0,

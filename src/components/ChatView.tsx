@@ -633,6 +633,59 @@ function MessageBubble({
   );
 }
 
+function ForkMessageModal({ msg, session, onDone }: { msg: ChatMessage; session: ChatSession; onDone: () => void }) {
+  const t = useT();
+  const forkSession = useStore((s) => s.forkSession);
+  const [title, setTitle] = useState(`${session.title} #fork`);
+  const [saving, setSaving] = useState(false);
+  const trimmedTitle = title.trim();
+
+  const confirmFork = async () => {
+    if (!trimmedTitle || saving) return;
+    setSaving(true);
+    try {
+      const newSessionId = await forkSession(msg.id!, trimmedTitle);
+      if (newSessionId != null) onDone();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal onClose={() => { if (!saving) onDone(); }} size="compact">
+      <div className="modal-head">
+        <span className="typo-dialog-title">{t('chat.forkTitle')}</span>
+        <button className="icon-btn" disabled={saving} onClick={onDone} aria-label={t('common.close')}><Icon name="x" /></button>
+      </div>
+      <div className="modal-body">
+        <p className="fork-message-description">{t('chat.forkConfirm')}</p>
+        <div className="field">
+          <label htmlFor={`fork-message-title-${msg.id}`}>{t('chat.forkName')}</label>
+          <input
+            id={`fork-message-title-${msg.id}`}
+            className="input"
+            value={title}
+            maxLength={60}
+            autoFocus
+            disabled={saving}
+            onChange={(event) => setTitle(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                void confirmFork();
+              }
+            }}
+          />
+        </div>
+      </div>
+      <div className="modal-foot">
+        <button className="btn" disabled={saving} onClick={onDone}>{t('common.cancel')}</button>
+        <button className="btn btn-primary" disabled={!trimmedTitle || saving} onClick={() => void confirmFork()}>{t('chat.forkConfirmAction')}</button>
+      </div>
+    </Modal>
+  );
+}
+
 /** 统一消息编辑弹窗，集中处理虚拟键盘、滚动与安全区适配。 */
 function MessageEditorModal({
   msg,
@@ -1527,6 +1580,7 @@ function closeMsgMenu() {
 
 // ---- 消息编辑弹窗状态（由全局消息菜单打开） ----
 let editingMsgState: { msg: ChatMessage; session: ChatSession } | null = null;
+let forkMsgState: { msg: ChatMessage; session: ChatSession } | null = null;
 let rawLogState: { data: RawLogData; title: string; filename: string } | null = null;
 function startEditingMsg(msg: ChatMessage, session: ChatSession) {
   editingMsgState = { msg, session };
@@ -1534,6 +1588,15 @@ function startEditingMsg(msg: ChatMessage, session: ChatSession) {
 }
 function stopEditingMsg() {
   editingMsgState = null;
+  notifyMsgMenu();
+}
+function startForkingMsg(msg: ChatMessage, session: ChatSession) {
+  forkMsgState = { msg, session };
+  closeMsgMenu();
+  notifyMsgMenu();
+}
+function stopForkingMsg() {
+  forkMsgState = null;
   notifyMsgMenu();
 }
 function setRawLogState(rawLog: typeof rawLogState) {
@@ -1546,7 +1609,6 @@ type MessageAction = { label: string; icon: string; onClick: () => void | Promis
 function useMessageActions(msg: ChatMessage, session: ChatSession): MessageAction[] {
   const t = useT();
   const regenerateMessage = useStore((s) => s.regenerateMessage);
-  const forkSession = useStore((s) => s.forkSession);
   const speakMessage = useStore((s) => s.speakMessage);
   const addToast = useStore((s) => s.addToast);
   const messages = useStore((s) => s.messages);
@@ -1609,7 +1671,7 @@ function useMessageActions(msg: ChatMessage, session: ChatSession): MessageActio
   actions.push({
     label: t('chat.fork'),
     icon: 'git-branch',
-    onClick: async () => { await forkSession(msg.id!); },
+    onClick: () => startForkingMsg(msg, session),
   });
 
   return actions;
@@ -1621,6 +1683,7 @@ export function MessageMenu() {
   const addToast = useStore((s) => s.addToast);
   const [compressionSummary, setCompressionSummary] = useState<{ content: string; title: string } | null>(null);
   const editingMessage = editingMsgState;
+  const forkMessage = forkMsgState;
   const rawLog = rawLogState;
 
   useEffect(() => {
@@ -1633,6 +1696,10 @@ export function MessageMenu() {
 
   if (editingMessage) {
     return <MessageEditorModal msg={editingMessage.msg} session={editingMessage.session} onDone={stopEditingMsg} />;
+  }
+
+  if (forkMessage) {
+    return <ForkMessageModal msg={forkMessage.msg} session={forkMessage.session} onDone={stopForkingMsg} />;
   }
 
   // 原始日志弹窗（独立状态，优先于右键菜单）

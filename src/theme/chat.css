@@ -161,6 +161,12 @@
   letter-spacing: 0.2px;
 }
 
+.fork-message-description {
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
 /* ---------- 消息编辑弹窗 ---------- */
 .message-editor-modal {
   height: min(78dvh, 720px);
