@@ -105,6 +105,44 @@
     inset 0 0 0 1px color-mix(in srgb, var(--primary) 10%, transparent),
     inset 0 0 8px color-mix(in srgb, var(--glow) 16%, transparent);
 }
+.message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  min-height: 24px;
+  margin: 7px -7px -6px;
+  padding-top: 5px;
+  border-top: 1px solid color-mix(in srgb, var(--bubble-border) 65%, transparent);
+}
+.message-action-metrics {
+  margin-right: auto;
+  padding: 0 7px;
+  color: var(--text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+.message-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.message-action-btn:hover,
+.message-action-btn:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
 .stream-cursor {
   display: inline-block;
   width: 7px;

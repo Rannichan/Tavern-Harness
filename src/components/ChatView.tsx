@@ -434,6 +434,31 @@ function useMessageLongPress(msg: ChatMessage, session: ChatSession) {
   );
 }
 
+function MessageActionRow({ msg, session, metrics }: { msg: ChatMessage; session: ChatSession; metrics?: string }) {
+  const actions = useMessageActions(msg, session);
+
+  return (
+    <div className="message-actions" role="toolbar">
+      {metrics && <span className="message-action-metrics">{metrics}</span>}
+      {actions.map((action) => (
+        <button
+          key={action.label}
+          className="message-action-btn"
+          type="button"
+          title={action.label}
+          aria-label={action.label}
+          onClick={(event) => {
+            event.stopPropagation();
+            void action.onClick();
+          }}
+        >
+          <Icon name={action.icon} size={13} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function MessageBubble({
   msg,
   session,
@@ -591,13 +616,17 @@ function MessageBubble({
             <div className="bubble-text">
               {displayContent ? <Markdown text={displayContent} mentionNames={mentionNames} /> : streaming && <span className="stream-cursor" />}
             </div>
+            {!streaming && (
+              <MessageActionRow
+                msg={msg}
+                session={session}
+                metrics={msg.latencyMs != null || msg.promptTokens > 0 || msg.completionTokens > 0 ? formatMetrics(msg) : undefined}
+              />
+            )}
           </div>
         )}
         {msg.interrupted && !streaming && (
           <div className="msg-metrics">{t('chat.interrupted')}</div>
-        )}
-        {(msg.latencyMs != null || msg.promptTokens > 0 || msg.completionTokens > 0) && !streaming && (
-          <div className="msg-metrics">{formatMetrics(msg)}</div>
         )}
       </div>
     </div>
@@ -751,6 +780,7 @@ function UserBubble({ msg, session, userPersonaName, loopIndex, skillCommands }:
           <div className="bubble-text">
             {msg.content && <Markdown text={displayUserPersonaPlaceholder(msg.content, userPersonaName)} mentionNames={mentionNames} skillCommands={skillCommands} />}
           </div>
+          <MessageActionRow msg={msg} session={session} />
         </div>
       </div>
     </div>
@@ -1497,6 +1527,7 @@ function closeMsgMenu() {
 
 // ---- 消息编辑弹窗状态（由全局消息菜单打开） ----
 let editingMsgState: { msg: ChatMessage; session: ChatSession } | null = null;
+let rawLogState: { data: RawLogData; title: string; filename: string } | null = null;
 function startEditingMsg(msg: ChatMessage, session: ChatSession) {
   editingMsgState = { msg, session };
   closeMsgMenu();
@@ -1505,9 +1536,14 @@ function stopEditingMsg() {
   editingMsgState = null;
   notifyMsgMenu();
 }
+function setRawLogState(rawLog: typeof rawLogState) {
+  rawLogState = rawLog;
+  notifyMsgMenu();
+}
 
-export function MessageMenu() {
-  const [, force] = useState(0);
+type MessageAction = { label: string; icon: string; onClick: () => void | Promise<void> };
+
+function useMessageActions(msg: ChatMessage, session: ChatSession): MessageAction[] {
   const t = useT();
   const regenerateMessage = useStore((s) => s.regenerateMessage);
   const forkSession = useStore((s) => s.forkSession);
@@ -1515,9 +1551,77 @@ export function MessageMenu() {
   const addToast = useStore((s) => s.addToast);
   const messages = useStore((s) => s.messages);
   const npcs = useStore((s) => s.npcs);
-  const [rawLog, setRawLog] = useState<{ data: RawLogData; title: string; filename: string } | null>(null);
+  const actions: MessageAction[] = [];
+
+  if (msg.content.trim()) {
+    actions.push({
+      label: t('chat.copyMsg'),
+      icon: 'copy',
+      onClick: async () => {
+        const copied = await copyText(msg.content);
+        addToast(copied ? t('toast.copied') : t('toast.copyFailed'));
+      },
+    });
+    if (msg.role === 'assistant') {
+      actions.push({
+        label: t('chat.readMsg'),
+        icon: 'speaker',
+        onClick: () => speakMessage(msg.content),
+      });
+    }
+  }
+  if (msg.role === 'user' || msg.role === 'assistant') {
+    actions.push({
+      label: t('chat.editMsg'),
+      icon: 'pencil',
+      onClick: () => startEditingMsg(msg, session),
+    });
+  }
+  const isOpeningGreeting = msg.isOpeningGreeting
+    ?? (msg.role === 'assistant'
+      && messages[msg.sessionId]?.find((message) => message.role === 'assistant')?.id === msg.id
+      && npcs.some((npc) => npc.id === msg.speakerParticipantId && [npc.greeting, ...(npc.alternateGreetings ?? [])].includes(msg.content)));
+  if (msg.role === 'assistant' && !isOpeningGreeting) {
+    actions.push({
+      label: t('chat.regenerate'),
+      icon: 'refresh',
+      onClick: () => regenerateMessage(msg.id!),
+    });
+  }
+  if (msg.rawRequestBody || msg.rawResponseBody || msg.rawLogAvailable) {
+    actions.push({
+      label: t('chat.viewRaw'),
+      icon: 'file',
+      onClick: async () => {
+        const rawLog = msg.rawRequestBody || msg.rawResponseBody
+          ? msg
+          : await db.messages.getRawLog(msg.id!);
+        if (rawLog) {
+          setRawLogState({
+            data: { ...rawLog, id: msg.id, role: msg.role },
+            title: t('chat.rawLogTitle', { id: msg.id ?? '' }),
+            filename: `raw-log-${msg.id}.txt`,
+          });
+        }
+      },
+    });
+  }
+  actions.push({
+    label: t('chat.fork'),
+    icon: 'git-branch',
+    onClick: async () => { await forkSession(msg.id!); },
+  });
+
+  return actions;
+}
+
+export function MessageMenu() {
+  const [, force] = useState(0);
+  const t = useT();
+  const addToast = useStore((s) => s.addToast);
   const [compressionSummary, setCompressionSummary] = useState<{ content: string; title: string } | null>(null);
   const editingMessage = editingMsgState;
+  const rawLog = rawLogState;
 
   useEffect(() => {
     const fn = () => force((n) => n + 1);
@@ -1537,7 +1641,7 @@ export function MessageMenu() {
       <RawLogModal
         rawLog={rawLog.data}
         title={rawLog.title}
-        onClose={() => setRawLog(null)}
+        onClose={() => setRawLogState(null)}
         onExport={async () => {
           const raw = buildRawLog(rawLog.data);
           const result = await saveTextFile(raw, 'text/plain', rawLog.filename);
@@ -1545,7 +1649,7 @@ export function MessageMenu() {
             addToast(t('toast.exportCanceled'));
           } else {
             addToast(t('toast.rawExported'));
-            setRawLog(null);
+            setRawLogState(null);
           }
         }}
       />
@@ -1583,7 +1687,7 @@ export function MessageMenu() {
           className="msg-menu-item"
           disabled={!compressionRawLog?.rawRequestBody && !compressionRawLog?.rawResponseBody}
           onClick={() => {
-            if (compressionRawLog) setRawLog({ data: compressionRawLog, title, filename: 'raw-log-context-compression.txt' });
+            if (compressionRawLog) setRawLogState({ data: compressionRawLog, title, filename: 'raw-log-context-compression.txt' });
             closeMsgMenu();
           }}
         >
@@ -1593,91 +1697,25 @@ export function MessageMenu() {
     );
   }
   const { x, y, msg, session } = msgMenuState;
+  return <MessageActionsPopover key={`${x}:${y}:${msg.id ?? ''}`} x={x} y={y} msg={msg} session={session} />;
+}
 
-  const actions: Array<{ label: string; icon: string; onClick: () => void; danger?: boolean }> = [];
-  if (msg.content.trim()) {
-    // 触屏下消息正文禁用了文本选择，复制必须走菜单
-    actions.push({
-      label: t('chat.copyMsg'),
-      icon: 'copy',
-      onClick: () => {
-        void copyText(msg.content).then((copied) => {
-          addToast(copied ? t('toast.copied') : t('toast.copyFailed'));
-        });
-      },
-    });
-    if (msg.role === 'assistant') {
-      actions.push({
-        label: t('chat.readMsg'),
-        icon: 'speaker',
-        onClick: () => { void speakMessage(msg.content); },
-      });
-    }
-  }
-  if (msg.role === 'user' || msg.role === 'assistant') {
-    actions.push({
-      label: t('chat.editMsg'),
-      icon: 'settings',
-      onClick: () => {
-        startEditingMsg(msg, session);
-      },
-    });
-  }
-  const isOpeningGreeting = msg.isOpeningGreeting
-    ?? (msg.role === 'assistant'
-      && messages[msg.sessionId]?.find((message) => message.role === 'assistant')?.id === msg.id
-      && npcs.some((npc) => npc.id === msg.speakerParticipantId && [npc.greeting, ...(npc.alternateGreetings ?? [])].includes(msg.content)));
-  if (msg.role === 'assistant' && !isOpeningGreeting) {
-    actions.push({
-      label: t('chat.regenerate'),
-      icon: 'refresh',
-      onClick: async () => {
-        closeMsgMenu();
-        await regenerateMessage(msg.id!);
-      },
-    });
-  }
-  if (msg.rawRequestBody || msg.rawResponseBody || msg.rawLogAvailable) {
-    actions.push({
-      label: t('chat.viewRaw'),
-      icon: 'file',
-      onClick: async () => {
-        const rawLog = msg.rawRequestBody || msg.rawResponseBody
-          ? msg
-          : await db.messages.getRawLog(msg.id!);
-        if (rawLog) {
-          setRawLog({
-            data: { ...rawLog, id: msg.id, role: msg.role },
-            title: t('chat.rawLogTitle', { id: msg.id ?? '' }),
-            filename: `raw-log-${msg.id}.txt`,
-          });
-        }
-        closeMsgMenu();
-      },
-    });
-  }
-  // 分支 / Fork：从该消息复制出新会话
-  actions.push({
-    label: t('chat.fork'),
-    icon: 'git-branch',
-    onClick: async () => {
-      closeMsgMenu();
-      await forkSession(msg.id!);
-    },
-  });
+function MessageActionsPopover({ x, y, msg, session }: { x: number; y: number; msg: ChatMessage; session: ChatSession }) {
+  const t = useT();
+  const actions = useMessageActions(msg, session);
 
   return (
-    <PopoverMenu key={`${x}:${y}:${msg.id ?? ''}`} point={{ x, y }} onClose={closeMsgMenu}>
-      {actions.map((a) => (
+    <PopoverMenu point={{ x, y }} onClose={closeMsgMenu}>
+      {actions.map((action) => (
         <button
-          key={a.label}
+          key={action.label}
           className="msg-menu-item"
           onClick={() => {
             closeMsgMenu();
-            a.onClick();
+            void action.onClick();
           }}
         >
-          <Icon name={a.icon} size={13} /> {a.label}
+          <Icon name={action.icon} size={13} /> {action.label}
         </button>
       ))}
       {actions.length === 0 && <div className="chat-no-actions">{t('chat.noActions')}</div>}
