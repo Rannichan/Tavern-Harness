@@ -89,7 +89,7 @@ export async function applySkillUpdate(
 
 export async function updateInstalledSkill(
   qualifiedName: string,
-  changes: { enabled?: boolean; activationMode?: SkillActivationMode },
+  changes: { activationMode: 'auto' | 'manual' },
 ): Promise<SkillRecord> {
   return (await request<{ skill: SkillRecord }>('update', { qualifiedName, ...changes })).skill;
 }

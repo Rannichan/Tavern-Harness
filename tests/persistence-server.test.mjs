@@ -167,13 +167,17 @@ try {
     integrityHash: reinspected.body.inspection.integrityHash,
   });
   assert.equal(installed.status, 200);
-  assert.equal(installed.body.skill.enabled, false, 'new Skills must remain disabled');
+  assert.equal(installed.body.skill.enabled, true, 'new Skills must support explicit manual use');
+  assert.equal(installed.body.skill.activationMode, 'manual', 'automatic discovery must start off');
   assert.equal(installed.body.skill.trustState, 'user-approved');
-  assert.equal((await request('/skills/content', { qualifiedName: 'local/test-translator' })).status, 404, 'disabled Skill content is not loadable');
-  const enabled = await request('/skills/update', { clientId: clientB, qualifiedName: 'local/test-translator', enabled: true });
-  assert.equal(enabled.body.skill.enabled, true);
   const loaded = await request('/skills/content', { qualifiedName: 'local/test-translator' });
   assert.match(loaded.body.content, /Read and translate/);
+  const autoDiscovered = await request('/skills/update', { clientId: clientB, qualifiedName: 'local/test-translator', activationMode: 'auto' });
+  assert.equal(autoDiscovered.body.skill.activationMode, 'auto');
+  const manualOnly = await request('/skills/update', { clientId: clientB, qualifiedName: 'local/test-translator', activationMode: 'manual' });
+  assert.equal(manualOnly.body.skill.activationMode, 'manual');
+  assert.equal((await request('/skills/update', { clientId: clientB, qualifiedName: 'local/test-translator', enabled: false })).body.skill.enabled, true, 'public updates cannot make an installed Skill unavailable');
+  assert.equal((await request('/skills/update', { clientId: clientB, qualifiedName: 'local/test-translator', activationMode: 'disabled' })).status, 400);
   const duplicateInspection = (await request('/skills/inspect', { source: { type: 'markdown', content: skillMarkdown } })).body.inspection;
   assert.equal((await request('/skills/install', {
     clientId: clientB,

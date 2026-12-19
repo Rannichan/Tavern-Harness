@@ -29,8 +29,8 @@ export function loadSkillIntoTask(
   skill: SkillRecord,
   content: string,
 ): SkillLoadResult {
-  if (!skill.enabled || skill.activationMode === 'disabled') {
-    return { ok: false, output: `ERROR: Skill '${skill.qualifiedName}' is not enabled.` };
+  if (skill.unavailableReason || !skill.enabled || skill.activationMode === 'disabled') {
+    return { ok: false, output: `ERROR: Skill '${skill.qualifiedName}' is internally unavailable.` };
   }
   if (state.loaded.has(skill.qualifiedName)) {
     return { ok: false, output: `ERROR: Skill '${skill.qualifiedName}' is already loaded for this task.` };

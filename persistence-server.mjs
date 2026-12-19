@@ -228,6 +228,13 @@ function bulkUpdateRecords(collection, updates) {
   }
 }
 
+function normalizeSkillRecord(record) {
+  if (!record.unavailableReason && (record.enabled === false || record.activationMode === 'disabled')) {
+    return { ...record, enabled: true, activationMode: 'manual' };
+  }
+  return record;
+}
+
 function findSkillByQualifiedName(qualifiedName) {
   const row = listRecordsByJsonField.get('skills', '$.qualifiedName', qualifiedName);
   return row ? { key: row.record_key, value: JSON.parse(row.value_json) } : null;
@@ -447,7 +454,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (pathname === '/skills/list') {
-      json(res, 200, { ok: true, skills: listSkillRecords().map((row) => row.value) });
+      json(res, 200, { ok: true, skills: listSkillRecords().map((row) => normalizeSkillRecord(row.value)) });
       return;
     }
     if (pathname === '/skills/get') {
@@ -456,16 +463,18 @@ const server = createServer(async (req, res) => {
         json(res, 404, { ok: false, message: 'Skill not found' });
         return;
       }
-      json(res, 200, { ok: true, skill: skill.value });
+      json(res, 200, { ok: true, skill: normalizeSkillRecord(skill.value) });
       return;
     }
     if (pathname === '/skills/content') {
       const skill = findSkillByQualifiedName(body.qualifiedName);
-      if (!skill || !skill.value.enabled || skill.value.activationMode === 'disabled') {
-        json(res, 404, { ok: false, message: 'Enabled Skill not found' });
+      const normalized = skill ? normalizeSkillRecord(skill.value) : null;
+      const unavailable = Boolean(normalized?.unavailableReason) || !normalized?.enabled || normalized.activationMode === 'disabled';
+      if (!skill || unavailable) {
+        json(res, 404, { ok: false, message: 'Available Skill not found' });
         return;
       }
-      json(res, 200, { ok: true, skill: skill.value, content: await readInstalledSkillMarkdown(dataDir, skill.value) });
+      json(res, 200, { ok: true, skill: normalized, content: await readInstalledSkillMarkdown(dataDir, skill.value) });
       return;
     }
     if (pathname === '/skills/install') {
@@ -550,14 +559,12 @@ const server = createServer(async (req, res) => {
         return;
       }
       const changes = {};
-      if (typeof body.enabled === 'boolean') changes.enabled = body.enabled;
       if (body.activationMode != null) {
-        if (!['auto', 'manual', 'disabled'].includes(body.activationMode)) {
-          json(res, 400, { ok: false, message: 'Invalid Skill activation mode' });
+        if (!['auto', 'manual'].includes(body.activationMode)) {
+          json(res, 400, { ok: false, message: 'Invalid automatic-discovery state' });
           return;
         }
         changes.activationMode = body.activationMode;
-        if (body.activationMode === 'disabled') changes.enabled = false;
       }
       changes.updatedAt = Date.now();
       const updated = { ...skill.value, ...changes };

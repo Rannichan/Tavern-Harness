@@ -70,7 +70,7 @@ export async function resolveContributedTool(
   const binding = await db.skillTools.where('toolName').equals(callableName).first();
   if (!binding || binding.source !== 'contributed' || !binding.definitionJson || !binding.executionJson) return null;
   const skill = await db.skills.get(binding.skillId);
-  if (!skill || !skill.enabled || skill.activationMode === 'disabled' || !loadedSkillNames.has(skill.qualifiedName)) return null;
+  if (!skill || skill.unavailableReason || !skill.enabled || skill.activationMode === 'disabled' || !loadedSkillNames.has(skill.qualifiedName)) return null;
   const definition = safeJson<ChatCompletionTool>(binding.definitionJson);
   const execution = safeJson<GeneratedToolExecution>(binding.executionJson);
   if (!definition?.function || !execution?.type) return null;
@@ -83,7 +83,7 @@ export async function getLoadedSkillTools(loadedSkillNames: ReadonlySet<string>)
   if (loadedSkillNames.size === 0) return [];
   const skills = (await db.skills.toArray()).filter((skill) => loadedSkillNames.has(skill.qualifiedName));
   const enabledIds = skills
-    .filter((skill) => skill.id != null && skill.enabled && skill.activationMode !== 'disabled')
+    .filter((skill) => skill.id != null && !skill.unavailableReason && skill.enabled && skill.activationMode !== 'disabled')
     .map((skill) => skill.id!);
   if (enabledIds.length === 0) return [];
   const enabledIdSet = new Set(enabledIds);

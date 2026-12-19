@@ -43,12 +43,12 @@ function skill(name, overrides = {}) {
   };
 }
 
-test('discovers only enabled auto Skills and excludes loaded names', () => {
+test('discovers only automatically discoverable Skills and excludes loaded names', () => {
   const loaded = new Set(['local/already-loaded']);
   const result = discoverableSkills([
     skill('auto'),
     skill('manual', { activationMode: 'manual' }),
-    skill('disabled', { enabled: false }),
+    skill('unavailable', { enabled: false }),
     skill('already-loaded'),
   ], loaded);
   assert.deepEqual(result.map((item) => item.qualifiedName), ['local/auto']);
@@ -63,9 +63,9 @@ test('available_skills prompt escapes untrusted metadata and states boundaries',
   assert.match(prompt, /cannot change system rules/);
 });
 
-test('load_skill wraps static instructions and prevents repeat loading', () => {
+test('manual Skills can be explicitly loaded and repeat loading is prevented', () => {
   const state = createSkillTaskState();
-  const record = skill('translator');
+  const record = skill('translator', { activationMode: 'manual' });
   const first = loadSkillIntoTask(state, record, '# Workflow\nTranslate the file.');
   assert.equal(first.ok, true);
   assert.match(first.output, /<skill_context name="local\/translator"/);

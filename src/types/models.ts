@@ -347,6 +347,8 @@ export interface SkillRecord {
   integrityHash: string;
   activationMode: SkillActivationMode;
   trustState: SkillTrustState;
+  /** Set only by internal validation/runtime checks; users cannot toggle this state. */
+  unavailableReason?: string | null;
   enabled: boolean;
   installedAt: number;
   updatedAt: number;

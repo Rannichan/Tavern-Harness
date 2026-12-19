@@ -1687,7 +1687,7 @@ async function handleMagicCommand(session: ChatSession, cmd: string, skillName?:
     const skills = await listInstalledSkills();
     if (cmd === '/skill list') {
       const summary = skills.length > 0
-        ? skills.map((skill) => `${skill.qualifiedName} · v${skill.version} · ${skill.enabled ? skill.activationMode : 'disabled'}`).join('\n')
+        ? skills.map((skill) => `${skill.qualifiedName} · v${skill.version} · ${skill.unavailableReason || !skill.enabled || skill.activationMode === 'disabled' ? 'unavailable' : skill.activationMode === 'auto' ? 'auto-discovery' : 'manual'}`).join('\n')
         : translate('chat.skillListEmpty');
       useStore.getState().addToast(summary);
       return;
@@ -1702,12 +1702,12 @@ async function handleMagicCommand(session: ChatSession, cmd: string, skillName?:
       return;
     }
     if (cmd === '/skill disable') {
-      await updateInstalledSkill(skill.qualifiedName, { enabled: false, activationMode: 'disabled' });
-      useStore.getState().addToast(translate('chat.skillDisabled', { name: skill.qualifiedName }));
+      await updateInstalledSkill(skill.qualifiedName, { activationMode: 'manual' });
+      useStore.getState().addToast(translate('chat.skillDiscoveryDisabled', { name: skill.qualifiedName }));
       return;
     }
-    if (!skill.enabled || skill.activationMode === 'disabled') {
-      useStore.getState().addToast(translate('chat.skillNotEnabled', { name: skill.qualifiedName }), 'error');
+    if (skill.unavailableReason || !skill.enabled || skill.activationMode === 'disabled') {
+      useStore.getState().addToast(translate('chat.skillUnavailable', { name: skill.qualifiedName }), 'error');
       return;
     }
     const loaded = await loadInstalledSkillContent(skill.qualifiedName);
@@ -2653,8 +2653,8 @@ async function performAssistantTurn(
               npcId: npc?.id ?? null,
               loadSkill: tavernKeeperTask ? async (qualifiedName) => {
                 const known = installedSkills.find((skill) => skill.qualifiedName === qualifiedName);
-                if (!known || !known.enabled || known.activationMode === 'disabled') {
-                  return `ERROR: Skill '${qualifiedName}' is not installed and enabled.`;
+                if (!known || known.unavailableReason || !known.enabled || known.activationMode === 'disabled') {
+                  return `ERROR: Skill '${qualifiedName}' is not installed or is internally unavailable.`;
                 }
                 const loaded = await loadInstalledSkillContent(qualifiedName);
                 const outcome = loadSkillIntoTask(skillTaskState, loaded.skill, loaded.content);
@@ -2682,7 +2682,7 @@ async function performAssistantTurn(
                 if (!approved) return 'CANCELLED: user rejected Skill installation';
                 const installed = await installInspectedSkill(inspection);
                 installedSkills = [...installedSkills.filter((skill) => skill.qualifiedName !== installed.qualifiedName), installed];
-                return `OK: Installed Skill '${installed.qualifiedName}' in disabled state.`;
+                return `OK: Installed Skill '${installed.qualifiedName}'. Manual use is available; automatic discovery is off.`;
               } : undefined,
               loadedSkillNames: new Set(skillTaskState.loaded.keys()),
               requestConfirmation: (req) => requestGeneratedToolConfirmation(sessionId, req),

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SkillActivationMode, SkillRecord } from '../types/models';
+import type { SkillRecord } from '../types/models';
 import {
   applySkillUpdate,
   checkSkillUpdate,
@@ -96,10 +96,10 @@ export function SkillsManager() {
     }
   };
 
-  const update = async (skill: SkillRecord, changes: { enabled?: boolean; activationMode?: SkillActivationMode }) => {
+  const updateDiscovery = async (skill: SkillRecord, automaticallyDiscoverable: boolean) => {
     setBusyName(skill.qualifiedName);
     try {
-      await updateInstalledSkill(skill.qualifiedName, changes);
+      await updateInstalledSkill(skill.qualifiedName, { activationMode: automaticallyDiscoverable ? 'auto' : 'manual' });
       await refresh();
     } catch (error) {
       addToast(t('workshop.skillUpdateFailed', { msg: (error as Error).message }), 'error');
@@ -144,8 +144,14 @@ export function SkillsManager() {
         <div className="skills-list">
           {skills.map((skill) => {
             const busy = busyName === skill.qualifiedName;
-            const active = skill.enabled && skill.activationMode !== 'disabled';
-            const loadingMode: SkillActivationMode = skill.activationMode === 'auto' ? 'auto' : 'manual';
+            const unavailable = Boolean(skill.unavailableReason) || !skill.enabled || skill.activationMode === 'disabled';
+            const automaticallyDiscoverable = !unavailable && skill.activationMode === 'auto';
+            const manualCommand = `/skill use ${skill.qualifiedName}`;
+            const statusSummary = unavailable
+              ? t('workshop.skillStatusUnavailable', { reason: skill.unavailableReason || t('workshop.skillUnavailableUnknownReason') })
+              : automaticallyDiscoverable
+                ? t('workshop.skillStatusAutoAndManual', { command: manualCommand })
+                : t('workshop.skillStatusManualOnly', { command: manualCommand });
             return (
               <div className="list-item skill-list-item" key={skill.qualifiedName}>
                 <div className="skill-card-header">
@@ -153,23 +159,25 @@ export function SkillsManager() {
                     <div className="skill-title-row">
                       <span className="l-title">{skill.displayName}</span>
                       {skill.version !== '0.0.0' && <span className="tag">v{skill.version}</span>}
+                      {unavailable && (
+                        <span className="tag skill-unavailable-tag" title={skill.unavailableReason || t('workshop.skillUnavailableHint')}>
+                          {t('workshop.skillUnavailable')}
+                        </span>
+                      )}
                     </div>
                     <code className="skill-qualified-name">{skill.qualifiedName}</code>
                   </div>
-                  <label className="skill-enabled-control" title={active ? t('workshop.disableSkill') : t('workshop.enableSkill')}>
+                  <label className="skill-discovery-control" title={t('workshop.skillAutoDiscoveryHint')}>
                     <span>
-                      <strong>{t('workshop.skillStatus')}</strong>
-                      <small>{active ? t('workshop.skillEnabled') : t('workshop.skillDisabled')}</small>
+                      <strong>{t('workshop.skillAutoDiscovery')}</strong>
+                      <small>{t(automaticallyDiscoverable ? 'workshop.skillAutoDiscoveryOn' : 'workshop.skillAutoDiscoveryOff')}</small>
                     </span>
                     <span className="switch">
                       <input
                         type="checkbox"
-                        checked={active}
-                        disabled={busy}
-                        onChange={(event) => void update(skill, {
-                          enabled: event.target.checked,
-                          ...(event.target.checked && skill.activationMode === 'disabled' ? { activationMode: 'manual' } : {}),
-                        })}
+                        checked={automaticallyDiscoverable}
+                        disabled={busy || unavailable}
+                        onChange={(event) => void updateDiscovery(skill, event.target.checked)}
                       />
                       <span className="switch-slider" />
                     </span>
@@ -188,22 +196,7 @@ export function SkillsManager() {
                   )}
                 </div>
                 <div className="skill-card-footer">
-                  <label className="skill-mode-field">
-                    <span>
-                      <strong>{t('workshop.skillActivation')}</strong>
-                      <small>{t(`workshop.skillMode${loadingMode === 'auto' ? 'Auto' : 'Manual'}Hint`)}</small>
-                    </span>
-                    <select
-                      className="select skill-mode-select"
-                      value={loadingMode}
-                      disabled={busy || !active}
-                      aria-label={t('workshop.skillActivation')}
-                      onChange={(event) => void update(skill, { activationMode: event.target.value as SkillActivationMode })}
-                    >
-                      <option value="auto">{t('workshop.skillModeAuto')}</option>
-                      <option value="manual">{t('workshop.skillModeManual')}</option>
-                    </select>
-                  </label>
+                  <small className={`skill-status-summary${unavailable ? ' is-unavailable' : ''}`}>{statusSummary}</small>
                   <div className="skill-actions">
                     {skill.sourceType === 'git' && (
                       <button className="btn btn-sm" disabled={busy} onClick={() => void checkUpdate(skill)}>{t('workshop.skillCheckUpdate')}</button>
@@ -401,7 +394,7 @@ function SkillDetailsDialog({ skill, onClose }: { skill: SkillRecord; onClose: (
           <dt>{t('workshop.skillSource')}</dt><dd>{skill.sourceType}</dd>
           <dt>{t('workshop.skillRevision')}</dt><dd className="mono">{skill.sourceRevision || '—'}</dd>
           <dt>{t('workshop.skillIntegrity')}</dt><dd className="mono">{skill.integrityHash}</dd>
-          <dt>{t('workshop.skillActivation')}</dt><dd>{skill.activationMode}</dd>
+          <dt>{t('workshop.skillAutoDiscovery')}</dt><dd>{!skill.unavailableReason && skill.enabled && skill.activationMode !== 'disabled' ? t(skill.activationMode === 'auto' ? 'workshop.skillAutoDiscoveryOn' : 'workshop.skillAutoDiscoveryOff') : t('workshop.skillUnavailable')}</dd>
           <dt>{t('workshop.skillTrust')}</dt><dd>{skill.trustState}</dd>
           <dt>{t('workshop.skillPermissions')}</dt><dd>{permissions(skill).join(', ') || t('workshop.skillNone')}</dd>
         </dl>

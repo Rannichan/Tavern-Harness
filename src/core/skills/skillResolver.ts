@@ -23,7 +23,7 @@ function summary(value: string): string {
 
 export function discoverableSkills(skills: SkillRecord[], loadedNames: ReadonlySet<string> = new Set()): SkillRecord[] {
   return skills
-    .filter((skill) => skill.enabled && skill.activationMode === 'auto' && !loadedNames.has(skill.qualifiedName))
+    .filter((skill) => !skill.unavailableReason && skill.enabled && skill.activationMode === 'auto' && !loadedNames.has(skill.qualifiedName))
     .sort((a, b) => a.qualifiedName.localeCompare(b.qualifiedName))
     .slice(0, MAX_DISCOVERABLE_SKILLS);
 }
