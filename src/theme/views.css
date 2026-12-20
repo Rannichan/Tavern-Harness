@@ -660,7 +660,7 @@
 }
 .char-card .cactions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 6px;
   margin: 0 calc(-1 * var(--char-card-padding)) calc(-1 * var(--char-card-padding));
   padding: 12px 16px;
