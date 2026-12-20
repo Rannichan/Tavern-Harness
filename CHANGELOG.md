@@ -3,6 +3,82 @@
 > 本文件由 `scripts/changelog.mjs` 从 `changelog/v*.md` 生成，请勿手动编辑。
 > 版本对比链接见文末；源文件位于仓库 `changelog/` 目录。
 
+## [1.1.0] - 2026-12-20
+
+### 中文
+
+#### 新增
+
+- 支持标准 Agent Skills：自动发现项目级与用户级 `.agents/skills` 目录，可在 Skills 面板本地安装、更新和卸载 Skill；远程 Skill 通过标准 `npx skills` CLI 安装，卸载对应范围时也会调用该 CLI
+- 酒馆老板可以通过 `install_skill` / `uninstall_skill` 请求安装或卸载 Skill，执行前会展示具体命令并等待确认；安装后的 Skill 会以只读方式挂载到会话的 `$SKILLS_DIR`
+- 消息气泡新增快捷操作：复制、朗读、编辑、重新生成、查看原始日志和分支对话
+- 分支对话前会先确认并为新会话命名
+- 沙箱脚本支持 `$WORKSPACE`、`$TMPDIR`、`$SKILLS_DIR` 和 `$SKILL_DIR` 路径变量，并支持带状态的 `cd` 命令
+- 新增消息中的 Skill 斜杠命令，可直接调用已安装的 Skill
+- 首页新增桌面端下载与安装指南
+- 移动端导航栏支持自动隐藏
+
+#### 改进
+
+- 原「技能系统」统一更名为「工具系统」，同时保留对旧版 Skill 包和已存引用的兼容
+- 优化聊天消息布局、窄屏消息指标、执行轨迹展示以及会话顶栏的响应式交互
+- 支持完整的 Skill 包目录与标准元数据，保留二进制资源并准确报告挂载失败
+- 改进角色工坊的导入引导与 Skill 工具展示，统一卡片操作对齐和分区控件样式
+- 统一导入选择对话框的交互体验
+- 提高 Skill 指令长度上限
+
+#### 修复
+
+- 修复输入法组合输入时按 Enter 会误发送消息的问题
+- 修复显式引用 Skill 时引用丢失以及未创建任务的问题
+- 修复启动时临时工具插件名称未迁移的问题
+- 修复移动端会话操作对齐、顶栏过渡、标题截断渐隐以及工坊滚动异常
+- 修复 Skill 卡片展示与标准元数据解析问题
+
+#### 内部
+
+- 采用标准 Agent Skills 工作流，替换旧的基于 Git 的 Skill 生命周期
+- 规范工具插件术语，并澄清沙箱 shell 的工作区路径处理
+- 添加项目引用信息（Citation）
+- 优化桌面版发布流程：可靠清理旧发布资源并排除 blockmap 文件
+
+### English
+
+#### Added
+
+- Added standard Agent Skills support: Skills are discovered automatically from the project-level and user-level `.agents/skills` directories, local Skills can be installed, updated, and removed from the Skills panel, and remote Skills are installed with the standard `npx skills` CLI, which is also used when removing Skills from their matching scope
+- The Tavern Keeper can request Skill installation or removal through the `install_skill` / `uninstall_skill` tools; the exact command is shown for confirmation before running, and installed Skills are mounted read-only under the session's `$SKILLS_DIR`
+- Added message bubble actions for copying, reading aloud, editing, regenerating, viewing the raw log, and forking the conversation
+- Forked conversations now ask for confirmation and let you name the new session
+- Sandbox scripts now support `$WORKSPACE`, `$TMPDIR`, `$SKILLS_DIR`, and `$SKILL_DIR` path variables, along with stateful `cd` commands
+- Added direct Skill slash commands in chat messages for invoking installed Skills
+- Added desktop download links and installation guides to the homepage
+- Mobile navigation now hides automatically
+
+#### Changed
+
+- Renamed the former skill system to the tool system while keeping compatibility with legacy Skill packages and stored references
+- Refined the responsive chat message layout, compact message metrics on narrow screens, execution trace display, and session header interactions
+- Added support for complete Skill packages and standard metadata, preserving binary assets and reporting mount failures accurately
+- Improved workshop import guidance and Skill tool display, and unified card action alignment and section control styling
+- Standardized the import selection dialogs
+- Raised the Skill instruction length limit
+
+#### Fixed
+
+- Fixed Enter during IME composition accidentally sending the chat message
+- Fixed lost explicit Skill references and missing task creation when referencing Skills
+- Fixed interim tool plugin names not being migrated at startup
+- Fixed mobile session action alignment, topbar transitions, truncated title fading, and unwanted workshop scrolling
+- Fixed Skill card rendering and standard metadata parsing
+
+#### Internal
+
+- Adopted the standard Agent Skills workflow, replacing the legacy Git-based Skill lifecycle
+- Standardized tool plugin terminology and clarified sandbox shell workspace path handling
+- Added citation metadata
+- Improved the desktop release workflow to reliably remove obsolete assets and exclude blockmaps
+
 ## [1.0.1] - 2026-12-09
 
 ### 中文
@@ -1339,6 +1415,7 @@
 - Vite + React + Zustand + Dexie stack with browser-side local persistence
 
 <!-- 链接定义 -->
+[1.1.0]: https://github.com/Rannichan/Tavern-Harness/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/Rannichan/Tavern-Harness/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Rannichan/Tavern-Harness/compare/v0.2.5...v1.0.0
 [0.2.5]: https://github.com/Rannichan/Tavern-Harness/compare/v0.2.4...v0.2.5
