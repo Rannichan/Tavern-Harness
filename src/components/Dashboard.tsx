@@ -73,7 +73,7 @@ export const Dashboard = memo(function Dashboard() {
           <span className="section-title">{t('dash.regulars')}</span>
           <MasonryGrid>
             {npcs.map((n) => (
-              <div key={n.id} className="char-card" data-manual-three-target={n.isTavernKeeper ? 'tavern-keeper' : undefined}>
+              <div key={n.id} className="char-card dashboard-char-card" data-manual-three-target={n.isTavernKeeper ? 'tavern-keeper' : undefined}>
                 <div className="cname">
                   <Avatar
                     name={n.name}

@@ -667,6 +667,9 @@
   border-top: 1px solid var(--border-soft);
   background: color-mix(in srgb, var(--surface-2) 55%, transparent);
 }
+.dashboard-char-card .cactions {
+  justify-content: flex-start;
+}
 /* Lorebook卡片（复用 char-card 外壳，内容区预览更多行） */
 .wb-card .cname {
   font-family: var(--font-family-display);
