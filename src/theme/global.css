@@ -1407,6 +1407,8 @@ body.resizing {
   font-weight: var(--font-weight-bold);
   font-size: var(--font-size-title-md);
   white-space: nowrap;
+}
+.chat-header .ttitle.truncated {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
   mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
 }

@@ -356,8 +356,10 @@ function SessionHeader({
   const [showWorkspace, setShowWorkspace] = useState(false);
   const [showMobileActions, setShowMobileActions] = useState(false);
   const [visibleMobileActionCount, setVisibleMobileActionCount] = useState(7);
+  const [isTitleTruncated, setIsTitleTruncated] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
   const titleInfoRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
   const mobileActionsRef = useRef<HTMLDivElement>(null);
 
   const messages = useStore((s) => s.messages[session.id!] ?? []);
@@ -385,9 +387,11 @@ function SessionHeader({
   useLayoutEffect(() => {
     const header = headerRef.current;
     const titleInfo = titleInfoRef.current;
-    if (!header || !titleInfo) return;
+    const title = titleRef.current;
+    if (!header || !titleInfo || !title) return;
 
     const updateVisibleActionCount = () => {
+      setIsTitleTruncated(title.scrollWidth > title.clientWidth + 1);
       if (!window.matchMedia('(max-width: 680px)').matches) {
         setVisibleMobileActionCount(7);
         return;
@@ -415,6 +419,7 @@ function SessionHeader({
     const observer = new ResizeObserver(updateVisibleActionCount);
     observer.observe(header);
     observer.observe(titleInfo);
+    observer.observe(title);
     updateVisibleActionCount();
     return () => observer.disconnect();
   }, [session.title, contextTokens]);
@@ -458,7 +463,7 @@ function SessionHeader({
         </button>
         <div ref={titleInfoRef} className="tinfo">
           <button className="chat-header-title-button" type="button" onClick={onIdentityClick}>
-            <span className="ttitle">{session.title}</span>
+            <span ref={titleRef} className={`ttitle${isTitleTruncated ? ' truncated' : ''}`}>{session.title}</span>
           </button>
           {contextTokens != null && (
             <div className="tsub">
