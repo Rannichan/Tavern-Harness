@@ -103,6 +103,8 @@ export function ChatView({
   compressions,
   streaming,
   active = true,
+  mobileTopbarVisible = true,
+  onMobileTopbarVisibilityChange,
 }: {
   session: ChatSession;
   messages: ChatMessage[];
@@ -111,6 +113,8 @@ export function ChatView({
   streaming: boolean;
   /** 是否为当前显示的 Tab。切走的 Tab 不显示（display:none 或 content-visibility:hidden）。 */
   active?: boolean;
+  mobileTopbarVisible?: boolean;
+  onMobileTopbarVisibilityChange?: (visible: boolean) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const chatColumnRef = useRef<HTMLDivElement>(null);
@@ -125,8 +129,18 @@ export function ChatView({
     top: 0,
     atBottom: true,
   });
+  const mobileTopbarScrollTopRef = useRef(0);
+  const mobileTopbarScrollDeltaRef = useRef(0);
+  const mobileTopbarVisibleRef = useRef(true);
+  const mobileTopbarTransitionUntilRef = useRef(0);
+  const mobileScrollIntentUntilRef = useRef(0);
   const updateStreaming = useStore((s) => s.streaming.sessionId === session.id);
   const [skillCommands, setSkillCommands] = useState<string[]>([]);
+
+  useEffect(() => {
+    mobileTopbarVisibleRef.current = mobileTopbarVisible;
+    mobileTopbarScrollDeltaRef.current = 0;
+  }, [mobileTopbarVisible]);
   const t = useT();
   const compressionsByEndMessageId = useMemo(
     () => new Map(compressions.map((compression) => [compression.endMessageId, compression])),
@@ -212,6 +226,18 @@ export function ChatView({
     registerChatEl(el);
     return () => registerChatEl(null); // 卸载时解除引用，避免跨会话联动到已卸载的容器
   }, []);
+
+  useLayoutEffect(() => {
+    if (!active) return;
+    mobileTopbarVisibleRef.current = true;
+    mobileTopbarScrollDeltaRef.current = 0;
+    mobileTopbarTransitionUntilRef.current = 0;
+    onMobileTopbarVisibilityChange?.(true);
+    const el = scrollRef.current;
+    if (el) mobileTopbarScrollTopRef.current = el.scrollTop;
+    // 回调只负责同步外层壳状态；切换会话时才需要重置。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, session.id]);
 
   // 进入或切换会话时直接定位到最新消息，不播放滚动动画。
   useLayoutEffect(() => {
@@ -395,6 +421,35 @@ export function ChatView({
       top: el.scrollTop,
       atBottom,
     };
+
+    if (window.matchMedia('(max-width: 680px)').matches) {
+      const now = performance.now();
+      const previousTop = mobileTopbarScrollTopRef.current;
+      const delta = el.scrollTop - previousTop;
+      mobileTopbarScrollTopRef.current = el.scrollTop;
+      const hasRecentUserIntent = now < mobileScrollIntentUntilRef.current;
+
+      // 顶栏显隐会改变滚动容器高度，并因此产生一小段反向 scroll；过渡期间只同步基准，
+      // 不把这段布局反馈当成新的手势方向，避免缓慢拖动时反复显隐。
+      if (now >= mobileTopbarTransitionUntilRef.current && hasRecentUserIntent) {
+        const accumulated = mobileTopbarScrollDeltaRef.current;
+        mobileTopbarScrollDeltaRef.current = delta === 0 || Math.sign(delta) === Math.sign(accumulated)
+          ? accumulated + delta
+          : delta;
+      }
+
+      const accumulated = mobileTopbarScrollDeltaRef.current;
+      const shouldShow = el.scrollTop <= 8;
+      const shouldHide = hasRecentUserIntent && el.scrollTop > 32 && accumulated >= 18;
+      if (now >= mobileTopbarTransitionUntilRef.current
+        && ((shouldShow && !mobileTopbarVisibleRef.current) || (shouldHide && mobileTopbarVisibleRef.current))) {
+        mobileTopbarVisibleRef.current = shouldShow;
+        mobileTopbarScrollDeltaRef.current = 0;
+        mobileTopbarTransitionUntilRef.current = now + 300;
+        onMobileTopbarVisibilityChange?.(shouldShow);
+      }
+    }
+
     onChatScroll();
   };
 
@@ -403,9 +458,16 @@ export function ChatView({
       className="chat-scroll"
       ref={scrollRef}
       onScroll={handleScroll}
-      onWheel={() => { if (updateStreaming) followStreamingRef.current = false; }}
-      onTouchStart={() => { if (updateStreaming) followStreamingRef.current = false; }}
+      onWheel={() => {
+        mobileScrollIntentUntilRef.current = performance.now() + 250;
+        if (updateStreaming) followStreamingRef.current = false;
+      }}
+      onTouchStart={() => {
+        mobileScrollIntentUntilRef.current = performance.now() + 1_000;
+        if (updateStreaming) followStreamingRef.current = false;
+      }}
       onPointerDown={(event) => {
+        if (event.pointerType === 'mouse') mobileScrollIntentUntilRef.current = performance.now() + 250;
         if (updateStreaming && event.pointerType === 'mouse') followStreamingRef.current = false;
       }}
     >

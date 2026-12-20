@@ -63,6 +63,7 @@ export default function App() {
     setMountedViews([...mountedViews, activeView]);
   }
   const activeSessionId = useStore((s) => s.activeSessionId);
+  const [mobileTopbarHidden, setMobileTopbarHidden] = useState(false);
   const [renderedSessionId, setRenderedSessionId] = useState<number | null>(activeSessionId);
   const sessions = useStore((s) => s.sessions);
   const messages = useStore((s) => s.messages);
@@ -108,6 +109,10 @@ export default function App() {
       setRenderedSessionId(activeSessionId);
     }
   }, [activeSessionId, messages]);
+
+  useEffect(() => {
+    setMobileTopbarHidden(false);
+  }, [activeView, activeSessionId]);
 
   const renderedSession = sessions.find((s) => s.id === renderedSessionId) ?? null;
   const renderedSessionMessages = renderedSessionId != null ? (messages[renderedSessionId] ?? []) : [];
@@ -177,13 +182,17 @@ export default function App() {
           </main>
         </div>
       )}
-      <div className="app-shell">
-        <Sidebar />
+      <div className={`app-shell${mobileTopbarHidden ? ' mobile-topbar-hidden' : ''}`}>
+        <Sidebar onMobileOpenChange={(open) => { if (open) setMobileTopbarHidden(false); }} />
         <main className="main-area">
           <ViewSlot active={activeView === 'chat'}>
             {activeSession ? (
               <>
-                <SessionHeader session={activeSession} participants={sessionParticipants} />
+                <SessionHeader
+                  session={activeSession}
+                  participants={sessionParticipants}
+                  onIdentityClick={() => setMobileTopbarHidden(false)}
+                />
                 <div className="chat-main-row">
                   <div className="chat-main-col">
                     {renderedSession != null && renderedSession.id === activeSession.id ? (
@@ -194,6 +203,8 @@ export default function App() {
                         compressions={contextCompressions[renderedSession.id!] ?? []}
                         streaming={isStreamingSession}
                         active={activeView === 'chat'}
+                        mobileTopbarVisible={!mobileTopbarHidden}
+                        onMobileTopbarVisibilityChange={(visible) => setMobileTopbarHidden(!visible)}
                       />
                     ) : (
                       <ChatLoadingPlaceholder session={activeSession} />
@@ -322,9 +333,11 @@ function GameplayEntryDialogs() {
 function SessionHeader({
   session,
   participants,
+  onIdentityClick,
 }: {
   session: NonNullable<ReturnType<typeof useStore.getState>['sessions'][number]>;
   participants: ReturnType<typeof useStore.getState>['participants'][number];
+  onIdentityClick?: () => void;
 }) {
   const npcs = useStore((s) => s.npcs);
   const addToast = useStore((s) => s.addToast);
@@ -437,9 +450,13 @@ function SessionHeader({
   return (
     <div ref={headerRef} className={`chat-header${session.mode === 'GROUP' ? ' chat-header-group' : ''}`}>
       <div className="chat-header-identity">
-        <SessionVisual mode={session.mode} npcName={npcRef?.name ?? undefined} hue={npcRef?.avatarColorOrdinal ?? 0} imageUrl={npcRef?.avatarDataUrl} members={session.mode === 'GROUP' ? groupMemberAvatars : undefined} size="lg" />
+        <button className="chat-header-identity-button" type="button" onClick={onIdentityClick}>
+          <SessionVisual mode={session.mode} npcName={npcRef?.name ?? undefined} hue={npcRef?.avatarColorOrdinal ?? 0} imageUrl={npcRef?.avatarDataUrl} members={session.mode === 'GROUP' ? groupMemberAvatars : undefined} size="lg" />
+        </button>
         <div ref={titleInfoRef} className="tinfo">
-          <div className="ttitle">{session.title}</div>
+          <button className="chat-header-title-button" type="button" onClick={onIdentityClick}>
+            <span className="ttitle">{session.title}</span>
+          </button>
           {contextTokens != null && (
             <div className="tsub">
               <span className="tsub-mode">{t('nav.contextUsage', { tokens: formatContextTokens(contextTokens) })}</span>

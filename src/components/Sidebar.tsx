@@ -44,7 +44,7 @@ function openGlobalGameplayExport(sessionId: number, includeHistory: boolean) {
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ onMobileOpenChange }: { onMobileOpenChange?: (open: boolean) => void }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
   const sessions = useStore((s) => s.sessions);
@@ -76,6 +76,10 @@ export function Sidebar() {
   const [groupMembers, setGroupMembers] = useState<Record<number, NpcCharacter[]>>({});
   const sessionLongPressTarget = useRef<ChatSession | null>(null);
   const homeClickTimes = useRef<number[]>([]);
+
+  useEffect(() => {
+    onMobileOpenChange?.(mobileOpen);
+  }, [mobileOpen, onMobileOpenChange]);
 
   useEffect(() => {
     const openForGuide = () => {

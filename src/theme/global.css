@@ -1378,6 +1378,27 @@ body.resizing {
   flex: 1;
   min-width: 0;
 }
+.chat-header-identity-button,
+.chat-header-title-button {
+  display: flex;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-header-identity-button {
+  flex: 0 0 auto;
+}
+.chat-header-title-button:focus-visible,
+.chat-header-identity-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
 .chat-header .ttitle {
   position: relative;
   max-width: min(36vw, 420px);
@@ -1966,6 +1987,12 @@ hr.sep {
     border: 0;
     border-radius: 0;
     box-shadow: none;
+    transition: height 0.24s cubic-bezier(0.22, 1, 0.36, 1), margin-top 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .app-shell.mobile-topbar-hidden .main-area {
+    height: calc(100% - env(safe-area-inset-top));
+    margin-top: env(safe-area-inset-top);
   }
 
   .chat-main-row {
@@ -1986,6 +2013,14 @@ hr.sep {
     border-bottom: 1px solid var(--border);
     /* 与侧边栏 / 主区域统一为实色底，不再叠磨砂。 */
     background: var(--surface);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+  }
+
+  .app-shell.mobile-topbar-hidden .mobile-topbar {
+    transform: translateY(-100%);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.24s;
   }
 
   .mobile-nav-toggle {
@@ -2203,6 +2238,8 @@ hr.sep {
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .mobile-topbar,
+    .main-area,
     .chat-actions {
       transition: none;
     }
