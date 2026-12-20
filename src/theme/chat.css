@@ -77,6 +77,7 @@
      最长时左边缘到达 NPC 头像位 51px
    - 效果：任意时刻 NPC 右边缘 == 用户右边缘；用户长气泡左边缘 == NPC 左边缘 */
 .msg-row:not(.user-row) .msg-body > .bubble,
+.msg-row:not(.user-row) .msg-body > .execution-trace,
 .msg-row:not(.user-row) .msg-body > .tool-calls,
 .msg-row:not(.user-row) .msg-body > .collp,
 .msg-row:not(.user-row) .msg-body > .msg-metrics {
@@ -85,6 +86,7 @@
   align-self: flex-start;
 }
 .msg-row.user-row .msg-body > .bubble,
+.msg-row.user-row .msg-body > .execution-trace,
 .msg-row.user-row .msg-body > .tool-calls,
 .msg-row.user-row .msg-body > .collp,
 .msg-row.user-row .msg-body > .msg-metrics {
@@ -307,47 +309,111 @@
   object-fit: contain;
 }
 
+/* ---------- 思考与工具执行轨迹 ---------- */
+.execution-trace {
+  margin: 1px 0;
+  border: 1px solid color-mix(in srgb, var(--border-soft) 72%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-2) 42%, transparent);
+  overflow: hidden;
+}
+.execution-trace-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 11px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  cursor: pointer;
+}
+.execution-trace-head:hover {
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+.execution-trace-head > svg {
+  color: var(--text-success);
+}
+.execution-trace.running .execution-trace-head {
+  color: var(--text-secondary);
+}
+.execution-trace-title {
+  flex: 1;
+}
+.execution-trace-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border-soft) 60%, transparent);
+}
+.execution-trace-thinking {
+  min-width: 0;
+}
+.execution-trace-section-title {
+  padding: 0 3px 5px;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+.execution-trace-thinking-content {
+  max-height: 240px;
+  overflow: auto;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  color: var(--text-muted);
+  font-size: var(--font-size-md);
+  line-height: 1.6;
+}
+.execution-trace-thinking-content .md {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
 /* ---------- 工具调用卡片 ---------- */
 .tool-calls {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin: 2px 0;
+  gap: 4px;
+  margin: 1px 0;
 }
 .tool-card {
-  border: none;
+  border: 1px solid color-mix(in srgb, var(--border-soft) 76%, transparent);
   border-radius: 8px;
-  /* 工具调用只用无边框色块表达状态，避免与消息气泡形成嵌套描边。 */
-  background: color-mix(in srgb, var(--text) 6%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 52%, transparent);
   overflow: hidden;
 }
 .tool-card.executing {
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-}
-.tool-card.has-result {
-  background: color-mix(in srgb, var(--success) 8%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 22%, var(--border-soft));
 }
 .tool-card.has-error {
-  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 24%, var(--border-soft));
 }
 .tool-card-head {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 7px 12px;
+  padding: 6px 11px;
   border: none;
   background: none;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font-size: var(--font-size-body-sm);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   text-align: left;
   cursor: pointer;
 }
 .tool-card-head:hover {
-  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
 }
-.tool-card.executing .tool-card-head {
+.tool-card.executing .tool-card-icon {
   color: var(--text-accent);
 }
 .tool-card-icon {
@@ -399,24 +465,24 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px 7px;
-  border-top: none;
+  padding: 5px 11px 6px;
+  border-top: 1px solid color-mix(in srgb, var(--border-soft) 60%, transparent);
   font-family: var(--font-family-mono);
   font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-success);
-  background: color-mix(in srgb, var(--success) 8%, transparent);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-muted);
+  background: transparent;
   word-break: break-all;
 }
-.tool-card-result-line.err {
-  color: var(--text-danger);
-  background: color-mix(in srgb, var(--danger) 8%, transparent);
-}
-.tool-card.has-result .tool-card-name,
+.tool-card-result-line > svg,
 .tool-card.has-result .tool-card-icon {
   color: var(--text-success);
 }
-.tool-card.has-error .tool-card-name,
+.tool-card-result-line.err {
+  color: var(--text-secondary);
+  background: transparent;
+}
+.tool-card-result-line.err > svg,
 .tool-card.has-error .tool-card-icon {
   color: var(--text-danger);
 }
@@ -459,33 +525,32 @@
 
 /* ---------- 折叠面板（thinking / 工具结果） ---------- */
 .collp {
-  border: none;
+  border: 1px solid color-mix(in srgb, var(--border-soft) 76%, transparent);
   border-radius: 8px;
-  /* 思考卡与工具卡统一为无边框色块，只靠语义色区分。 */
-  background: color-mix(in srgb, var(--think) 7%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 52%, transparent);
   overflow: hidden;
-  margin: 2px 0;
+  margin: 1px 0;
 }
 .collp-head {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 7px 12px;
+  padding: 6px 11px;
   border: none;
   background: none;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font-size: var(--font-size-body-sm);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   text-align: left;
   cursor: pointer;
 }
 .collp-head:hover {
-  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
 }
-/* 思考面板：结构、字号、字重与工具卡完全一致，只把颜色换成暖紫 */
 .collp-think .collp-head {
-  color: var(--text-thinking);
+  color: var(--text-muted);
 }
 .collp-icon {
   font-size: var(--font-size-label);
@@ -507,26 +572,22 @@
 .collp-content {
   max-height: 240px;
   overflow: auto;
-  padding: 8px 12px;
+  padding: 8px 11px;
   font-size: var(--font-size-md);
   line-height: 1.6;
-  color: var(--text-secondary);
-  background: var(--code-bg);
+  color: var(--text-muted);
+  background: transparent;
   word-break: break-word;
 }
 .collp-content .md {
   font-size: var(--font-size-md);
   line-height: 1.6;
-  color: var(--text-secondary);
-}
-/* 思考展开前后保持同一背景色。 */
-.collp-think .collp-content {
-  background: transparent;
+  color: var(--text-muted);
 }
 .collp-preview {
-  padding: 5px 12px 8px;
+  padding: 4px 11px 7px;
   font-size: var(--font-size-md);
-  color: var(--text-secondary);
+  color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1468,6 +1529,7 @@
   }
 
   .msg-row:not(.user-row) .msg-body > .bubble,
+  .msg-row:not(.user-row) .msg-body > .execution-trace,
   .msg-row:not(.user-row) .msg-body > .tool-calls,
   .msg-row:not(.user-row) .msg-body > .collp,
   .msg-row:not(.user-row) .msg-body > .msg-metrics {
@@ -1475,6 +1537,7 @@
   }
 
   .msg-row.user-row .msg-body > .bubble,
+  .msg-row.user-row .msg-body > .execution-trace,
   .msg-row.user-row .msg-body > .tool-calls,
   .msg-row.user-row .msg-body > .collp,
   .msg-row.user-row .msg-body > .msg-metrics {

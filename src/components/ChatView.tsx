@@ -2,7 +2,7 @@ import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, 
 import { useStore } from '../store/store';
 import { db, isTavernKeeper } from '../db/database';
 import { type ChatMessage, type ChatParticipant, type ChatSession, type ContextCompression, type ToolCallRecord, displayModelName } from '../types/models';
-import { Avatar, Icon, Markdown, Collapse, Modal, AttachCard } from './shared';
+import { Avatar, Icon, Markdown, Modal, AttachCard } from './shared';
 import { FileDisplayViewButton, parseStoredDisplayRef } from './FileDisplayModal';
 import { formatMetrics } from '../core/stats';
 import { saveTextFile } from '../core/fileDownload';
@@ -136,6 +136,7 @@ export function ChatView({
   const toolMessageData = useMemo(() => {
     const resultsByCallId = new Map<string, ChatMessage[]>();
     const displayedCallIds = new Set<string>();
+    const callsByMessageId = new Map<number, ToolCallRecord[]>();
 
     for (const message of messages) {
       if (message.role === 'tool' && message.toolCallId) {
@@ -160,11 +161,50 @@ export function ChatView({
           parsedToolCallsCache.current.set(message.id, { source: message.toolCallsJson, calls });
         }
       }
+      if (message.id != null) callsByMessageId.set(message.id, calls);
       for (const call of calls) if (call.id) displayedCallIds.add(call.id);
     }
 
-    return { resultsByCallId, displayedCallIds };
+    return { resultsByCallId, displayedCallIds, callsByMessageId };
   }, [messages]);
+  const executionMessageData = useMemo(() => {
+    const groupsByAnchorId = new Map<number, ChatMessage[]>();
+    const mergedMessageIds = new Set<number>();
+    let pending: ChatMessage[] = [];
+
+    const finishPending = () => {
+      if (pending.length > 1 && pending[0].id != null) {
+        groupsByAnchorId.set(pending[0].id, [...pending]);
+        for (const message of pending.slice(1)) {
+          if (message.id != null) mergedMessageIds.add(message.id);
+        }
+      }
+      pending = [];
+    };
+
+    for (const message of messages) {
+      if (message.role === 'user' || message.role === 'system') {
+        finishPending();
+        continue;
+      }
+      if (message.role !== 'assistant') continue;
+
+      const sameTurn = pending.length === 0 || pending.every((source) =>
+        source.speakerParticipantId === message.speakerParticipantId && source.loopIndex === message.loopIndex
+      );
+      if (!sameTurn) finishPending();
+      pending.push(message);
+
+      const calls = message.id == null ? [] : (toolMessageData.callsByMessageId.get(message.id) ?? []);
+      const hasBody = trimEdgeNewlines(message.content).length > 0 || message.attachments.length > 0;
+      // 带工具调用的 assistant 消息仍属于执行过程，即使模型同时输出了少量文本。
+      // 只有不再调用工具的正文消息才结束本次连续计时。
+      if (hasBody && calls.length === 0) finishPending();
+    }
+    finishPending();
+
+    return { groupsByAnchorId, mergedMessageIds };
+  }, [messages, toolMessageData.callsByMessageId]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -382,17 +422,24 @@ export function ChatView({
         )}
         {messages.map((m) => (
           <Fragment key={m.id}>
-            <MessageBubble
-              msg={m}
-              session={session}
-              participants={participants}
-              userPersonaName={userPersonaName}
-              loopIndex={isGroup ? (m.loopIndex ?? 0) : null}
-              streaming={streaming && m.id === lastMsgId(messages)}
-              toolResultsByCallId={toolMessageData.resultsByCallId}
-              suppressedResultIds={toolMessageData.displayedCallIds}
-              skillCommands={skillCommands}
-            />
+            {!executionMessageData.mergedMessageIds.has(m.id!) && (
+              <MessageBubble
+                msg={m}
+                session={session}
+                participants={participants}
+                userPersonaName={userPersonaName}
+                loopIndex={isGroup ? (m.loopIndex ?? 0) : null}
+                streaming={streaming && (
+                  m.id === lastMsgId(messages)
+                  || (m.id != null && executionMessageData.groupsByAnchorId.get(m.id)?.some((message) => message.id === lastMsgId(messages)) === true)
+                )}
+                toolResultsByCallId={toolMessageData.resultsByCallId}
+                suppressedResultIds={toolMessageData.displayedCallIds}
+                executionMessages={m.id == null ? undefined : executionMessageData.groupsByAnchorId.get(m.id)}
+                callsByMessageId={toolMessageData.callsByMessageId}
+                skillCommands={skillCommands}
+              />
+            )}
             {compressionsByEndMessageId.has(m.id!) && (
               <div className="compression-banner-wrap">
                 <div
@@ -474,6 +521,8 @@ function MessageBubble({
   loopIndex,
   toolResultsByCallId,
   suppressedResultIds,
+  executionMessages,
+  callsByMessageId,
   skillCommands,
 }: {
   msg: ChatMessage;
@@ -487,13 +536,17 @@ function MessageBubble({
   toolResultsByCallId: Map<string, ChatMessage[]>;
   /** 已在 assistant 消息工具卡片内展示结果的 toolCallId 集合（独立结果行不再重复渲染） */
   suppressedResultIds: Set<string>;
+  /** 归并到当前正文消息的连续执行消息，最后一项为当前消息。 */
+  executionMessages?: ChatMessage[];
+  callsByMessageId: Map<number, ToolCallRecord[]>;
   skillCommands: string[];
 }) {
   const t = useT();
   const providers = useStore((s) => s.providers);
   const pureMode = useStore((s) => s.settings?.pureMode === true);
   const turnStreaming = useStore((s) => s.streaming.sessionId === session.id);
-  const longPressProps = useMessageLongPress(msg, session);
+  const contentMessage = executionMessages?.[executionMessages.length - 1] ?? msg;
+  const longPressProps = useMessageLongPress(contentMessage, session);
   // System 消息（/new 标记）
   if (msg.role === 'system') {
     const content = msg.content === '开始新话题'
@@ -546,12 +599,12 @@ function MessageBubble({
   const speakerName = msg.speakerName ?? (isUser ? t('common.user') : session.mode === 'NPC' ? t('chat.speakerChar') : t('chat.speakerAssistant'));
   const npcHue = speaker?.npcId ? useStore((s) => s.npcs.find((n) => n.id === speaker.npcId)?.avatarColorOrdinal ?? 0) : 0;
   const npcAvatar = speaker?.npcId ? useStore((s) => s.npcs.find((n) => n.id === speaker.npcId)?.avatarDataUrl ?? null) : null;
-  const visibleContent = isUser ? msg.content : trimEdgeNewlines(msg.content);
+  const visibleContent = isUser ? contentMessage.content : trimEdgeNewlines(contentMessage.content);
   const displayVisibleContent = session.mode === 'GROUP'
     ? visibleContent.replace(/@(?:用户|用戶)(?=\s|[，。！？,.!?]|$)/g, '@User')
     : visibleContent;
   const displayContent = displayUserPersonaPlaceholder(
-    msg.displayHandoffMention
+    contentMessage.displayHandoffMention
       ? `${displayVisibleContent}${displayVisibleContent ? ' ' : ''}@User`
       : displayVisibleContent,
     userPersonaName,
@@ -584,38 +637,27 @@ function MessageBubble({
       <div className="msg-body">
         <div className="msg-head">
           <span className="msg-name">{speakerName}</span>
-          {msg.modelUsed && !msg.modelUsed.startsWith('scheduled:') && <span className="msg-model" title={msg.modelUsed}>{displayModelName(providers, msg.modelUsed)}</span>}
-          <span className="msg-time">{fmtTime(msg.timestamp)}</span>
+          {contentMessage.modelUsed && !contentMessage.modelUsed.startsWith('scheduled:') && <span className="msg-model" title={contentMessage.modelUsed}>{displayModelName(providers, contentMessage.modelUsed)}</span>}
+          <span className="msg-time">{fmtTime(contentMessage.timestamp)}</span>
         </div>
-        {!pureMode && msg.thinkingContent && (
-          <Collapse
-            title={t('chat.thinking')}
-            icon="🧠"
-            accent="think"
-            preview={msg.thinkingContent}
+        {!pureMode && (executionMessages?.some((message) =>
+          Boolean(message.thinkingContent) || (message.id != null && (callsByMessageId.get(message.id) ?? []).length > 0)
+        ) || msg.thinkingContent || toolCalls.length > 0) && (
+          <ExecutionTrace
+            messages={executionMessages ?? [msg]}
+            session={session}
+            callsByMessageId={callsByMessageId}
+            toolResultsByCallId={toolResultsByCallId}
             live={streaming && !displayContent}
-          >
-            <Markdown text={msg.thinkingContent} mathEnabled={false} />
-          </Collapse>
+            turnStreaming={turnStreaming}
+          />
         )}
-        {!pureMode && toolCalls.length > 0 && (
-          <div className="tool-calls">
-            {toolCalls.map((tc, i) => (
-              <ToolCallCard
-                key={i}
-                tc={tc}
-                executing={turnStreaming && (toolResultsByCallId.get(tc.id) ?? []).length === 0}
-                results={toolResultsByCallId.get(tc.id) ?? []}
-              />
-            ))}
-          </div>
-        )}
-        {(displayContent || msg.attachments.length > 0) && (
+        {(displayContent || contentMessage.attachments.length > 0) && (
           <div className={`bubble ${isUser ? 'bubble-user' : ''}`}>
-            {msg.attachments.length > 0 && (
+            {contentMessage.attachments.length > 0 && (
               <div className="attachments">
-                {msg.attachments.map((a, i) => (
-                  <AttachCard key={i} src={a} name={msg.attachmentInfos?.[i]?.displayName || attachmentName(a)} />
+                {contentMessage.attachments.map((a, i) => (
+                  <AttachCard key={i} src={a} name={contentMessage.attachmentInfos?.[i]?.displayName || attachmentName(a)} />
                 ))}
               </div>
             )}
@@ -623,11 +665,11 @@ function MessageBubble({
               {displayContent ? <Markdown text={displayContent} mentionNames={mentionNames} /> : streaming && <span className="stream-cursor" />}
             </div>
             {!streaming && (
-              <MessageActionRow msg={msg} session={session} />
+              <MessageActionRow msg={contentMessage} session={session} />
             )}
           </div>
         )}
-        {msg.interrupted && !streaming && (
+        {contentMessage.interrupted && !streaming && (
           <div className="msg-metrics">{t('chat.interrupted')}</div>
         )}
       </div>
@@ -842,9 +884,124 @@ function UserBubble({ msg, session, userPersonaName, loopIndex, skillCommands }:
   );
 }
 
-function ToolCallCard({ tc, executing, results }: { tc: ToolCallRecord; executing: boolean; results: ChatMessage[] }) {
+function formatExecutionDuration(milliseconds: number): string {
+  const seconds = Math.max(0, milliseconds) / 1000;
+  if (seconds < 10) return seconds.toFixed(1);
+  return String(Math.round(seconds));
+}
+
+function ExecutionTrace({
+  messages,
+  session,
+  callsByMessageId,
+  toolResultsByCallId,
+  live,
+  turnStreaming,
+}: {
+  messages: ChatMessage[];
+  session: ChatSession;
+  callsByMessageId: Map<number, ToolCallRecord[]>;
+  toolResultsByCallId: Map<string, ChatMessage[]>;
+  live: boolean;
+  turnStreaming: boolean;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const startedAt = messages[0]?.timestamp ?? now;
+  const executionSteps = messages.flatMap((message) => {
+    const toolCalls = message.id == null ? [] : (callsByMessageId.get(message.id) ?? []);
+    return [
+      ...(message.thinkingContent ? [{ kind: 'thinking' as const, message }] : []),
+      ...toolCalls.map((toolCall) => ({ kind: 'tool' as const, message, toolCall })),
+    ];
+  });
+  const allToolCalls = executionSteps.flatMap((step) => step.kind === 'tool' ? [step.toolCall] : []);
+  const resultTimestamps = allToolCalls.flatMap((toolCall) =>
+    (toolResultsByCallId.get(toolCall.id) ?? []).map((result) => result.timestamp),
+  );
+  const lastResultAt = resultTimestamps.length > 0 ? Math.max(...resultTimestamps) : null;
+  const lastMessage = messages[messages.length - 1];
+  const completedAt = Math.max(
+    lastMessage?.timestamp ?? startedAt,
+    ...messages.map((message) => message.timestamp + (message.latencyMs ?? 0)),
+    lastResultAt ?? startedAt,
+  );
+  const executing = turnStreaming && allToolCalls.some(
+    (toolCall) => (toolResultsByCallId.get(toolCall.id) ?? []).length === 0,
+  );
+  const running = live || executing;
+
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 100);
+    return () => window.clearInterval(timer);
+  }, [running]);
+
+  const durationMs = running ? now - startedAt : completedAt - startedAt;
+
+  return (
+    <div className={`execution-trace ${running ? 'running' : ''}`}>
+      <button className="execution-trace-head" onClick={() => setOpen(!open)}>
+        {running ? <span className="spinner" style={{ width: 12, height: 12 }} /> : <Icon name="check" size={13} />}
+        <span className="execution-trace-title">
+          {running
+            ? t('chat.executionRunning', { seconds: formatExecutionDuration(durationMs) })
+            : t('chat.executionDone', { seconds: formatExecutionDuration(durationMs) })}
+        </span>
+        <span className="collp-arrow" style={{ transform: open ? 'rotate(180deg)' : undefined }}>▾</span>
+      </button>
+      {open && (
+        <div className="execution-trace-body">
+          {executionSteps.map((step, index) => step.kind === 'thinking' ? (
+            <div
+              className="execution-trace-thinking"
+              key={`thinking-${step.message.id ?? index}`}
+              onPointerDown={(event) => event.stopPropagation()}
+              onPointerMove={(event) => event.stopPropagation()}
+              onPointerUp={(event) => event.stopPropagation()}
+              onPointerCancel={(event) => event.stopPropagation()}
+              onContextMenu={(event) => event.stopPropagation()}
+            >
+              <div className="execution-trace-section-title">{t('chat.thinking')}</div>
+              <div className="execution-trace-thinking-content">
+                <Markdown text={step.message.thinkingContent ?? ''} mathEnabled={false} />
+              </div>
+            </div>
+          ) : (
+            <div className="tool-calls" key={`tool-${step.toolCall.id || index}`}>
+              <ToolCallCard
+                tc={step.toolCall}
+                sourceMessage={step.message}
+                session={session}
+                executing={turnStreaming && (toolResultsByCallId.get(step.toolCall.id) ?? []).length === 0}
+                results={toolResultsByCallId.get(step.toolCall.id) ?? []}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ToolCallCard({
+  tc,
+  sourceMessage,
+  session,
+  executing,
+  results,
+}: {
+  tc: ToolCallRecord;
+  sourceMessage: ChatMessage;
+  session: ChatSession;
+  executing: boolean;
+  results: ChatMessage[];
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const longPressProps = useMessageLongPress(sourceMessage, session);
+  const stopToolGesturePropagation = (event: ReactPointerEvent<HTMLElement>) => event.stopPropagation();
   const formattedArgs = useMemo(() => {
     if (!open) return '';
     return prettyJson(tc.argumentsJson);
@@ -862,7 +1019,30 @@ function ToolCallCard({ tc, executing, results }: { tc: ToolCallRecord; executin
     })
     .join('\n');
   return (
-    <div className={`tool-card ${executing ? 'executing' : ''} ${hasResult ? (isError ? 'has-error' : 'has-result') : ''}`}>
+    <div
+      className={`tool-card ${executing ? 'executing' : ''} ${hasResult ? (isError ? 'has-error' : 'has-result') : ''}`}
+      {...longPressProps}
+      onPointerDown={(event) => {
+        longPressProps.onPointerDown(event);
+        stopToolGesturePropagation(event);
+      }}
+      onPointerMove={(event) => {
+        longPressProps.onPointerMove(event);
+        stopToolGesturePropagation(event);
+      }}
+      onPointerUp={(event) => {
+        longPressProps.onPointerUp(event);
+        stopToolGesturePropagation(event);
+      }}
+      onPointerCancel={(event) => {
+        longPressProps.onPointerCancel();
+        stopToolGesturePropagation(event);
+      }}
+      onContextMenu={(event) => {
+        longPressProps.onContextMenu(event);
+        event.stopPropagation();
+      }}
+    >
       <button className="tool-card-head" onClick={() => setOpen(!open)}>
         <span className="tool-card-icon">
           {executing ? <span className="spinner" style={{ width: 12, height: 12 }} /> : hasResult ? <Icon name={isError ? 'cancel' : 'check'} size={13} /> : '🔧'}
