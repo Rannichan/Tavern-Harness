@@ -873,7 +873,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   isToolCallsEnabled: true,
   yoloMode: false,
   nsfwMode: false,
-  pureMode: false,
   autoVoiceEnabled: false,
   activeVoiceProviderId: null,
   activeVoiceId: null,
@@ -929,9 +928,6 @@ export async function initDatabase(): Promise<void> {
     }
     if (settings && settings.nsfwMode === undefined) {
       await db.settings.update(1, { nsfwMode: false });
-    }
-    if (settings && settings.pureMode === undefined) {
-      await db.settings.update(1, { pureMode: false });
     }
     if (settings && settings.activeImageProviderId === undefined) {
       await db.settings.update(1, { activeImageProviderId: null });

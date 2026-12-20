@@ -623,7 +623,6 @@ function MessageBubble({
   skillCommands: string[];
 }) {
   const t = useT();
-  const pureMode = useStore((s) => s.settings?.pureMode === true);
   const turnStreaming = useStore((s) => s.streaming.sessionId === session.id);
   const contentMessage = executionMessages?.[executionMessages.length - 1] ?? msg;
   const longPressProps = useMessageLongPress(contentMessage, session);
@@ -641,7 +640,6 @@ function MessageBubble({
 
   // 工具消息
   if (msg.role === 'tool') {
-    if (pureMode) return null;
     // 该结果已并入发起它的工具调用卡片内部 → 不再独立渲染
     if (msg.toolCallId && suppressedResultIds.has(msg.toolCallId)) return null;
     const isError = msg.content.startsWith('ERROR:') || msg.content.startsWith('CANCELLED:');
@@ -694,8 +692,6 @@ function MessageBubble({
     return <UserBubble msg={msg} session={session} userPersonaName={userPersonaName} loopIndex={loopIndex} skillCommands={skillCommands} />;
   }
 
-  if (pureMode && !displayContent && msg.attachments.length === 0) return null;
-
   // 用于「点击队列发言 → 对话定位」：NPC 用 participantId，玩家/未知用 null（定位到循环首条）
   const speakerKey = msg.speakerParticipantId != null ? String(msg.speakerParticipantId) : null;
 
@@ -719,7 +715,7 @@ function MessageBubble({
           <span className="msg-name">{speakerName}</span>
           <span className="msg-time">{fmtTime(contentMessage.timestamp)}</span>
         </div>
-        {!pureMode && (executionMessages?.some((message) =>
+        {(executionMessages?.some((message) =>
           Boolean(message.thinkingContent) || (message.id != null && (callsByMessageId.get(message.id) ?? []).length > 0)
         ) || msg.thinkingContent || toolCalls.length > 0) && (
           <ExecutionTrace

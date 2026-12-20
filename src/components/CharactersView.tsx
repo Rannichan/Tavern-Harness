@@ -1361,8 +1361,7 @@ function ToolRecordDetailModal({ tool, onClose }: { tool: ToolRecord; onClose: (
       <div className="modal-head">
         <span className="typo-dialog-title">
           {isImport ? t('workshop.importToolRecordTitle') : t('workshop.toolRecordDetails')}
-          {tool.isBuiltIn && <span className="tag" style={{ marginLeft: 8 }}>{t('common.builtin')}</span>}
-          {!tool.isBuiltIn && execType !== 'native' && <span className="tag" style={{ marginLeft: 8 }}>{t('workshop.implType', { t: execType })}</span>}
+          {!tool.isBuiltIn && execType !== 'native' && <span className="tag" style={{ marginLeft: 8 }}>{execType}</span>}
         </span>
         <button className="icon-btn" onClick={onClose}><Icon name="x" /></button>
       </div>

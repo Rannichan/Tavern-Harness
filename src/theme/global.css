@@ -2262,7 +2262,7 @@ hr.sep {
   }
 
   .dash-scroll {
-    padding: 16px 12px;
+    padding: calc(16px + var(--mobile-topbar-h)) 12px 16px;
   }
 
   .dash-hero {

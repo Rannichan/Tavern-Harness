@@ -292,7 +292,9 @@ function update(el: Element): void {
   if (vertical.parentElement !== layer) layer.appendChild(vertical);
   if (horizontal.parentElement !== layer) layer.appendChild(horizontal);
   const hasVertical = positionVertical(vertical, metrics);
-  const hasHorizontal = positionHorizontal(horizontal, metrics);
+  const overflowX = el === document.documentElement ? '' : window.getComputedStyle(el).overflowX;
+  const hasHorizontal = overflowX !== 'hidden' && overflowX !== 'clip'
+    && positionHorizontal(horizontal, metrics);
 
   vertical.classList.remove('is-suppressed');
   horizontal.classList.remove('is-suppressed');

@@ -70,8 +70,6 @@ export interface AppSettings {
   yoloMode: boolean;
   /** 为所有对话请求启用“演出指导”工具；默认关闭。 */
   nsfwMode: boolean;
-  /** 隐藏对话中的思考与工具调用，仅保留消息正文；默认关闭。 */
-  pureMode: boolean;
   /** 新生成的助手回复自动朗读；默认关闭。 */
   autoVoiceEnabled: boolean;
   /** 当前启用的语音 Provider。 */
