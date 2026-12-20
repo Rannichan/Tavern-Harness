@@ -31,6 +31,7 @@ import {
 } from './src/core/proxyPolicy';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
+process.env.TAVERN_HARNESS_PROJECT_DIR ||= process.cwd();
 
 /** 边界配置在启动时解析一次；环境变量改动后需要重启服务。 */
 const boundaryOptions: BoundaryOptions = {
@@ -700,7 +701,7 @@ function sandboxProxyPlugin(): Plugin {
   const registerMiddleware = (server: ViteDevServer | PreviewServer) => {
     server.middlewares.use((req: IncomingMessage, res: ServerResponse, next) => {
       // 转发与沙箱服务相关的端点：/exec 及真实工作区文件端点
-      const m = /^\/api-v2\/(exec|approve|file_read|file_write|file_write_base64|file_delete|file_list|preview_read|workspace_open|session_create|session_delete|skill_mount)$/.exec(req.url || '');
+      const m = /^\/api-v2\/(exec|approve|file_read|file_write|file_write_base64|file_delete|file_list|preview_read|workspace_open|session_create|session_delete|skill_mount|skill_unmount|skill_mount_all|skill_unmount_all)$/.exec(req.url || '');
       if (!m || req.method !== 'POST') return next();
       if (m[1] === 'workspace_open' && !isLoopbackRequest(req)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });

@@ -20,6 +20,7 @@ import {
   INSTALL_SKILL_TOOL_NAME,
   LOAD_SKILL_TOOL_NAME,
   PERFORMANCE_GUIDANCE_TOOL_NAME,
+  UNINSTALL_SKILL_TOOL_NAME,
 } from '../toolDefinitions';
 import { unlockAchievement } from '../achievements';
 import { generateImage } from '../imageGeneration';
@@ -50,7 +51,7 @@ import {
 type ToolRoute = 'NATIVE' | 'STANDARD' | 'BLOCKED';
 
 function routeFor(tool: ToolRecord | null, toolName: string): ToolRoute {
-  if (toolName === PERFORMANCE_GUIDANCE_TOOL_NAME || toolName === LOAD_SKILL_TOOL_NAME || toolName === INSTALL_SKILL_TOOL_NAME) return 'NATIVE';
+  if ([PERFORMANCE_GUIDANCE_TOOL_NAME, LOAD_SKILL_TOOL_NAME, INSTALL_SKILL_TOOL_NAME, UNINSTALL_SKILL_TOOL_NAME].includes(toolName)) return 'NATIVE';
   // 生成式工具（非内置）永远不可进入原生路由，即使重用内置名字
   if (tool && !tool.isBuiltIn) return 'STANDARD';
   if (tool && (BUILTIN_TOOL_NAMES as readonly string[]).includes(tool.name)) return 'NATIVE';
@@ -64,7 +65,9 @@ interface ToolExecutionContext {
   /** 当前任务链的 Skill 加载器；只有酒馆老板请求会提供。 */
   loadSkill?: (qualifiedName: string) => Promise<string>;
   /** Skill 安装检查与确认链路；只有酒馆老板请求会提供。 */
-  installSkill?: (source: string) => Promise<string>;
+  installSkill?: (source: string, skill?: string) => Promise<string>;
+  /** Skill 卸载检查与确认链路；只有酒馆老板请求会提供。 */
+  uninstallSkill?: (name: string) => Promise<string>;
   /** 当前任务链已加载的 Skill，用于贡献 Tool 的生命周期隔离。 */
   loadedSkillNames?: ReadonlySet<string>;
   /** 用户确认回调：返回 Promise<boolean> */
@@ -81,7 +84,7 @@ export async function executeToolCall(
   argsJson: string,
   ctx: ToolExecutionContext
 ): Promise<string> {
-  const syntheticNative = [PERFORMANCE_GUIDANCE_TOOL_NAME, LOAD_SKILL_TOOL_NAME, INSTALL_SKILL_TOOL_NAME].includes(toolName);
+  const syntheticNative = [PERFORMANCE_GUIDANCE_TOOL_NAME, LOAD_SKILL_TOOL_NAME, INSTALL_SKILL_TOOL_NAME, UNINSTALL_SKILL_TOOL_NAME].includes(toolName);
   const contributed = syntheticNative ? null : await resolveContributedTool(toolName, ctx.loadedSkillNames ?? new Set());
   const tool = syntheticNative || contributed ? null : await db.tools.where('name').equals(toolName).first();
   const toolRecord = tool ?? null;
@@ -173,11 +176,37 @@ async function runNativeTool(
       return ctx.loadSkill(name);
     }
     case INSTALL_SKILL_TOOL_NAME: {
-      if (Object.keys(args).length !== 1 || typeof args.source !== 'string' || !args.source) {
-        return 'ERROR: install_skill accepts exactly one string source.';
+      if (Object.keys(args).some((key) => key !== 'source' && key !== 'skill')) {
+        return 'ERROR: install_skill accepts only source and optional skill.';
+      }
+      if (typeof args.source !== 'string') return 'ERROR: install_skill requires a GitHub source string.';
+      const source = args.source.trim();
+      if (!source || /\s/.test(source) || source.startsWith('-')) {
+        return 'ERROR: install_skill source must not contain options, commands, or whitespace.';
+      }
+      if (args.skill !== undefined && typeof args.skill !== 'string') {
+        return 'ERROR: install_skill skill must be a non-empty string.';
+      }
+      const skill = typeof args.skill === 'string' ? args.skill.trim() : undefined;
+      if (args.skill !== undefined && (!skill || /\s/.test(skill) || skill.startsWith('-'))) {
+        return 'ERROR: install_skill skill must be a non-empty Skill name without whitespace.';
       }
       if (!ctx.installSkill) return 'ERROR: install_skill is unavailable for this character or task.';
-      return ctx.installSkill(args.source);
+      return ctx.installSkill(source, skill);
+    }
+    case UNINSTALL_SKILL_TOOL_NAME: {
+      if (Object.keys(args).some((key) => key !== 'name')) {
+        return 'ERROR: uninstall_skill accepts only name.';
+      }
+      if (typeof args.name !== 'string' || !args.name.trim()) {
+        return 'ERROR: uninstall_skill requires a Skill name.';
+      }
+      const name = args.name.trim();
+      if (/\s/.test(name) || name.startsWith('-')) {
+        return 'ERROR: uninstall_skill name must not contain options or whitespace.';
+      }
+      if (!ctx.uninstallSkill) return 'ERROR: uninstall_skill is unavailable for this character or task.';
+      return ctx.uninstallSkill(name);
     }
     case 'roll_dice': {
       const expr = String(args.expression ?? '');

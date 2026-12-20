@@ -29,8 +29,6 @@ function skill(name, overrides = {}) {
     description: `Use ${name} for <structured> work & review.`,
     version: '1.0.0',
     sourceType: 'local',
-    sourceUri: null,
-    sourceRevision: null,
     installPath: name,
     manifestJson: '{}',
     permissionsJson: '[]',
@@ -71,7 +69,7 @@ test('explicit Skill references resolve manual Skills by unique short name', () 
   assert.equal(resolveInstalledSkill([manual], 'local/character-card-author'), manual);
   assert.equal(resolveInstalledSkill([
     manual,
-    skill('character-card-author', { id: 2, qualifiedName: 'github.com/owner/repo/character-card-author' }),
+    skill('character-card-author', { id: 2, qualifiedName: 'agents/user/character-card-author' }),
   ], 'character-card-author'), null);
   assert.equal(resolveInstalledSkill([skill('disabled', { activationMode: 'disabled' })], 'disabled'), null);
 });

@@ -41,16 +41,18 @@ npx tavern-harness --host 127.0.0.1  # Restrict access to this computer
 npx tavern-harness --workspace /absolute/path/to/workspace
 ```
 
-Skill management uses the same local registry as the web UI:
+### Skills
+
+Install remote Skills with the standard Agent Skills CLI:
 
 ```bash
-npx tavern-harness skill inspect owner/repository[/subdirectory]
-npx tavern-harness skill add owner/repository[/subdirectory]
-npx tavern-harness skill list
-npx tavern-harness skill remove github.com/owner/repository/skill-name
+npx skills add <owner/repo> --skill <skill-name> --agent universal -y
+# Add -g for a user-wide installation
 ```
 
-`skill add` displays the source, revision, content hash, requested capabilities, and file summary before prompting. The default answer is **No**. `--yes` is accepted only when the Skill requests no high-risk capabilities.
+Tavern Harness discovers Skills automatically from the standard `.agents/skills/` directories (`./.agents/skills` for the current project and `~/.agents/skills` for the current user). It does not ship a separate Skill install command or its own download protocol. Skills installed with the skills CLI can be removed directly from the Skills panel, which runs `npx skills remove` for the matching scope. To install a Skill from a local folder, open the Skills panel in the web UI and choose **Install Skill**.
+
+The Tavern Keeper can also request a user-wide installation through the `install_skill` tool, which always runs the skills CLI with `-g` (`~/.agents/skills`), or removal of an installed Skill through `uninstall_skill`. Tavern Harness shows the exact `npx skills add` command or the Skill to be removed and waits for your confirmation before running it. After installation, the Skill package is mounted read-only under the session's `$SKILLS_DIR`; uninstalling removes the installed files and any mounted copy in the session workspace. In YOLO mode, these confirmations are auto-approved. Running the skills CLI inside the sandbox shell is rejected because its HOME and workspace are isolated from the real Skill directories.
 
 ### Option 2: Global Installation (Recommended for Regular Use)
 

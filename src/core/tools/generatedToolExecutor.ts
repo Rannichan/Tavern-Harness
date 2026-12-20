@@ -64,6 +64,62 @@ export async function mountSkillWorkspace(
   }
 }
 
+/** 从当前会话的 skills/ 目录移除已挂载的 Skill 包副本。 */
+export async function unmountSkillWorkspace(
+  dir: string | null | undefined,
+  installPath: string | null | undefined,
+): Promise<boolean> {
+  if (!dir || typeof dir !== 'string' || !isValidWorkspaceDirName(dir)) return false;
+  if (!installPath || typeof installPath !== 'string' || !/^[a-z0-9_.-]+$/i.test(installPath)) return false;
+  try {
+    const response = await fetch('/api-v2/skill_unmount', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session: dir, installPath }),
+    });
+    const result = (await response.json()) as { ok?: boolean };
+    return response.ok && result.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/** 将已安装 Skill 包只读挂载到所有现有会话工作目录（含公共工作区）。 */
+export async function mountSkillWorkspaceEverywhere(
+  installPath: string | null | undefined,
+): Promise<boolean> {
+  if (!installPath || typeof installPath !== 'string' || !/^[a-z0-9_.-]+$/i.test(installPath)) return false;
+  try {
+    const response = await fetch('/api-v2/skill_mount_all', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ installPath }),
+    });
+    const result = (await response.json()) as { ok?: boolean };
+    return response.ok && result.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/** 从所有会话工作目录移除已挂载的 Skill 包副本。 */
+export async function unmountSkillWorkspaceEverywhere(
+  installPath: string | null | undefined,
+): Promise<boolean> {
+  if (!installPath || typeof installPath !== 'string' || !/^[a-z0-9_.-]+$/i.test(installPath)) return false;
+  try {
+    const response = await fetch('/api-v2/skill_unmount_all', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ installPath }),
+    });
+    const result = (await response.json()) as { ok?: boolean };
+    return response.ok && result.ok === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 删除会话时清理其专属磁盘工作目录。
  * 沙箱不可用时不阻塞会话删除。

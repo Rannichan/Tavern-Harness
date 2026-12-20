@@ -12,18 +12,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { normalizeBailianAudioUrl } from './voice-server.mjs';
 import { parseSkillMarkdown } from './server/skills/validator.mjs';
 import {
-  activatePreparedUpdate,
-  commitPreparedUpdate,
   consumeInspection,
   inspectSkillSource,
-  inspectSkillUpdate,
   prepareSkillInstall,
-  prepareSkillUpdate,
   readInstalledSkillMarkdown,
   removeInstalledSkill,
   rollbackPreparedInstall,
-  rollbackPreparedUpdate,
 } from './server/skills/installer.mjs';
+import { scanStandardSkills } from './server/skills/standard.mjs';
+import { installSkillWithCli, removeSkillWithCli } from './server/skills/cliInstaller.mjs';
 
 const PORT = Number(process.argv[2] || process.env.PERSISTENCE_PORT || 17892);
 // 记录读写（图片/附件）走大上限；锁和健康检查的请求体很小，单独收紧。
@@ -303,6 +300,71 @@ function allocateNumericRecordId(collection) {
   }
 }
 
+function standardSkillBindings(skill) {
+  return [
+    ...skill.requiredTools.map((toolName) => ({ toolName, source: 'required' })),
+    ...(skill.contributedToolDefinitions ?? []).map((definition) => ({ ...definition, source: 'contributed' })),
+  ];
+}
+
+function normalizedBindings(bindings) {
+  return JSON.stringify(bindings.map(({ id: _id, skillId: _skillId, ...binding }) => binding));
+}
+
+async function syncStandardSkills() {
+  const scanned = scanStandardSkills();
+  const active = new Set(scanned.map((skill) => skill.qualifiedName));
+  const existingRows = listSkillRecords();
+  const existingByName = new Map(existingRows.map((row) => [row.value.qualifiedName, row]));
+  for (const skill of scanned) {
+    const existing = existingByName.get(skill.qualifiedName);
+    const now = Date.now();
+    const id = existing?.value.id ?? allocateNumericRecordId('skills');
+    const record = {
+      ...(existing?.value ?? {}),
+      id,
+      qualifiedName: skill.qualifiedName,
+      name: skill.metadata.name,
+      displayName: skill.metadata.displayName || skill.metadata.name,
+      description: skill.metadata.description,
+      version: skill.metadata.version,
+      sourceType: 'standard',
+      installPath: skill.token,
+      manifestJson: JSON.stringify(skill.manifest),
+      permissionsJson: JSON.stringify(skill.permissions),
+      integrityHash: skill.integrityHash,
+      instructionChars: skill.instructionChars,
+      estimatedTokens: skill.estimatedTokens,
+      activationMode: existing?.value.activationMode ?? 'manual',
+      trustState: 'user-approved',
+      unavailableReason: null,
+      enabled: true,
+      installedAt: existing?.value.installedAt ?? now,
+      updatedAt: existing && existing.value.integrityHash === skill.integrityHash ? existing.value.updatedAt ?? now : now,
+    };
+    if (!existing || JSON.stringify(record) !== JSON.stringify(existing.value)) {
+      saveRecord('skills', String(id), record);
+    }
+    const bindings = standardSkillBindings(skill);
+    if (existing) {
+      const current = listRecordsByJsonField.all('skillTools', '$.skillId', Number(existing.key)).map((row) => JSON.parse(row.value_json));
+      if (normalizedBindings(current) !== normalizedBindings(bindings)) replaceSkillBindings(existing.key, bindings);
+    } else if (bindings.length) {
+      replaceSkillBindings(String(id), bindings);
+    }
+  }
+  for (const row of existingRows) {
+    if (row.value.sourceType === 'git') {
+      await removeInstalledSkill(dataDir, row.value);
+      deleteSkillRecords(row.key);
+      continue;
+    }
+    if (row.value.sourceType === 'standard' && !active.has(row.value.qualifiedName)) {
+      deleteSkillRecords(row.key);
+    }
+  }
+}
+
 const COMFY_CLOUD_BASE_URL = process.env.NODE_ENV === 'test' && process.env.COMFY_CLOUD_BASE_URL
   ? process.env.COMFY_CLOUD_BASE_URL
   : 'https://cloud.comfy.org';
@@ -472,6 +534,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (pathname === '/skills/list') {
+      await syncStandardSkills();
       const skills = await Promise.all(listSkillRecords().map((row) => skillRecordWithMetrics(row.value)));
       json(res, 200, { ok: true, skills });
       return;
@@ -498,6 +561,7 @@ const server = createServer(async (req, res) => {
     }
     if (pathname === '/skills/install') {
       requireWriter(clientId);
+      await syncStandardSkills();
       const inspection = consumeInspection(body.inspectionId, body.integrityHash);
       if (findSkillByQualifiedName(inspection.qualifiedName)) {
         json(res, 409, { ok: false, message: 'A Skill with this qualifiedName is already installed' });
@@ -523,51 +587,11 @@ const server = createServer(async (req, res) => {
       }
       return;
     }
-    if (pathname === '/skills/check-update') {
-      const skill = findSkillByQualifiedName(body.qualifiedName);
-      if (!skill) {
-        json(res, 404, { ok: false, message: 'Skill not found' });
-        return;
-      }
-      json(res, 200, { ok: true, inspection: await inspectSkillUpdate(skill.value) });
-      return;
-    }
-    if (pathname === '/skills/apply-update') {
+    if (pathname === '/skills/install-cli') {
       requireWriter(clientId);
-      const skill = findSkillByQualifiedName(body.qualifiedName);
-      if (!skill) {
-        json(res, 404, { ok: false, message: 'Skill not found' });
-        return;
-      }
-      const inspection = consumeInspection(body.inspectionId, body.integrityHash);
-      const prepared = await prepareSkillUpdate(dataDir, skill.value, inspection);
-      const previousBindings = listRecordsByJsonField.all('skillTools', '$.skillId', Number(skill.key)).map((row) => JSON.parse(row.value_json));
-      let swapped = false;
-      try {
-        await activatePreparedUpdate(prepared);
-        swapped = true;
-        database.exec('BEGIN IMMEDIATE');
-        saveRecord('skills', skill.key, prepared.record);
-        replaceSkillBindings(skill.key, prepared.toolBindings);
-        database.exec('COMMIT');
-        await commitPreparedUpdate(prepared);
-        json(res, 200, { ok: true, skill: prepared.record });
-      } catch (error) {
-        try { database.exec('ROLLBACK'); } catch { /* transaction may not have started */ }
-        await rollbackPreparedUpdate(prepared);
-        if (swapped) {
-          database.exec('BEGIN IMMEDIATE');
-          try {
-            saveRecord('skills', skill.key, skill.value);
-            replaceSkillBindings(skill.key, previousBindings.map(({ id: _id, skillId: _skillId, ...binding }) => binding));
-            database.exec('COMMIT');
-          } catch (restoreError) {
-            database.exec('ROLLBACK');
-            throw new AggregateError([error, restoreError], 'Skill update and metadata rollback failed');
-          }
-        }
-        throw error;
-      }
+      const result = await installSkillWithCli({ source: body.source, skill: body.skill });
+      await syncStandardSkills();
+      json(res, 200, { ok: true, command: result.command, installed: result.installed });
       return;
     }
     if (pathname === '/skills/update') {
@@ -593,13 +617,19 @@ const server = createServer(async (req, res) => {
     }
     if (pathname === '/skills/remove') {
       requireWriter(clientId);
+      await syncStandardSkills();
       const skill = findSkillByQualifiedName(body.qualifiedName);
       if (!skill) {
         json(res, 404, { ok: false, message: 'Skill not found' });
         return;
       }
-      await removeInstalledSkill(dataDir, skill.value);
-      deleteSkillRecords(skill.key);
+      if (skill.value.sourceType === 'standard') {
+        await removeSkillWithCli({ installPath: skill.value.installPath });
+        await syncStandardSkills();
+      } else {
+        await removeInstalledSkill(dataDir, skill.value);
+        deleteSkillRecords(skill.key);
+      }
       json(res, 200, { ok: true });
       return;
     }
@@ -608,6 +638,7 @@ const server = createServer(async (req, res) => {
         json(res, 400, { ok: false, message: 'A valid clientId is required' });
         return;
       }
+      await syncStandardSkills();
       if (!writeLock) setWriteLock({ clientId, leaseId: randomBytes(24).toString('base64url') });
       const collections = {
         settings: [],

@@ -25,9 +25,10 @@ import {
   writeFileSync, existsSync, lstatSync, readlinkSync, readFile, writeFile, mkdirSync, mkdtempSync, readdir, readdirSync, statSync, symlinkSync, realpathSync, rmSync, unlink, cpSync, chmodSync, createReadStream, createWriteStream,
 } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
-import { join, dirname, resolve, sep, delimiter, isAbsolute } from 'node:path';
+import { join, dirname, basename, resolve, sep, delimiter, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PassThrough } from 'node:stream';
+import { resolveStandardSkillDirectory } from './server/skills/standard.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.argv[2] || process.env.SANDBOX_PORT || 17891);
@@ -591,6 +592,8 @@ function assertWorkspaceWritable(base, p) {
 function resolveInstalledSkill(installPath) {
   const name = String(installPath ?? '').trim();
   if (!name || !/^[a-z0-9_.-]+$/i.test(name)) throw new Error('Invalid Skill install path');
+  const standard = resolveStandardSkillDirectory(name);
+  if (standard) return standard;
   const source = resolve(SKILLS_ROOT, name);
   if (!isInside(SKILLS_ROOT, source) || !existsSync(source) || !lstatSync(source).isDirectory()) {
     throw new Error('Installed Skill not found');
@@ -620,6 +623,74 @@ function makeTreeRemovable(root) {
   } else if (entry.isFile()) {
     chmodSync(root, 0o644);
   }
+}
+
+function parseSkillInstallPath(value) {
+  const installPath = String(value ?? '').trim();
+  if (!installPath || !/^[a-z0-9_.-]+$/i.test(installPath) || installPath === '.' || installPath === '..') {
+    throw new Error('Invalid Skill install path');
+  }
+  return installPath;
+}
+
+/** 列出工作区根目录下已有的会话目录；createPublic 为 true 时额外保证公共工作区存在。 */
+function listWorkspaceBases(createPublic) {
+  if (createPublic) {
+    mkdirSync(RESOLVED_WORKSPACE_ROOT, { recursive: true });
+    mkdirSync(PUBLIC_WORKSPACE, { recursive: true });
+  } else if (!existsSync(RESOLVED_WORKSPACE_ROOT)) {
+    return [];
+  }
+  const bases = [];
+  for (const entry of readdirSync(RESOLVED_WORKSPACE_ROOT, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !SESSION_DIR_RE.test(entry.name)) continue;
+    bases.push(join(RESOLVED_WORKSPACE_ROOT, entry.name));
+  }
+  if (createPublic && !bases.includes(PUBLIC_WORKSPACE)) bases.push(PUBLIC_WORKSPACE);
+  return bases;
+}
+
+function mountSkillIntoBase(base, source, installPath) {
+  ensureSessionBase(base);
+  const skillsDir = join(base, 'skills');
+  const target = join(skillsDir, installPath);
+  mkdirSync(skillsDir, { recursive: true });
+  if (existsSync(target)) {
+    if (lstatSync(target).isSymbolicLink()) rmSync(target, { force: true });
+    else {
+      makeTreeRemovable(target);
+      rmSync(target, { recursive: true, force: true });
+    }
+  }
+  try {
+    cpSync(source, target, { recursive: true, dereference: false, errorOnExist: true });
+    makeTreeReadOnly(target);
+  } catch (error) {
+    if (existsSync(target)) {
+      makeTreeRemovable(target);
+      rmSync(target, { recursive: true, force: true });
+    }
+    throw error;
+  }
+}
+
+function unmountSkillFromBase(base, installPath) {
+  const skillsDir = join(base, 'skills');
+  const target = join(skillsDir, installPath);
+  if (!isInside(skillsDir, target)) throw new Error('Invalid Skill install path');
+  let entry;
+  try {
+    entry = lstatSync(target);
+  } catch {
+    return false;
+  }
+  if (entry.isSymbolicLink()) {
+    rmSync(target, { force: true });
+  } else {
+    makeTreeRemovable(target);
+    rmSync(target, { recursive: true, force: true });
+  }
+  return true;
 }
 
 // ---- HTTP 服务 ----
@@ -791,7 +862,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (req.url === '/skill_mount') {
+  if (['/skill_mount', '/skill_mount_all', '/skill_unmount', '/skill_unmount_all'].includes(req.url)) {
     let body = '';
     for await (const chunk of req) body += chunk;
     if (body.length > 64 * 1024) {
@@ -801,19 +872,19 @@ const server = createServer(async (req, res) => {
     }
     try {
       const payload = JSON.parse(body);
-      const base = resolveSessionBase(payload?.session);
-      const source = resolveInstalledSkill(payload?.installPath);
-      ensureSessionBase(base);
-      const skillsDir = join(base, 'skills');
-      const target = join(skillsDir, String(payload.installPath));
-      mkdirSync(skillsDir, { recursive: true });
-      if (existsSync(target)) {
-        makeTreeRemovable(target);
-        rmSync(target, { recursive: true, force: true });
+      const installPath = parseSkillInstallPath(payload?.installPath);
+      const unmount = req.url.startsWith('/skill_unmount');
+      const all = req.url.endsWith('_all');
+      if (unmount) {
+        const bases = all ? listWorkspaceBases(false) : [resolveSessionBase(payload?.session)];
+        const removed = bases.filter((base) => unmountSkillFromBase(base, installPath)).length;
+        res.end(JSON.stringify({ ok: true, ...(all ? { removed } : {}) }));
+      } else {
+        const source = resolveInstalledSkill(installPath);
+        const bases = all ? listWorkspaceBases(true) : [resolveSessionBase(payload?.session)];
+        for (const base of bases) mountSkillIntoBase(base, source, installPath);
+        res.end(JSON.stringify({ ok: true, path: `skills/${installPath}`, ...(all ? { sessions: bases.length } : {}) }));
       }
-      cpSync(source, target, { recursive: true, dereference: false, errorOnExist: true });
-      makeTreeReadOnly(target);
-      res.end(JSON.stringify({ ok: true, path: `skills/${payload.installPath}` }));
     } catch (e) {
       res.writeHead(400);
       res.end(JSON.stringify({ ok: false, message: String((e && e.message) || e) }));
@@ -1238,6 +1309,33 @@ function resolveCdTarget(currentDirectory, args, sessionBase) {
   return realTarget;
 }
 
+const SKILLS_CLI_MUTATIONS = new Set(['add', 'remove', 'update', 'install', 'sync']);
+
+/**
+ * 识别 npx / npm exec / pnpm dlx 等对 skills CLI 的调用。
+ * 沙箱的 HOME 和会话工作区都是隔离的，直接安装不会进入 Tavern Harness 扫描的目录。
+ */
+function skillsCliSubcommand(cmd, args) {
+  const executable = basename(cmd).toLowerCase().replace(/\.(?:exe|cmd|bat)$/i, '');
+  const tokens = args.map((arg) => String(arg));
+  let commandTokens;
+  if (executable === 'skills') {
+    return tokens.find((token) => token !== '--' && !token.startsWith('-')) ?? null;
+  }
+  if (executable === 'npx' || executable === 'bunx') {
+    commandTokens = tokens;
+  } else if (['npm', 'pnpm', 'yarn', 'bun'].includes(executable)) {
+    const execIndex = tokens.findIndex((token) => token === 'exec' || token === 'x' || token === 'dlx');
+    if (execIndex < 0) return null;
+    commandTokens = tokens.slice(execIndex + 1);
+  } else {
+    return null;
+  }
+  const skillsIndex = commandTokens.findIndex((token) => /^(?:\.\/)?skills(?:@[^/]+)?$/.test(token));
+  if (skillsIndex < 0) return null;
+  return commandTokens.slice(skillsIndex + 1).find((token) => token !== '--' && !token.startsWith('-')) ?? null;
+}
+
 function validateScript(script, sessionBase, variables) {
   if (script.length > MAX_SCRIPT_CHARS) return 'Script exceeds 8,000 characters';
   let groups;
@@ -1277,6 +1375,10 @@ function validateScript(script, sessionBase, variables) {
       continue;
     }
     for (const { cmd, args, input, output, errorOutput } of commands) {
+      const skillsCommand = skillsCliSubcommand(cmd, args);
+      if (skillsCommand && SKILLS_CLI_MUTATIONS.has(skillsCommand)) {
+        return 'Do not run the skills CLI in the sandbox shell: its HOME and workspace are isolated from the real Skill directories. Use the install_skill or uninstall_skill tool instead, or ask the user to run the command on the host.';
+      }
       if (!SHELL_ALLOWED_REAL.has(cmd)) hasNonAllowlistedCommand = true;
       const commandWriteTargets = shellWriteTargets(cmd, args);
       const redirectWriteTargets = [...(output ? [output.path] : []), ...(errorOutput ? [errorOutput.path] : [])];

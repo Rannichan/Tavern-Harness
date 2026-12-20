@@ -40,6 +40,11 @@ let modelSteps = [];
 const confirmations = [];
 const shellApprovals = [];
 const shellExecutions = [];
+const skillInstalls = [];
+const skillRemovals = [];
+const skillMounts = [];
+const skillUnmounts = [];
+let cliSkillInstalled = false;
 const tickets = new Map();
 let ticketSequence = 0;
 let scenarios = 0;
@@ -128,6 +133,39 @@ try {
         }
         return jsonResponse({ ok: true, lock: { writable: persistenceWriter === clientId, held: true }, collections });
       }
+      if (path === '/skills/list') {
+        return jsonResponse({
+          ok: true,
+          skills: cliSkillInstalled ? [{
+            id: 1,
+            qualifiedName: 'agents/user/demo-skill',
+            name: 'demo-skill',
+            displayName: 'demo-skill',
+            description: 'Demo skill',
+            version: '0.0.0',
+            sourceType: 'standard',
+            installPath: 'agents-user.demo-skill',
+            activationMode: 'manual',
+            trustState: 'user-approved',
+            unavailableReason: null,
+            enabled: true,
+          }] : [],
+        });
+      }
+      if (path === '/skills/install-cli') {
+        skillInstalls.push(payload);
+        cliSkillInstalled = true;
+        return jsonResponse({
+          ok: true,
+          command: `npx skills add ${payload.source}${payload.skill ? ` --skill ${payload.skill}` : ''} -g --agent universal -y`,
+          installed: ['demo-skill'],
+        });
+      }
+      if (path === '/skills/remove') {
+        skillRemovals.push(payload);
+        cliSkillInstalled = false;
+        return jsonResponse({ ok: true });
+      }
       const collection = payload.collection;
       const key = (value) => `${collection}:${String(value)}`;
       if (path === '/records/list') return jsonResponse({ ok: true, records: [...records.entries()]
@@ -166,6 +204,18 @@ try {
       });
     }
     if (url === '/api-v2/session_create') return jsonResponse({ ok: true });
+    if (url === '/api-v2/skill_mount') {
+      skillMounts.push(payload);
+      return jsonResponse({ ok: true, path: `skills/${payload.installPath}` });
+    }
+    if (url === '/api-v2/skill_unmount') {
+      skillUnmounts.push(payload);
+      return jsonResponse({ ok: true });
+    }
+    if (url === '/api-v2/skill_unmount_all') {
+      skillUnmounts.push(payload);
+      return jsonResponse({ ok: true, removed: 1 });
+    }
     if (url === '/api-v2/exec') {
       if (payload.script === 'echo 1') return jsonResponse({ ok: true, output: '1' });
       if (payload.confirmationRequestId) {
@@ -272,6 +322,60 @@ try {
   await finish(startConversation(update('Automatically approved')));
   assert.equal((await db.npcs.get(targetId)).prompt, 'Automatically approved');
   assert.equal(confirmations.length, 0, 'YOLO must not open a tool confirmation');
+  scenarios++;
+
+  await useStore.getState().setSettings({ yoloMode: false });
+  const installRequest = () => toolResponse('install_skill', { source: 'owner/repo', skill: 'demo-skill' });
+  turn = startConversation(installRequest());
+  const installConfirmation = await waitForConfirmation();
+  assert.equal(installConfirmation.toolName, 'install_skill');
+  assert.equal(installConfirmation.kind, 'skill_install');
+  assert.match(installConfirmation.message, /npx skills add owner\/repo --skill demo-skill -g --agent universal -y/);
+  assert.equal(JSON.parse(installConfirmation.argsJson).global, undefined);
+  useStore.getState().resolveConfirmation(false);
+  await finish(turn);
+  assert.equal(skillInstalls.length, 0, 'Rejected Skill installation must not run the CLI');
+
+  turn = startConversation(installRequest());
+  await waitForConfirmation();
+  useStore.getState().resolveConfirmation(true);
+  await finish(turn);
+  assert.equal(skillInstalls.length, 1);
+  assert.equal(skillInstalls[0].source, 'owner/repo');
+  assert.equal(skillInstalls[0].skill, 'demo-skill');
+  assert.equal(skillMounts.length, 1, 'Installed Skill must be mounted into the session workspace');
+  assert.equal(skillMounts[0].installPath, 'agents-user.demo-skill');
+  scenarios++;
+
+  const uninstallRequest = () => toolResponse('uninstall_skill', { name: 'demo-skill' });
+  turn = startConversation(uninstallRequest());
+  const uninstallConfirmation = await waitForConfirmation();
+  assert.equal(uninstallConfirmation.toolName, 'uninstall_skill');
+  assert.equal(uninstallConfirmation.kind, 'skill_uninstall');
+  assert.match(uninstallConfirmation.message, /agents\/user\/demo-skill/);
+  useStore.getState().resolveConfirmation(false);
+  await finish(turn);
+  assert.equal(skillRemovals.length, 0, 'Rejected Skill uninstallation must not run the CLI');
+
+  turn = startConversation(uninstallRequest());
+  await waitForConfirmation();
+  useStore.getState().resolveConfirmation(true);
+  await finish(turn);
+  assert.equal(skillRemovals.length, 1);
+  assert.equal(skillRemovals[0].qualifiedName, 'agents/user/demo-skill');
+  assert.equal(skillUnmounts.length, 1, 'Uninstalled Skill must be removed from the session workspace');
+  assert.equal(skillUnmounts[0].installPath, 'agents-user.demo-skill');
+  scenarios++;
+
+  await useStore.getState().setSettings({ yoloMode: true });
+  await finish(startConversation(installRequest()));
+  assert.equal(confirmations.length, 0, 'YOLO must auto-approve Skill installation');
+  assert.equal(skillInstalls.length, 2, 'YOLO-approved Skill installation must run the CLI');
+  assert.equal(skillMounts.length, 2, 'YOLO-approved install must also mount the Skill');
+  await finish(startConversation(uninstallRequest()));
+  assert.equal(confirmations.length, 0, 'YOLO must auto-approve Skill uninstallation');
+  assert.equal(skillRemovals.length, 2, 'YOLO-approved Skill uninstallation must run the CLI');
+  assert.equal(skillUnmounts.length, 2, 'YOLO-approved uninstall must also unmount the Skill');
   scenarios++;
 
   for (const name of ['run_shell_script', 'test_shell_tool']) {

@@ -9,6 +9,7 @@ export const PERFORMANCE_GUIDANCE_PENDING_MARKER = '下一条消息将注入演�
 export const PERFORMANCE_GUIDANCE_TOOL_NAME = 'performance_guidance';
 export const LOAD_SKILL_TOOL_NAME = 'load_skill';
 export const INSTALL_SKILL_TOOL_NAME = 'install_skill';
+export const UNINSTALL_SKILL_TOOL_NAME = 'uninstall_skill';
 
 export const PERFORMANCE_GUIDANCE_TOOL: ChatCompletionTool = {
   type: 'function',
@@ -43,11 +44,12 @@ export const INSTALL_SKILL_TOOL: ChatCompletionTool = {
   type: 'function',
   function: {
     name: INSTALL_SKILL_TOOL_NAME,
-    description: 'Inspect one explicit public GitHub Skill source and ask the user to approve installation. Never pass commands or installation options.',
+    description: 'Install one Skill from a public GitHub source for the current user (global, -g) using the standard skills CLI.',
     parameters: {
       type: 'object',
       properties: {
-        source: { type: 'string', minLength: 3, maxLength: 2048, description: 'One public GitHub HTTPS URL or owner/repo[/subdirectory] source.' },
+        source: { type: 'string', minLength: 3, maxLength: 2048, description: 'Public GitHub source: owner/repo, owner/repo@skill, owner/repo/subpath, or a github.com HTTPS URL.' },
+        skill: { type: 'string', minLength: 1, maxLength: 128, description: 'Optional exact Skill name when the repository contains multiple Skills.' },
       },
       required: ['source'],
       additionalProperties: false,
@@ -55,7 +57,23 @@ export const INSTALL_SKILL_TOOL: ChatCompletionTool = {
   },
 };
 
-export const SKILL_MANAGEMENT_TOOL_NAMES = [LOAD_SKILL_TOOL_NAME, INSTALL_SKILL_TOOL_NAME] as const;
+export const UNINSTALL_SKILL_TOOL: ChatCompletionTool = {
+  type: 'function',
+  function: {
+    name: UNINSTALL_SKILL_TOOL_NAME,
+    description: 'Uninstall one installed Skill for the current user, removing its files and records.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', minLength: 1, maxLength: 255, description: 'Qualified Skill name, or an unambiguous installed short name.' },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+  },
+};
+
+export const SKILL_MANAGEMENT_TOOL_NAMES = [LOAD_SKILL_TOOL_NAME, INSTALL_SKILL_TOOL_NAME, UNINSTALL_SKILL_TOOL_NAME] as const;
 
 export const BUILTIN_TOOL_NAMES = [
   ...SKILL_MANAGEMENT_TOOL_NAMES,
@@ -90,6 +108,7 @@ const fn = (name: string, description: string, parameters: Record<string, unknow
 export const BUILTIN_TOOLS: ChatCompletionTool[] = [
   LOAD_SKILL_TOOL,
   INSTALL_SKILL_TOOL,
+  UNINSTALL_SKILL_TOOL,
   fn(
     'run_shell_script',
     'Execute local commands to process files, run code, or perform system operations.',

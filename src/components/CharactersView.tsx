@@ -218,7 +218,7 @@ export const CharactersView = memo(function CharactersView({ active = true }: { 
           {mountedTabs.has('tools') && <ToolRecordList />}
         </div>
         <div className="workshop-tab-panel" data-active={tab === 'skills' ? 'true' : 'false'}>
-          {mountedTabs.has('skills') && <SkillsManager />}
+          {mountedTabs.has('skills') && <SkillsManager active={active && tab === 'skills'} />}
         </div>
       </div>
       {showImportDialog && (

@@ -59,6 +59,8 @@ import {
   LOAD_SKILL_TOOL_NAME,
   PERFORMANCE_GUIDANCE_TOOL,
   PERFORMANCE_GUIDANCE_TOOL_NAME,
+  UNINSTALL_SKILL_TOOL,
+  UNINSTALL_SKILL_TOOL_NAME,
 } from '../core/toolDefinitions';
 import { getEnabledToolsForSession, executeToolCall, parseDisplayRef, parseImageResult, applySessionWorkspace } from '../core/tools/toolExecutor';
 import {
@@ -66,15 +68,15 @@ import {
   createSkillTaskState,
   discoverableSkills,
   getLoadedSkillTools,
-  inspectGitHubSkillSource,
-  installInspectedSkill,
+  installSkillWithCli,
   listInstalledSkills,
   loadInstalledSkillContent,
   loadSkillIntoTask,
   resolveInstalledSkill,
+  uninstallSkill as uninstallInstalledSkill,
 } from '../core/skills';
 import { CHARACTER_BOOK_TOOL, hasUsableCharacterBook, injectCharacterBookToolContext, mergeCharacterBooks } from '../core/characterBook';
-import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir, mountSkillWorkspace } from '../core/tools/generatedToolExecutor';
+import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir, mountSkillWorkspace, unmountSkillWorkspaceEverywhere } from '../core/tools/generatedToolExecutor';
 import { applyTheme as applyThemeManual, cacheTheme, watchSystemTheme } from '../theme/theme';
 import { setLanguage, translate } from '../core/i18n';
 import { DEFAULT_BROWSER_UI_PREFERENCES, hasBrowserUiPreferences, parseBrowserUiPreferences, readBrowserUiPreferences, saveBrowserUiPreferences } from '../core/browserPreferences';
@@ -500,7 +502,7 @@ export const useStore = create<AppState>((set, get) => ({
     }
     set({ settings: next });
     const pending = get().pendingConfirmation;
-    if (next.yoloMode === true && pending && pending.kind !== 'limit' && pending.kind !== 'skill_install') {
+    if (next.yoloMode === true && pending && pending.kind !== 'limit') {
       get().resolveConfirmation(true);
     }
     if (partial.language !== undefined) {
@@ -2179,7 +2181,7 @@ async function performAssistantTurn(
   let toolCancelled = false;
   const tavernKeeperTask = session.mode === 'NPC' && npc != null && isTavernKeeper(npc);
   const skillTaskState = createSkillTaskState();
-  let installedSkills = tavernKeeperTask ? await db.skills.toArray() : [];
+  let installedSkills = tavernKeeperTask ? await listInstalledSkills() : [];
   let ephemeralPerformanceGuidance: NetworkMessage[] = forcePerformanceGuidance
     ? performanceGuidanceMessages(session)
     : [];
@@ -2288,11 +2290,12 @@ async function performAssistantTurn(
         tool.function.name !== CHARACTER_BOOK_TOOL.function.name &&
         tool.function.name !== PERFORMANCE_GUIDANCE_TOOL_NAME &&
         tool.function.name !== LOAD_SKILL_TOOL_NAME &&
-        tool.function.name !== INSTALL_SKILL_TOOL_NAME
+        tool.function.name !== INSTALL_SKILL_TOOL_NAME &&
+        tool.function.name !== UNINSTALL_SKILL_TOOL_NAME
       );
     if (knowledgeEnabled) tools.push(CHARACTER_BOOK_TOOL);
     if (useStore.getState().settings?.nsfwMode === true) tools.push(PERFORMANCE_GUIDANCE_TOOL);
-    if (tavernKeeperTask) tools.push(LOAD_SKILL_TOOL, INSTALL_SKILL_TOOL);
+    if (tavernKeeperTask) tools.push(LOAD_SKILL_TOOL, INSTALL_SKILL_TOOL, UNINSTALL_SKILL_TOOL);
     tools.push(...await getLoadedSkillTools(new Set(skillTaskState.loaded.keys())));
 
     const request = buildChatRequest({
@@ -2632,26 +2635,59 @@ async function performAssistantTurn(
                 }
                 return outcome.output;
               } : undefined,
-              installSkill: tavernKeeperTask ? async (source) => {
-                const inspection = await inspectGitHubSkillSource(source);
+              installSkill: tavernKeeperTask ? async (source, skill) => {
+                const command = `npx skills add ${source}${skill ? ` --skill ${skill}` : ''} -g --agent universal -y`;
                 const approved = await requestGeneratedToolConfirmation(sessionId, {
                   sessionId,
                   toolName: INSTALL_SKILL_TOOL_NAME,
-                  title: translate('confirm.skillInstallTitle', { name: inspection.metadata.displayName || inspection.metadata.name }),
-                  message: translate('confirm.skillInstallMessage', {
-                    source: inspection.sourceUri || source,
-                    version: inspection.metadata.version,
-                    permissions: inspection.permissions.join(', ') || translate('workshop.skillNone'),
-                    files: inspection.files.length,
-                    hash: inspection.integrityHash,
-                  }),
-                  argsJson: JSON.stringify({ source }),
+                  title: translate('confirm.skillInstallTitle', { source }),
+                  message: translate('confirm.skillInstallMessage', { command }),
+                  argsJson: JSON.stringify({ source, ...(skill ? { skill } : {}) }),
                   kind: 'skill_install',
                 });
                 if (!approved) return 'CANCELLED: user rejected Skill installation';
-                const installed = await installInspectedSkill(inspection);
-                installedSkills = [...installedSkills.filter((skill) => skill.qualifiedName !== installed.qualifiedName), installed];
-                return `OK: Installed Skill '${installed.qualifiedName}'. Manual use is available; automatic discovery is off.`;
+                const result = await installSkillWithCli(source, skill);
+                installedSkills = await listInstalledSkills();
+                const installedNames = new Set(result.installed.map((name) => name.toLowerCase()));
+                const installedRecords = installedSkills.filter((entry) =>
+                  entry.sourceType === 'standard'
+                  && (installedNames.has(entry.name.toLowerCase()) || installedNames.has(entry.displayName.toLowerCase()))
+                );
+                const workspaceDir = await applySessionWorkspace(sessionId, npc?.id ?? null);
+                const mountedPaths: string[] = [];
+                for (const record of installedRecords) {
+                  if (await mountSkillWorkspace(workspaceDir, record.installPath)) {
+                    mountedPaths.push(`$SKILLS_DIR/${record.installPath}/`);
+                  }
+                }
+                const names = result.installed.length > 0 ? result.installed.join(', ') : 'Skill';
+                const mountNote = mountedPaths.length > 0 ? ` Mounted read-only at ${mountedPaths.join(', ')}.` : '';
+                return `OK: Installed Skill with standard skills CLI: ${names}. Manual use is available; automatic discovery is off.${mountNote}`;
+              } : undefined,
+              uninstallSkill: tavernKeeperTask ? async (name) => {
+                const known = resolveInstalledSkill(installedSkills, name);
+                if (!known) {
+                  return `ERROR: Skill '${name}' is not installed, is unavailable, or its short name is ambiguous.`;
+                }
+                if (skillTaskState.loaded.has(known.qualifiedName)) {
+                  return `ERROR: Skill '${known.qualifiedName}' is loaded in the current task and cannot be uninstalled.`;
+                }
+                const approved = await requestGeneratedToolConfirmation(sessionId, {
+                  sessionId,
+                  toolName: UNINSTALL_SKILL_TOOL_NAME,
+                  title: translate('confirm.skillUninstallTitle', { name: known.displayName }),
+                  message: translate('confirm.skillUninstallMessage', { qualifiedName: known.qualifiedName }),
+                  argsJson: JSON.stringify({ name }),
+                  kind: 'skill_uninstall',
+                });
+                if (!approved) return 'CANCELLED: user rejected Skill uninstallation';
+                await uninstallInstalledSkill(known.qualifiedName);
+                installedSkills = await listInstalledSkills();
+                const cleaned = await unmountSkillWorkspaceEverywhere(known.installPath);
+                if (!cleaned) {
+                  return `ERROR: Uninstalled Skill '${known.qualifiedName}', but failed to remove one or more mounted workspace copies.`;
+                }
+                return `OK: Uninstalled Skill '${known.qualifiedName}'.`;
               } : undefined,
               loadedSkillNames: new Set(skillTaskState.loaded.keys()),
               requestConfirmation: (req) => requestGeneratedToolConfirmation(sessionId, req),
@@ -3036,7 +3072,7 @@ async function continueRegeneratedGroupLoop(
 
 /** 工具确认在 YOLO 模式下自动批准；执行限额仍挂起等待用户应答。 */
 function suspendConfirmation(req: ToolConfirmationRequest): Promise<boolean> {
-  if (req.kind !== 'limit' && req.kind !== 'skill_install' && useStore.getState().settings?.yoloMode === true) {
+  if (req.kind !== 'limit' && useStore.getState().settings?.yoloMode === true) {
     return Promise.resolve(true);
   }
   return new Promise((resolve) => {

@@ -1,20 +1,56 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
 const port = 20000 + Math.floor(Math.random() * 1000);
 const token = `test-token-${process.pid}`;
 const dataDir = mkdtempSync(join(tmpdir(), 'tavern-harness-data-'));
+const projectDir = mkdtempSync(join(tmpdir(), 'tavern-harness-project-'));
+const homeDir = mkdtempSync(join(tmpdir(), 'tavern-harness-home-'));
+const fakeBin = mkdtempSync(join(tmpdir(), 'tavern-harness-fake-bin-'));
+const canUseFakeCli = process.platform !== 'win32';
+if (canUseFakeCli) {
+  const fakeNpx = join(fakeBin, 'npx');
+  writeFileSync(fakeNpx, [
+    '#!/bin/sh',
+    'printf "%s\\n" "$@" > "$TAVERN_HARNESS_DATA_DIR/npx-args.log"',
+    'if [ "$3" = "remove" ]; then',
+    '  rm -rf "$HOME/.agents/skills/$4" "$TAVERN_HARNESS_PROJECT_DIR/.agents/skills/$4"',
+    '  exit 0',
+    'fi',
+    'mkdir -p "$HOME/.agents/skills/cli-demo"',
+    'cat > "$HOME/.agents/skills/cli-demo/SKILL.md" <<\'EOF\'',
+    '---',
+    'name: cli-demo',
+    'version: 1.0.0',
+    'description: CLI demo',
+    '---',
+    '',
+    '# CLI Demo',
+    'EOF',
+    'printf \'[{"name":"cli-demo","status":"installed","path":"%s"}]\' "$HOME/.agents/skills/cli-demo"',
+    '',
+  ].join('\n'));
+  chmodSync(fakeNpx, 0o755);
+}
+const isolatedEnv = {
+  TAVERN_HARNESS_PROJECT_DIR: projectDir,
+  HOME: homeDir,
+  USERPROFILE: homeDir,
+  XDG_CONFIG_HOME: join(homeDir, '.config'),
+  ...(canUseFakeCli ? { PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ''}` } : {}),
+};
 const comfyPort = port + 1000;
 const server = spawn(process.execPath, ['persistence-server.mjs', String(port)], {
   cwd: root,
   stdio: 'ignore',
   env: {
     ...process.env,
+    ...isolatedEnv,
     NODE_ENV: 'test',
     PERSISTENCE_SERVICE_TOKEN: token,
     TAVERN_HARNESS_DATA_DIR: dataDir,
@@ -197,6 +233,54 @@ try {
   assert.equal((await request('/skills/remove', { clientId: clientB, qualifiedName: 'local/test-translator' })).status, 200);
   assert.deepEqual((await request('/skills/list')).body.skills, []);
 
+  const standardDirectory = join(projectDir, '.agents', 'skills', 'standard-demo');
+  mkdirSync(standardDirectory, { recursive: true });
+  writeFileSync(join(standardDirectory, 'SKILL.md'), `---\nname: standard-demo\nversion: 1.0.0\ndescription: Standard demo\n---\n\n# Standard Workflow\n`);
+  const standardList = await request('/skills/list');
+  const standardSkill = standardList.body.skills.find((skill) => skill.qualifiedName === 'agents/project/standard-demo');
+  assert.ok(standardSkill, 'standard .agents/skills folders must be discovered');
+  assert.equal(standardSkill.sourceType, 'standard');
+  assert.equal(standardSkill.activationMode, 'manual');
+  const standardContent = await request('/skills/content', { qualifiedName: 'agents/project/standard-demo' });
+  assert.equal(standardContent.status, 200);
+  assert.match(standardContent.body.content, /Standard Workflow/);
+  assert.equal((await request('/skills/update', { clientId: clientB, qualifiedName: 'agents/project/standard-demo', activationMode: 'auto' })).body.skill.activationMode, 'auto');
+  const standardSnapshot = await request('/startup/snapshot', { clientId: clientB });
+  assert.ok(standardSnapshot.body.collections.skills.some((entry) => entry.value.qualifiedName === 'agents/project/standard-demo'));
+  if (canUseFakeCli) {
+    assert.equal((await request('/skills/remove', { clientId: clientB, qualifiedName: 'agents/project/standard-demo' })).status, 200);
+    const projectRemoveArgs = readFileSync(join(dataDir, 'npx-args.log'), 'utf8').split('\n').filter(Boolean);
+    assert.deepEqual(projectRemoveArgs, ['--yes', 'skills', 'remove', 'standard-demo', '--agent', 'universal', '-y']);
+  } else {
+    rmSync(standardDirectory, { recursive: true, force: true });
+  }
+  assert.equal(existsSync(standardDirectory), false, 'uninstalled standard Skill must be removed from disk');
+  assert.equal((await request('/skills/list')).body.skills.some((skill) => skill.qualifiedName === 'agents/project/standard-demo'), false);
+
+  assert.equal((await request('/skills/install-cli', { clientId: clientB, source: '/tmp/local-skill' })).status, 400);
+  assert.equal((await request('/skills/install-cli', { clientId: clientB, source: 'owner/repo --force' })).status, 400);
+  if (canUseFakeCli) {
+    const cliInstall = await request('/skills/install-cli', { clientId: clientB, source: 'owner/repo', skill: 'cli-demo' });
+    assert.equal(cliInstall.status, 200, JSON.stringify(cliInstall.body));
+    assert.deepEqual(cliInstall.body.installed, ['cli-demo']);
+    assert.equal(cliInstall.body.command, 'npx skills add owner/repo --skill cli-demo -g --agent universal -y');
+    const cliArgs = readFileSync(join(dataDir, 'npx-args.log'), 'utf8').split('\n').filter(Boolean);
+    assert.deepEqual(cliArgs, [
+      '--yes', 'skills', 'add', 'owner/repo',
+      '--skill', 'cli-demo',
+      '-g',
+      '--agent', 'universal', '-y', '--json',
+    ]);
+    const cliInstalled = (await request('/skills/list')).body.skills.find((skill) => skill.qualifiedName === 'agents/user/cli-demo');
+    assert.equal(cliInstalled?.sourceType, 'standard');
+    assert.equal(cliInstalled?.activationMode, 'manual');
+    assert.equal((await request('/skills/remove', { clientId: clientB, qualifiedName: 'agents/user/cli-demo' })).status, 200);
+    const userRemoveArgs = readFileSync(join(dataDir, 'npx-args.log'), 'utf8').split('\n').filter(Boolean);
+    assert.deepEqual(userRemoveArgs, ['--yes', 'skills', 'remove', 'cli-demo', '-g', '--agent', 'universal', '-y']);
+    assert.equal(existsSync(join(homeDir, '.agents', 'skills', 'cli-demo')), false);
+    assert.equal((await request('/skills/list')).body.skills.some((skill) => skill.qualifiedName === 'agents/user/cli-demo'), false);
+  }
+
   assert.equal((await request('/voice/synthesize', { providerId: 99, voiceId: 'stella', text: 'hello' })).status, 404);
   assert.equal((await request('/voice/synthesize', { providerId: 0, voiceId: 'stella', text: 'hello' })).status, 400);
   assert.equal((await request('/voice/preview', { kind: 'unknown', apiKey: 'secret', voiceId: 'stella', text: 'hello' })).status, 400);
@@ -274,7 +358,7 @@ try {
   const restarted = spawn(process.execPath, ['persistence-server.mjs', String(port)], {
     cwd: root,
     stdio: 'ignore',
-    env: { ...process.env, PERSISTENCE_SERVICE_TOKEN: token, TAVERN_HARNESS_DATA_DIR: dataDir },
+    env: { ...process.env, ...isolatedEnv, PERSISTENCE_SERVICE_TOKEN: token, TAVERN_HARNESS_DATA_DIR: dataDir },
   });
   try {
     health = undefined;
@@ -299,4 +383,7 @@ try {
   server.kill('SIGTERM');
   await new Promise((resolve) => comfyServer.close(resolve));
   rmSync(dataDir, { recursive: true, force: true });
+  rmSync(projectDir, { recursive: true, force: true });
+  rmSync(homeDir, { recursive: true, force: true });
+  rmSync(fakeBin, { recursive: true, force: true });
 }

@@ -19,10 +19,18 @@ const fakeBin = mkdtempSync(join(tmpdir(), 'command-service-path-'));
 const runtimeRoot = realpathSync(mkdtempSync(join(tmpdir(), 'tavern-harness-runtime-')));
 const workspaceRoot = realpathSync(mkdtempSync(join(tmpdir(), 'tavern-harness-workspace-')));
 const dataRoot = realpathSync(mkdtempSync(join(tmpdir(), 'tavern-harness-data-')));
+const standardProjectRoot = realpathSync(mkdtempSync(join(tmpdir(), 'tavern-harness-standard-project-')));
 const mountedSkill = 'local.test-skill';
+const bulkMountedSkill = 'local.bulk-skill';
+const mountedStandardSkill = 'agents-project.standard-test';
 mkdirSync(join(dataRoot, 'skills', mountedSkill, 'references'), { recursive: true });
 writeFileSync(join(dataRoot, 'skills', mountedSkill, 'SKILL.md'), '# Test Skill\n');
 writeFileSync(join(dataRoot, 'skills', mountedSkill, 'references', 'guide.md'), 'read-only guide\n');
+mkdirSync(join(dataRoot, 'skills', bulkMountedSkill, 'references'), { recursive: true });
+writeFileSync(join(dataRoot, 'skills', bulkMountedSkill, 'SKILL.md'), '# Bulk Skill\n');
+writeFileSync(join(dataRoot, 'skills', bulkMountedSkill, 'references', 'guide.md'), 'bulk guide\n');
+mkdirSync(join(standardProjectRoot, '.agents', 'skills', 'standard-test'), { recursive: true });
+writeFileSync(join(standardProjectRoot, '.agents', 'skills', 'standard-test', 'SKILL.md'), '---\nname: standard-test\nversion: 1.0.0\ndescription: Standard test\n---\n\n# Standard Skill\n');
 writeFileSync(join(fakeBin, 'echo'), '#!/bin/sh\nprintf "PATH_HIJACKED\\n"\n');
 chmodSync(join(fakeBin, 'echo'), 0o755);
 const session = `confirmation-test-${process.pid}`;
@@ -46,6 +54,7 @@ const server = spawn(process.execPath, ['sandbox-server.mjs', '0'], {
     TAVERN_HARNESS_RUNTIME_DIR: runtimeRoot,
     TAVERN_HARNESS_WORKSPACE: workspaceRoot,
     TAVERN_HARNESS_DATA_DIR: dataRoot,
+    TAVERN_HARNESS_PROJECT_DIR: standardProjectRoot,
   },
 });
 let serverStderr = '';
@@ -189,6 +198,35 @@ try {
   assert.equal(unavailableSkillVariable.ok, false);
   assert.equal(unavailableSkillVariable.message, '$SKILL_DIR is unavailable outside a Skill execution context');
 
+  for (const script of [
+    'npx skills add owner/repo -g -a cline',
+    'npx --yes skills add owner/repo --agent universal -y',
+    'npm exec --yes -- skills add owner/repo',
+    'pnpm dlx skills add owner/repo',
+    'skills remove demo',
+  ]) {
+    const blocked = await post({ session: createdSession, script });
+    assert.equal(blocked.ok, false, script);
+    assert.equal(blocked.needConfirm, undefined, `${script} must be rejected before confirmation`);
+    assert.match(blocked.message, /install_skill/, script);
+  }
+  const readOnlySkills = await post({ session: createdSession, script: 'npx skills list' });
+  assert.equal(readOnlySkills.ok, false, 'non-allowlisted read-only skills commands still require confirmation');
+  assert.equal(readOnlySkills.needConfirm, true);
+
+  const standardMountResponse = await fetch(`http://127.0.0.1:${port}/skill_mount`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ session: createdSession, installPath: mountedStandardSkill }),
+  });
+  const standardMount = await standardMountResponse.json();
+  assert.equal(standardMountResponse.status, 200);
+  assert.equal(standardMount.ok, true);
+  assert.match(readFileSync(join(workspaceRoot, createdSession, 'skills', mountedStandardSkill, 'SKILL.md'), 'utf8'), /Standard Skill/);
+  const standardVariable = await post({ session: createdSession, skillInstallPath: mountedStandardSkill, script: 'cat "${SKILL_DIR}/SKILL.md"' });
+  assert.equal(standardVariable.ok, true);
+  assert.match(standardVariable.output, /Standard Skill/);
+
   for (const script of ['echo "$HOME"', 'echo "${WORKSPACE:-fallback}"', 'echo "${!WORKSPACE}"']) {
     const unsupportedVariable = await post({ session: createdSession, script });
     assert.equal(unsupportedVariable.ok, false);
@@ -248,6 +286,83 @@ try {
   const mountedSkillShellWrite = await post({ session: createdSession, script: `echo changed > skills/${mountedSkill}/references/guide.md` });
   assert.equal(mountedSkillShellWrite.ok, false);
   assert.match(mountedSkillShellWrite.message, /read-only/);
+
+  const skillUnmountResponse = await fetch(`http://127.0.0.1:${port}/skill_unmount`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ session: createdSession, installPath: mountedSkill }),
+  });
+  const skillUnmount = await skillUnmountResponse.json();
+  assert.equal(skillUnmountResponse.status, 200);
+  assert.equal(skillUnmount.ok, true);
+  assert.equal(existsSync(join(workspaceRoot, createdSession, 'skills', mountedSkill)), false, 'unmount must remove the read-only Skill copy');
+  const unmountedSkillRead = await post({ session: createdSession, skillInstallPath: mountedSkill, script: 'cat "$SKILL_DIR/SKILL.md"' });
+  assert.equal(unmountedSkillRead.ok, false);
+  assert.match(unmountedSkillRead.message, /not mounted/);
+  const invalidSkillUnmountResponse = await fetch(`http://127.0.0.1:${port}/skill_unmount`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ session: createdSession, installPath: '../escape' }),
+  });
+  assert.equal(invalidSkillUnmountResponse.status, 400);
+  const standardSkillUnmountResponse = await fetch(`http://127.0.0.1:${port}/skill_unmount`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ session: createdSession, installPath: mountedStandardSkill }),
+  });
+  assert.equal(standardSkillUnmountResponse.status, 200);
+  assert.equal(existsSync(join(workspaceRoot, createdSession, 'skills', mountedStandardSkill)), false, 'unmount must remove standard Skill copies');
+
+  const bulkSession = `${session}-bulk`;
+  await fetch(`http://127.0.0.1:${port}/session_create`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ session: bulkSession }),
+  });
+  const mountAllResponse = await fetch(`http://127.0.0.1:${port}/skill_mount_all`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ installPath: bulkMountedSkill }),
+  });
+  const mountAll = await mountAllResponse.json();
+  assert.equal(mountAllResponse.status, 200);
+  assert.equal(mountAll.ok, true);
+  assert.ok(mountAll.sessions >= 3);
+  for (const base of [createdSession, bulkSession, 'public']) {
+    assert.equal(
+      readFileSync(join(workspaceRoot, base, 'skills', bulkMountedSkill, 'references', 'guide.md'), 'utf8'),
+      'bulk guide\n',
+      `mount_all must mount the read-only Skill copy into ${base}`,
+    );
+  }
+  const bulkWrite = await fetch(`http://127.0.0.1:${port}/file_write`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ session: bulkSession, path: `skills/${bulkMountedSkill}/SKILL.md`, content: 'changed' }),
+  });
+  assert.equal(bulkWrite.status, 400, 'mount_all copies must stay read-only');
+  const unmountAllResponse = await fetch(`http://127.0.0.1:${port}/skill_unmount_all`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ installPath: bulkMountedSkill }),
+  });
+  const unmountAll = await unmountAllResponse.json();
+  assert.equal(unmountAllResponse.status, 200);
+  assert.equal(unmountAll.ok, true);
+  assert.ok(unmountAll.removed >= 3);
+  for (const base of [createdSession, bulkSession, 'public']) {
+    assert.equal(existsSync(join(workspaceRoot, base, 'skills', bulkMountedSkill)), false, `unmount_all must remove the copy from ${base}`);
+  }
+  assert.equal((await fetch(`http://127.0.0.1:${port}/skill_mount_all`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ installPath: '../escape' }),
+  })).status, 400);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/skill_unmount_all`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ installPath: '../escape' }),
+  })).status, 400);
 
   rmSync(join(workspaceRoot, otherSession), { recursive: true, force: true });
   const missingDirectoryListResponse = await fetch(`http://127.0.0.1:${port}/file_list`, {
@@ -727,6 +842,7 @@ try {
   rmSync(runtimeRoot, { recursive: true, force: true });
   rmSync(workspaceRoot, { recursive: true, force: true });
   rmSync(dataRoot, { recursive: true, force: true });
+  rmSync(standardProjectRoot, { recursive: true, force: true });
 }
 
 console.log('local command policy tests passed');

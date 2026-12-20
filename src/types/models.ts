@@ -327,7 +327,7 @@ export interface ToolRecord {
   displayOrder: number;
 }
 
-export type SkillSourceType = 'builtin' | 'local' | 'archive' | 'git';
+export type SkillSourceType = 'builtin' | 'local' | 'standard';
 export type SkillActivationMode = 'auto' | 'manual' | 'disabled';
 export type SkillTrustState = 'untrusted' | 'user-approved' | 'builtin';
 
@@ -339,8 +339,6 @@ export interface SkillRecord {
   description: string;
   version: string;
   sourceType: SkillSourceType;
-  sourceUri: string | null;
-  sourceRevision: string | null;
   installPath: string;
   manifestJson: string;
   permissionsJson: string;
@@ -458,7 +456,7 @@ export interface ToolConfirmationRequest {
   message: string;
   inlineCode?: string;
   argsJson: string;
-  kind?: 'tool' | 'limit' | 'skill_install';
+  kind?: 'tool' | 'limit' | 'skill_install' | 'skill_uninstall';
 }
 
 export interface GeneratedToolExecution {

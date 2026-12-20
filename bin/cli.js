@@ -14,7 +14,6 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'vite';
-import { parseSkillCliArgs, runSkillCli } from './skill-cli.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');              // 包根目录
@@ -23,21 +22,7 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 
 // ---- 解析命令行参数 ----
 const args = process.argv.slice(2);
-let skillCli;
-try {
-  skillCli = parseSkillCliArgs(args);
-} catch (error) {
-  console.error(error.message);
-  process.exit(1);
-}
-if (skillCli) {
-  try {
-    process.exitCode = await runSkillCli(skillCli);
-  } catch (error) {
-    console.error(`Skill command failed: ${error.message}`);
-    process.exitCode = 1;
-  }
-} else if (args.includes('--version') || args.includes('-v')) {
+if (args.includes('--version') || args.includes('-v')) {
   console.log(pkg.version);
   process.exit(0);
 } else {
@@ -45,6 +30,7 @@ if (skillCli) {
 }
 
 async function startServer(args) {
+process.env.TAVERN_HARNESS_PROJECT_DIR ||= process.cwd();
 let open = true; // 默认自动打开浏览器
 let port;
 let host = '0.0.0.0';

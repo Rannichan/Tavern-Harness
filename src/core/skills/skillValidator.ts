@@ -58,22 +58,12 @@ function stableHash(input: string): string {
   return `fnv128-${hex(left)}${hex(right)}${hex(left ^ right)}${hex(Math.imul(left, right))}`;
 }
 
-function qualifiedName(name: string, sourceType: SkillSourceType, sourceUri?: string | null): string {
-  if (sourceType === 'git' && sourceUri) {
-    try {
-      const url = new URL(sourceUri);
-      if (url.protocol === 'https:' && url.hostname.toLowerCase() === 'github.com') {
-        const path = url.pathname.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '');
-        if (path) return `github.com/${path}/${name}`.replace(/\/+/g, '/');
-      }
-    } catch { /* fall back to local namespace */ }
-  }
+function qualifiedName(name: string, sourceType: SkillSourceType): string {
   return `${sourceType === 'builtin' ? 'builtin' : 'local'}/${name}`;
 }
 
 export interface InspectSkillPackageOptions {
   sourceType?: SkillSourceType;
-  sourceUri?: string | null;
   archiveSize?: number;
   limits?: Partial<SkillValidationLimits>;
 }
@@ -127,7 +117,7 @@ export function inspectSkillPackage(files: SkillPackageFile[], options: InspectS
   const canonical = inspectedFiles.map((file) => `${file.path}\0${file.size}\0${typeof normalized.get(file.path)?.content === 'string' ? normalized.get(file.path)?.content : ''}`).join('\n');
 
   return {
-    qualifiedName: qualifiedName(metadata.name, sourceType, options.sourceUri),
+    qualifiedName: qualifiedName(metadata.name, sourceType),
     metadata,
     manifest,
     instructions: body,

@@ -87,7 +87,12 @@ export function parseSkillMarkdown(markdown) {
   };
   const name = required('name', 'MISSING_NAME');
   if (!NAME_PATTERN.test(name)) throw new SkillServiceError('INVALID_NAME', 'Skill name must use lowercase letters, numbers, and hyphens');
-  const version = values.version == null || values.version === '' ? '0.0.0' : required('version', 'MISSING_VERSION');
+  const metadata = object(values.metadata);
+  const versionValue = values.version != null && values.version !== '' ? values.version : metadata.version;
+  if (versionValue != null && versionValue !== '' && (typeof versionValue !== 'string' || !versionValue.trim())) {
+    throw new SkillServiceError('MISSING_VERSION', 'Missing required field: version');
+  }
+  const version = typeof versionValue === 'string' && versionValue.trim() ? versionValue.trim() : '0.0.0';
   if (!VERSION_PATTERN.test(version)) throw new SkillServiceError('INVALID_VERSION', 'Skill version must be semantic');
   const description = required('description', 'MISSING_DESCRIPTION');
   const activationMode = object(values.activation).mode ?? 'manual';
@@ -100,7 +105,7 @@ export function parseSkillMarkdown(markdown) {
     metadata: {
       name, version, description,
       displayName: typeof values.displayName === 'string' ? values.displayName.trim() : '',
-      author: typeof values.author === 'string' ? values.author.trim() : '',
+      author: typeof values.author === 'string' ? values.author.trim() : typeof metadata.author === 'string' ? metadata.author.trim() : '',
       license: typeof values.license === 'string' ? values.license.trim() : '',
       compatibility: typeof values.compatibility === 'string' ? values.compatibility.trim() : '',
       activation: { mode: activationMode }, permissions, requires: { tools: requiredTools },
@@ -176,7 +181,7 @@ function utf8PackageText(content, path) {
   try { return text.decode(content); } catch { throw new SkillServiceError('INVALID_TEXT_ENCODING', `${path} must use UTF-8 encoding`); }
 }
 
-export function inspectSkillPackage(files) {
+export function inspectSkillPackage(files, options = {}) {
   if (!Array.isArray(files) || files.length === 0 || files.length > 1_000) throw new SkillServiceError('INVALID_SOURCE', 'A Skill package must contain 1-1000 files');
   const normalized = new Map();
   let totalSize = 0;
@@ -208,7 +213,7 @@ export function inspectSkillPackage(files) {
   const manifestBytes = normalized.get('manifest.json');
   const manifest = parseManifest(manifestBytes == null ? undefined : utf8PackageText(manifestBytes, 'manifest.json'));
   const contributedPaths = [...new Set(manifest.contributes?.tools ?? [])].map(normalizePackagePath);
-  const qualifiedName = `local/${parsed.metadata.name}`;
+  const qualifiedName = typeof options.qualifiedName === 'string' ? options.qualifiedName : `local/${parsed.metadata.name}`;
   const contributedToolDefinitions = contributedPaths.flatMap((path) => {
     const content = normalized.get(path);
     if (content == null) throw new SkillServiceError('INVALID_MANIFEST', `Contributed tool file is missing: ${path}`);

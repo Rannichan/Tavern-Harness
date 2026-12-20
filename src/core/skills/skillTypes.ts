@@ -1,4 +1,4 @@
-export type SkillSourceType = 'builtin' | 'local' | 'archive' | 'git';
+export type SkillSourceType = 'builtin' | 'local' | 'standard';
 export type SkillActivationMode = 'auto' | 'manual' | 'disabled';
 export type SkillTrustState = 'untrusted' | 'user-approved' | 'builtin';
 export type SkillToolBindingSource = 'required' | 'contributed';

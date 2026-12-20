@@ -24,9 +24,7 @@ export interface SkillInspectionResponse {
   estimatedTokens: number;
   integrityHash: string;
   warnings: string[];
-  sourceUri: string | null;
-  sourceRevision: string | null;
-  sourceType: 'local' | 'git';
+  sourceType: 'local' | 'standard';
 }
 
 function request<T>(path: string, body: Record<string, unknown> = {}): Promise<T> {
@@ -51,11 +49,6 @@ export async function inspectSkillMarkdownSource(content: string): Promise<Skill
   return payload.inspection;
 }
 
-export async function inspectGitHubSkillSource(source: string): Promise<SkillInspectionResponse> {
-  const payload = await request<{ inspection: SkillInspectionResponse }>('inspect', { source: { type: 'github', source } });
-  return payload.inspection;
-}
-
 export async function installInspectedSkill(inspection: Pick<SkillInspectionResponse, 'inspectionId' | 'integrityHash'>): Promise<SkillRecord> {
   const payload = await request<{ skill: SkillRecord }>('install', {
     inspectionId: inspection.inspectionId,
@@ -64,35 +57,22 @@ export async function installInspectedSkill(inspection: Pick<SkillInspectionResp
   return payload.skill;
 }
 
+export async function installSkillWithCli(
+  source: string,
+  skill?: string,
+): Promise<{ command: string; installed: string[] }> {
+  return request<{ command: string; installed: string[] }>('install-cli', {
+    source,
+    ...(skill ? { skill } : {}),
+  });
+}
+
 export async function listInstalledSkills(): Promise<SkillRecord[]> {
   return (await request<{ skills: SkillRecord[] }>('list')).skills;
 }
 
 export async function loadInstalledSkillContent(qualifiedName: string): Promise<{ skill: SkillRecord; content: string }> {
   return request<{ skill: SkillRecord; content: string }>('content', { qualifiedName });
-}
-
-export interface SkillUpdateInspection extends SkillInspectionResponse {
-  updateAvailable: boolean;
-  previousVersion: string;
-  previousRevision: string | null;
-  previousIntegrityHash: string;
-  permissionDiff: { added: string[]; removed: string[] };
-}
-
-export async function checkSkillUpdate(qualifiedName: string): Promise<SkillUpdateInspection> {
-  return (await request<{ inspection: SkillUpdateInspection }>('check-update', { qualifiedName })).inspection;
-}
-
-export async function applySkillUpdate(
-  qualifiedName: string,
-  inspection: Pick<SkillInspectionResponse, 'inspectionId' | 'integrityHash'>,
-): Promise<SkillRecord> {
-  return (await request<{ skill: SkillRecord }>('apply-update', {
-    qualifiedName,
-    inspectionId: inspection.inspectionId,
-    integrityHash: inspection.integrityHash,
-  })).skill;
 }
 
 export async function updateInstalledSkill(

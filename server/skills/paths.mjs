@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const QUALIFIED_NAME_PATTERN = /^(?:local|builtin)\/[a-z0-9]+(?:-[a-z0-9]+)*$|^github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const QUALIFIED_NAME_PATTERN = /^(?:(?:local|builtin)\/[a-z0-9]+(?:-[a-z0-9]+)*|agents\/(?:project|user)\/[a-z0-9]+(?:-[a-z0-9]+)*)$/;
 
 export function skillsRoot(dataDir) {
   return resolve(dataDir, 'skills');
