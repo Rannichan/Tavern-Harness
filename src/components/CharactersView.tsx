@@ -1204,27 +1204,31 @@ function ToolRecordSortItem({
       {...attributes}
       {...listeners}
     >
-      <div className="l-main">
-        <div className="l-title">
-          <span className="tool-type-icon">{tool.isBuiltIn ? '🧰' : '⚙️'}</span>
-          <span className="tool-card-name">{tool.name}</span>
+      <div className="tool-record-card-header">
+        <div className="skill-title-row">
+          <span className="l-title tool-record-name">{tool.name}</span>
           {tool.isBuiltIn
             ? <span className="tag">{t('common.builtin')}</span>
             : toolOrigin(tool) === 'imported' && <span className="tag">{t('common.imported')}</span>}
         </div>
-        <div className="l-sub">{desc}</div>
+      </div>
+      <div className="tool-record-card-body">
+        <div className="skill-field-label">{t('workshop.toolDescription')}</div>
+        <div className="skill-description tool-record-description">{desc}</div>
         {tool.isBuiltIn && impl !== 'native' && <div className="tool-implementation-type">{t('workshop.implType', { t: impl })}</div>}
       </div>
-      <div className="tool-item-actions">
-        <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onDetail(); }} title={t('workshop.browseEdit')}>
-          <Icon name="settings" size={12} /> {t('workshop.browseEdit')}
-        </button>
-        <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onShare(); }} title={t('workshop.shareToolRecordTip')}>
-          <Icon name="share" size={12} />
-        </button>
-        <button className="btn btn-sm btn-danger" onClick={(e) => { e.stopPropagation(); onDelete(); }} disabled={tool.isBuiltIn}>
-          <Icon name="trash" size={12} />
-        </button>
+      <div className="tool-record-card-footer">
+        <div className="tool-item-actions">
+          <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onDetail(); }} title={t('workshop.browseEdit')}>
+            <Icon name="settings" size={12} /> {t('workshop.browseEdit')}
+          </button>
+          <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onShare(); }} title={t('workshop.shareToolRecordTip')}>
+            <Icon name="share" size={12} />
+          </button>
+          <button className="btn btn-sm btn-danger" onClick={(e) => { e.stopPropagation(); onDelete(); }} disabled={tool.isBuiltIn}>
+            <Icon name="trash" size={12} />
+          </button>
+        </div>
       </div>
     </div>
   );
