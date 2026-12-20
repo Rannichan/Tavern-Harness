@@ -604,7 +604,6 @@ function MessageBubble({
   skillCommands: string[];
 }) {
   const t = useT();
-  const providers = useStore((s) => s.providers);
   const pureMode = useStore((s) => s.settings?.pureMode === true);
   const turnStreaming = useStore((s) => s.streaming.sessionId === session.id);
   const contentMessage = executionMessages?.[executionMessages.length - 1] ?? msg;
@@ -690,7 +689,7 @@ function MessageBubble({
 
   return (
     <div
-      className={`msg-row fade-up ${streaming ? 'streaming' : ''}`}
+      className={`msg-row npc-row fade-up ${streaming ? 'streaming' : ''}`}
       data-loop={loopIndex ?? undefined}
       data-speaker={speakerKey ?? undefined}
       {...longPressProps}
@@ -699,7 +698,6 @@ function MessageBubble({
       <div className="msg-body">
         <div className="msg-head">
           <span className="msg-name">{speakerName}</span>
-          {contentMessage.modelUsed && !contentMessage.modelUsed.startsWith('scheduled:') && <span className="msg-model" title={contentMessage.modelUsed}>{displayModelName(providers, contentMessage.modelUsed)}</span>}
           <span className="msg-time">{fmtTime(contentMessage.timestamp)}</span>
         </div>
         {!pureMode && (executionMessages?.some((message) =>
@@ -1106,9 +1104,11 @@ function ToolCallCard({
       }}
     >
       <button className="tool-card-head" onClick={() => setOpen(!open)}>
-        <span className="tool-card-icon">
-          {executing ? <span className="spinner" style={{ width: 12, height: 12 }} /> : hasResult ? <Icon name={isError ? 'cancel' : 'check'} size={13} /> : '🔧'}
-        </span>
+        {!hasResult && (
+          <span className="tool-card-icon">
+            {executing ? <span className="spinner" style={{ width: 12, height: 12 }} /> : '🔧'}
+          </span>
+        )}
         <span className="tool-card-name">{t('chat.toolCall', { name: tc.name })}</span>
         <span className="collp-arrow" style={{ transform: open ? 'rotate(180deg)' : undefined }}>▾</span>
       </button>

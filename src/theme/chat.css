@@ -37,19 +37,6 @@
   letter-spacing: 0.4px;
   color: var(--text-secondary);
 }
-.msg-model {
-  font-size: var(--font-size-xs);
-  font-family: var(--font-family-mono);
-  color: var(--text-muted);
-  background: var(--surface-2);
-  border: 1px solid var(--border-soft);
-  padding: 1px 6px;
-  border-radius: 6px;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .msg-time {
   font-size: var(--font-size-xs);
   color: var(--text-muted);
@@ -312,7 +299,6 @@
 /* ---------- 思考与工具执行轨迹 ---------- */
 .execution-trace {
   margin: 1px 0;
-  border: 1px solid color-mix(in srgb, var(--border-soft) 72%, transparent);
   border-radius: 8px;
   background: color-mix(in srgb, var(--surface-2) 42%, transparent);
   overflow: hidden;
@@ -349,7 +335,11 @@
   flex-direction: column;
   gap: 8px;
   padding: 8px;
-  border-top: 1px solid color-mix(in srgb, var(--border-soft) 60%, transparent);
+}
+.execution-trace .tool-card,
+.execution-trace .tool-card-body,
+.execution-trace .tool-card-result-line {
+  border: 0;
 }
 .execution-trace-thinking {
   min-width: 0;
@@ -470,7 +460,7 @@
   font-family: var(--font-family-mono);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-medium);
-  color: var(--text-muted);
+  color: var(--text-success);
   background: transparent;
   word-break: break-all;
 }
@@ -479,7 +469,7 @@
   color: var(--text-success);
 }
 .tool-card-result-line.err {
-  color: var(--text-secondary);
+  color: var(--text-danger);
   background: transparent;
 }
 .tool-card-result-line.err > svg,
@@ -1526,6 +1516,59 @@
 
   .msg-row {
     gap: 8px;
+  }
+
+  .msg-row.npc-row {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 5px 8px;
+  }
+
+  .msg-row.npc-row > .avatar {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .msg-row.npc-row > .msg-body {
+    display: contents;
+  }
+
+  .msg-row.npc-row .msg-head {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .msg-row.npc-row .msg-body > :not(.msg-head) {
+    grid-column: 1 / -1;
+  }
+
+  .msg-row.user-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 32px;
+    gap: 5px 8px;
+  }
+
+  .msg-row.user-row > .avatar {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .msg-row.user-row > .msg-body {
+    display: contents;
+  }
+
+  .msg-row.user-row .msg-head {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+    justify-self: end;
+  }
+
+  .msg-row.user-row .msg-body > :not(.msg-head) {
+    grid-column: 1 / -1;
+    justify-self: end;
+    width: fit-content;
   }
 
   .msg-row:not(.user-row) .msg-body > .bubble,
