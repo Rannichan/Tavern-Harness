@@ -445,7 +445,10 @@ function SessionHeader({
     };
   }, []);
 
-  const mobileActionStyle = { '--visible-action-count': visibleMobileActionCount } as CSSProperties;
+  const mobileActionStyle = {
+    '--visible-action-count': visibleMobileActionCount,
+    '--mobile-action-slot-count': visibleMobileActionCount + (visibleMobileActionCount < 7 ? 1 : 0),
+  } as CSSProperties;
 
   return (
     <div ref={headerRef} className={`chat-header${session.mode === 'GROUP' ? ' chat-header-group' : ''}`}>
