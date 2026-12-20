@@ -134,6 +134,8 @@ export function ChatView({
   const mobileTopbarVisibleRef = useRef(true);
   const mobileTopbarTransitionUntilRef = useRef(0);
   const mobileScrollIntentUntilRef = useRef(0);
+  const linkedScrollFrameRef = useRef<number | null>(null);
+  const linkedScrollTimerRef = useRef<number | null>(null);
   const updateStreaming = useStore((s) => s.streaming.sessionId === session.id);
   const [skillCommands, setSkillCommands] = useState<string[]>([]);
 
@@ -271,6 +273,8 @@ export function ChatView({
   const isGroup = session.mode === 'GROUP';
   useEffect(() => () => {
     if (streamingScrollFrameRef.current != null) cancelAnimationFrame(streamingScrollFrameRef.current);
+    if (linkedScrollFrameRef.current != null) cancelAnimationFrame(linkedScrollFrameRef.current);
+    if (linkedScrollTimerRef.current != null) window.clearTimeout(linkedScrollTimerRef.current);
     if (chatColumnRef.current) chatColumnRef.current.style.paddingBottom = '';
   }, []);
   useLayoutEffect(() => {
@@ -439,18 +443,33 @@ export function ChatView({
       }
 
       const accumulated = mobileTopbarScrollDeltaRef.current;
-      const shouldShow = el.scrollTop <= 8;
-      const shouldHide = hasRecentUserIntent && el.scrollTop > 32 && accumulated >= 18;
+      const shouldShow = el.scrollTop <= 56;
+      const shouldHide = hasRecentUserIntent && el.scrollTop > 72 && accumulated >= 18;
       if (now >= mobileTopbarTransitionUntilRef.current
         && ((shouldShow && !mobileTopbarVisibleRef.current) || (shouldHide && mobileTopbarVisibleRef.current))) {
         mobileTopbarVisibleRef.current = shouldShow;
         mobileTopbarScrollDeltaRef.current = 0;
-        mobileTopbarTransitionUntilRef.current = now + 300;
+        mobileTopbarTransitionUntilRef.current = now + 260;
         onMobileTopbarVisibilityChange?.(shouldShow);
       }
     }
 
-    onChatScroll();
+    const scheduleLinkedScroll = () => {
+      if (linkedScrollFrameRef.current != null) return;
+      linkedScrollFrameRef.current = requestAnimationFrame(() => {
+        linkedScrollFrameRef.current = null;
+        onChatScroll();
+      });
+    };
+    const transitionDelay = mobileTopbarTransitionUntilRef.current - performance.now();
+    if (transitionDelay <= 0) {
+      scheduleLinkedScroll();
+    } else if (linkedScrollTimerRef.current == null) {
+      linkedScrollTimerRef.current = window.setTimeout(() => {
+        linkedScrollTimerRef.current = null;
+        scheduleLinkedScroll();
+      }, transitionDelay);
+    }
   };
 
   return (

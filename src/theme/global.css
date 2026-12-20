@@ -1981,22 +1981,26 @@ hr.sep {
 
   .main-area {
     width: 100%;
-    height: calc(100% - var(--mobile-topbar-h) - env(safe-area-inset-top));
+    height: calc(100% - env(safe-area-inset-top));
     min-height: 0;
-    margin-top: calc(var(--mobile-topbar-h) + env(safe-area-inset-top));
+    margin-top: env(safe-area-inset-top);
     border: 0;
     border-radius: 0;
     box-shadow: none;
-    transition: height 0.24s cubic-bezier(0.22, 1, 0.36, 1), margin-top 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .app-shell.mobile-topbar-hidden .main-area {
-    height: calc(100% - env(safe-area-inset-top));
-    margin-top: env(safe-area-inset-top);
+    overflow: hidden;
   }
 
   .chat-main-row {
     min-height: 0;
+  }
+
+  .app-shell:not(.mobile-topbar-hidden) .chat-header {
+    transform: translateY(var(--mobile-topbar-h));
+  }
+
+  .chat-header {
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
   }
 
   .mobile-topbar {
@@ -2014,6 +2018,7 @@ hr.sep {
     /* 与侧边栏 / 主区域统一为实色底，不再叠磨砂。 */
     background: var(--surface);
     transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+    will-change: transform;
   }
 
   .app-shell.mobile-topbar-hidden .mobile-topbar {
@@ -2239,14 +2244,14 @@ hr.sep {
 
   @media (prefers-reduced-motion: reduce) {
     .mobile-topbar,
-    .main-area,
+    .chat-header,
     .chat-actions {
       transition: none;
     }
   }
 
   .view-slot > .chat-main-row .chat-scroll {
-    padding-top: calc(14px + var(--chat-header-h, 60px) + var(--chat-header-offset, 8px));
+    padding-top: calc(14px + var(--mobile-topbar-h) + var(--chat-header-h, 60px) + var(--chat-header-offset, 8px));
   }
 
   .chat-col {

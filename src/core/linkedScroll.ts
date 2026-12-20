@@ -63,27 +63,30 @@ function scanRows(container: HTMLElement): ScanRow[] {
 }
 
 function rowsOf(container: HTMLElement, loop: number): ScanRow[] {
-  return scanRows(container).filter((r) => r.loop === loop);
+  return scanRows(container).filter((row) => row.loop === loop);
 }
 
-/** 某循环的内容跨度（首行顶 → 末行底），用于把滚动位置映射为 0..1 进度 */
-function spanOf(container: HTMLElement, loop: number): { firstTop: number; height: number } | null {
-  const rows = rowsOf(container, loop);
-  if (rows.length === 0) return null;
-  const firstTop = rows[0].off;
-  const lastBottom = rows[rows.length - 1].off + rows[rows.length - 1].h;
-  return { firstTop, height: Math.max(1, lastBottom - firstTop) };
+function spanOf(rows: ScanRow[], loop: number): { firstTop: number; height: number } | null {
+  let first: ScanRow | undefined;
+  let last: ScanRow | undefined;
+  for (const row of rows) {
+    if (row.loop !== loop) continue;
+    first ??= row;
+    last = row;
+  }
+  if (!first || !last) return null;
+  return { firstTop: first.off, height: Math.max(1, last.off + last.h - first.off) };
 }
 
 /** 光标（容器内绝对位置）所在循环 + 该循环内进度（0=顶，1=底） */
-function cursorLoopOf(container: HTMLElement, cursor: number): { loop: number; progress: number } {
+function cursorLoopOf(rows: ScanRow[], cursor: number): { loop: number; progress: number } {
   let loop = 0;
-  for (const r of scanRows(container)) {
-    if (cursor < r.off) break;
-    loop = r.loop;
-    if (cursor <= r.off + r.h) break;
+  for (const row of rows) {
+    if (cursor < row.off) break;
+    loop = row.loop;
+    if (cursor <= row.off + row.h) break;
   }
-  const span = spanOf(container, loop);
+  const span = spanOf(rows, loop);
   const progress = span ? clamp01((cursor - span.firstTop) / span.height) : 0;
   return { loop, progress };
 }
@@ -91,8 +94,8 @@ function cursorLoopOf(container: HTMLElement, cursor: number): { loop: number; p
 /** 把某循环滚动到窗口内指定进度：循环内 progress 处的内容对齐到视口中心。
  * 双向（对话→队列 / 队列→对话）用同一映射，保证来回一致；循环短于视口时
  * 目标可能为负 → 钳制到 0..max，不会反向跳顶。 */
-function targetForLoop(container: HTMLElement, loop: number, progress: number): number {
-  const span = spanOf(container, loop);
+function targetForLoop(container: HTMLElement, rows: ScanRow[], loop: number, progress: number): number {
+  const span = spanOf(rows, loop);
   if (!span) return container.scrollTop;
   const cursor = span.firstTop + progress * span.height;
   return clampScroll(container, cursor - container.clientHeight / 2);
@@ -194,9 +197,11 @@ function isQueueSuppressed(): boolean {
 export function onChatScroll(): void {
   if (!chatEl || !queueEl) return;
   if (isChatSuppressed() || performance.now() < queueUserControlUntil) return;
+  const chatRows = scanRows(chatEl);
+  const queueRows = scanRows(queueEl);
   const cursor = chatEl.scrollTop + chatEl.clientHeight / 2;
-  const { loop, progress } = cursorLoopOf(chatEl, cursor);
-  chaseScroll(queueEl, targetForLoop(queueEl, loop, progress));
+  const { loop, progress } = cursorLoopOf(chatRows, cursor);
+  chaseScroll(queueEl, targetForLoop(queueEl, queueRows, loop, progress));
 }
 
 /** 用户开始操作队列时，立即停止可能把队列拉回原位的程序化滚动。 */
@@ -212,9 +217,11 @@ export function onQueueScroll(): void {
   if (!chatEl || !queueEl) return;
   if (isQueueSuppressed()) return;
   queueUserControlUntil = performance.now() + 600;
+  const queueRows = scanRows(queueEl);
+  const chatRows = scanRows(chatEl);
   const cursor = queueEl.scrollTop + queueEl.clientHeight / 2;
-  const { loop, progress } = cursorLoopOf(queueEl, cursor);
-  chaseScroll(chatEl, targetForLoop(chatEl, loop, progress));
+  const { loop, progress } = cursorLoopOf(queueRows, cursor);
+  chaseScroll(chatEl, targetForLoop(chatEl, chatRows, loop, progress));
 }
 
 /**
@@ -232,5 +239,5 @@ export function scrollChatTo(loop: number, speakerKey: string | null): void {
 /** 队列面板：新循环加入时平滑滚动到当前循环（底部对齐，整组可见） */
 export function scrollQueueToLoop(loop: number): void {
   if (!queueEl) return;
-  animateTo(queueEl, targetForLoop(queueEl, loop, 1), 280);
+  animateTo(queueEl, targetForLoop(queueEl, scanRows(queueEl), loop, 1), 280);
 }
