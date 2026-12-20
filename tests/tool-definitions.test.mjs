@@ -8,7 +8,7 @@ test('run_shell_script states the workspace-only filesystem boundary', () => {
   assert.match(description, /\$WORKSPACE is the persistent workspace root/);
   assert.match(description, /\$TMPDIR is a writable temporary directory for this execution/);
   assert.match(description, /\$SKILLS_DIR contains mounted read-only Skills/);
-  assert.match(description, /Every filesystem path must start with one of these variables/);
+  assert.match(description, /Absolute paths starting with one of these variables, or workspace-relative paths that remain within the allowed roots, are accepted/);
   assert.match(description, /Unsupported: parameter expansion other than these documented variables, variable assignments/);
 });
 
@@ -22,6 +22,7 @@ test('create_tool shell execution states the sandbox path variables', () => {
     assert.match(description, /\$WORKSPACE/);
     assert.match(description, /\$TMPDIR/);
     assert.doesNotMatch(description, /\$SKILLS_DIR/);
+    assert.match(description, /Absolute paths starting with one of these variables, or workspace-relative paths that remain within the allowed roots, are accepted/);
     assert.match(description, /Unsupported: parameter expansion other than these documented variables, variable assignments/);
   }
 });
