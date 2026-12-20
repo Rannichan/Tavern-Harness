@@ -40,7 +40,8 @@
               "修复显式引用 Skill 时引用丢失以及未创建任务的问题",
               "修复启动时临时工具插件名称未迁移的问题",
               "修复移动端会话操作对齐、顶栏过渡、标题截断渐隐以及工坊滚动异常",
-              "修复 Skill 卡片展示与标准元数据解析问题"
+              "修复 Skill 卡片展示与标准元数据解析问题",
+              "修复桌面版打包缺少 Skill 服务端模块导致持久化服务启动失败的问题"
             ]
           },
           {
@@ -85,7 +86,8 @@
               "Fixed lost explicit Skill references and missing task creation when referencing Skills",
               "Fixed interim tool plugin names not being migrated at startup",
               "Fixed mobile session action alignment, topbar transitions, truncated title fading, and unwanted workshop scrolling",
-              "Fixed Skill card rendering and standard metadata parsing"
+              "Fixed Skill card rendering and standard metadata parsing",
+              "Fixed desktop builds missing Skill server modules and failing to start the persistence service"
             ]
           },
           {

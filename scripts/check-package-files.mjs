@@ -19,16 +19,25 @@ const toPosix = (path) => path.split(sep).join('/');
 // npm 总会带上这些文件，不受 files 限制
 const ALWAYS_PUBLISHED = new Set(['package.json', 'README.md', 'README.zh.md', 'LICENSE', 'LICENSE.md']);
 
-function isPublished(relPath) {
+function matchesFilesList(files, relPath) {
   const path = toPosix(relPath);
-  if (ALWAYS_PUBLISHED.has(path)) return true;
-  return (pkg.files ?? []).some((entry) => {
+  return (files ?? []).some((entry) => {
     const clean = toPosix(entry).replace(/^\.\//, '').replace(/\/$/, '');
     if (!clean) return false;
     // 目前 files 没有使用 glob；真出现时退化为前缀匹配，宁可少报也不误报
     if (clean.includes('*')) return path.startsWith(clean.split('*')[0]);
     return path === clean || path.startsWith(`${clean}/`);
   });
+}
+
+function isPublished(relPath) {
+  const path = toPosix(relPath);
+  if (ALWAYS_PUBLISHED.has(path)) return true;
+  return matchesFilesList(pkg.files, path);
+}
+
+function isPackagedInDesktop(relPath) {
+  return matchesFilesList(pkg.build?.files, relPath);
 }
 
 function walk(dir) {
@@ -94,42 +103,67 @@ if (existsSync(join(ROOT, 'src'))) {
 }
 
 const errors = [];
-const visited = new Set();
+const desktopErrors = [];
+const desktopRoots = new Set([
+  'electron/main.mjs',
+  'vite.config.ts',
+  ...readdirSync(ROOT).filter((name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs')),
+]);
 
-function checkFile(relPath) {
-  if (visited.has(relPath)) return;
-  visited.add(relPath);
+function checkReferences(seedRoots, isIncluded, reportError) {
+  const visited = new Set();
 
-  if (!isPublished(relPath)) {
-    errors.push(`${relPath} 被运行时文件引用，但不在 package.json 的 files 列表里`);
-    return;
-  }
-  if (!/\.(ts|tsx|js|jsx|mjs)$/.test(relPath)) return;
+  function checkFile(relPath) {
+    if (visited.has(relPath)) return;
+    visited.add(relPath);
 
-  const code = readFileSync(join(ROOT, relPath), 'utf8');
-  for (const specifier of extractSpecifiers(code)) {
-    if (!specifier.startsWith('.')) continue;
-    const target = resolveSpecifier(relPath, specifier);
-    if (!target) {
-      errors.push(`${relPath} 的相对导入无法解析：${specifier}`);
-      continue;
+    if (!isIncluded(relPath)) {
+      reportError(`${relPath} 被运行时文件引用，但不在白名单里`);
+      return;
     }
-    if (!isPublished(target)) {
-      errors.push(`${relPath} 导入了 ${target}，但 ${target} 不会被打进 npm 包`);
-      continue;
+    if (!/\.(ts|tsx|js|jsx|mjs)$/.test(relPath)) return;
+
+    const code = readFileSync(join(ROOT, relPath), 'utf8');
+    for (const specifier of extractSpecifiers(code)) {
+      if (!specifier.startsWith('.')) continue;
+      const target = resolveSpecifier(relPath, specifier);
+      if (!target) {
+        reportError(`${relPath} 的相对导入无法解析：${specifier}`);
+        continue;
+      }
+      if (!isIncluded(target)) {
+        reportError(`${relPath} 导入了 ${target}，但 ${target} 不会被打进发布包`);
+        continue;
+      }
+      checkFile(target);
     }
-    checkFile(target);
   }
+
+  for (const root of seedRoots) checkFile(root);
+  return visited;
 }
 
-for (const root of roots) checkFile(root);
+const visited = checkReferences(roots, isPublished, (message) => {
+  errors.push(message.replace('不在白名单里', '不在 package.json 的 files 列表里'));
+});
+checkReferences(desktopRoots, isPackagedInDesktop, (message) => {
+  desktopErrors.push(message.replace('不在白名单里', '不在 package.json 的 build.files 列表里'));
+});
 
-if (errors.length > 0) {
-  console.error('npm 发布内容校验失败：');
-  for (const error of errors) console.error(`  - ${error}`);
-  console.error('请把缺失的运行时文件加入 package.json 的 "files"，再重新打包。');
+if (errors.length > 0 || desktopErrors.length > 0) {
+  if (errors.length > 0) {
+    console.error('npm 发布内容校验失败：');
+    for (const error of errors) console.error(`  - ${error}`);
+    console.error('请把缺失的运行时文件加入 package.json 的 "files"，再重新打包。');
+  }
+  if (desktopErrors.length > 0) {
+    console.error('桌面端打包内容校验失败：');
+    for (const error of desktopErrors) console.error(`  - ${error}`);
+    console.error('请把缺失的运行时文件加入 package.json 的 "build.files"，再重新打包。');
+  }
   process.exit(1);
 }
 
 const entryCount = [...visited].filter((file) => extname(file) !== '').length;
 console.log(`npm 发布内容校验通过：${entryCount} 个运行时文件都在 files 白名单内。`);
+console.log('桌面端打包内容校验通过：Electron 入口与服务端相对导入都在 build.files 白名单内。');

@@ -97,6 +97,7 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
+      "server/**/*",
       "src/**/*",
       "public/**/*",
       "index.html",
