@@ -1,0 +1,7 @@
+{
+  "name": "tavern-harness-android-runtime-probe",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Capacitor Node.js plugin runtime spike for Tavern Harness",
+  "main": "index.js"
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Tavern Harness</string>
+    <string name="title_activity_main">Tavern Harness</string>
+    <string name="package_name">com.rannichan.tavernharness</string>
+    <string name="custom_url_scheme">com.rannichan.tavernharness</string>
+</resources>
