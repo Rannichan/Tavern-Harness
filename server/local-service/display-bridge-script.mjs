@@ -1,5 +1,4 @@
 export const DISPLAY_SUBMIT_TIMEOUT_MS = 10000;
-
 export const TAVERN_DISPLAY_BRIDGE_SCRIPT = `<script data-tavern-display-bridge>
 (() => {
   const REQUEST_TYPE = 'tavern-harness:submit-user-message';
@@ -41,12 +40,12 @@ export const TAVERN_DISPLAY_BRIDGE_SCRIPT = `<script data-tavern-display-bridge>
   });
 })();
 </script>`;
-
-export function injectTavernDisplayBridge(html: string): string {
-  if (html.includes('data-tavern-display-bridge')) return html;
-  const headEnd = html.search(/<\/head\s*>/i);
-  if (headEnd >= 0) {
-    return `${html.slice(0, headEnd)}${TAVERN_DISPLAY_BRIDGE_SCRIPT}${html.slice(headEnd)}`;
-  }
-  return `${TAVERN_DISPLAY_BRIDGE_SCRIPT}${html}`;
+export function injectTavernDisplayBridge(html) {
+    if (html.includes('data-tavern-display-bridge'))
+        return html;
+    const headEnd = html.search(/<\/head\s*>/i);
+    if (headEnd >= 0) {
+        return `${html.slice(0, headEnd)}${TAVERN_DISPLAY_BRIDGE_SCRIPT}${html.slice(headEnd)}`;
+    }
+    return `${TAVERN_DISPLAY_BRIDGE_SCRIPT}${html}`;
 }

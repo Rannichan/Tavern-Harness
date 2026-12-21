@@ -9,7 +9,7 @@ import {
   proxyRequestHeaders,
   proxyResponseHeaders,
   validatePinnedAddresses,
-} from '../src/core/proxyPolicy.ts';
+} from '../server/local-service/proxy-policy.mjs';
 
 /** 起一个回显请求头的目标服务，模拟用户自己的推理服务。 */
 async function startTarget(host) {

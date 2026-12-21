@@ -6,7 +6,7 @@ import {
   evaluateBoundary,
   parseAllowedHosts,
   previewCorsHeaders,
-} from '../src/core/apiBoundary.ts';
+} from '../server/local-service/api-boundary.mjs';
 
 const DEFAULT_OPTIONS = { allowedHosts: [] };
 

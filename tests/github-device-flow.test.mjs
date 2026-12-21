@@ -7,7 +7,7 @@ import {
   normalizeDeviceCodeGrant,
   normalizeDeviceTokenResult,
   parseDeviceCodePayload,
-} from '../src/core/githubDeviceFlow.ts';
+} from '../server/local-service/github-device-flow.mjs';
 
 const DEVICE_CODE = '2f4fb50a64420e10b84ccc4b70938031d08b15fc';
 

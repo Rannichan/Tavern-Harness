@@ -10,7 +10,8 @@
   },
   "files": [
     "bin",
-    "server/skills",
+    "server",
+    "dist",
     "src",
     "public",
     "index.html",
@@ -46,7 +47,7 @@
     "desktop:icon": "bash scripts/build-macos-icon.sh",
     "desktop:pack": "npm run build && npm run desktop:icon && electron-builder --mac dir",
     "desktop:dist": "npm run build && npm run desktop:icon && electron-builder --mac dmg",
-    "preview": "vite preview",
+    "preview": "node server/local-server.mjs",
     "test:preview-persistence": "node tests/preview-persistence.test.mjs",
     "changelog:new": "node scripts/changelog.mjs new",
     "changelog:build": "node scripts/changelog.mjs build",
@@ -63,7 +64,6 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "@vitejs/plugin-react": "^4.7.0",
     "dexie": "^4.0.8",
     "dompurify": "^3.4.15",
     "katex": "^0.16.11",
@@ -71,17 +71,18 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "qrcode.react": "^4.2.0",
-    "vite": "^5.4.21",
     "zustand": "^4.5.5"
   },
   "devDependencies": {
     "@types/katex": "^0.16.7",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
     "electron": "^39.2.4",
     "electron-builder": "^26.0.12",
     "fake-indexeddb": "^6.2.5",
-    "typescript": "^5.5.4"
+    "typescript": "^5.5.4",
+    "vite": "^5.4.21"
   },
   "build": {
     "appId": "com.rannichan.tavern-harness",

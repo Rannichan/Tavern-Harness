@@ -7,7 +7,7 @@ import {
   normalizeDeviceTokenResult,
   type DeviceCodeGrant,
   type DeviceTokenResult,
-} from './githubDeviceFlow.ts';
+} from '../../server/local-service/github-device-flow.mjs';
 
 // ============================================================
 // GitHub 点亮星星解锁记录

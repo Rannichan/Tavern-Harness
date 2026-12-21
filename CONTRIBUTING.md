@@ -21,6 +21,8 @@ npm run dev
 
 The development server defaults to port 5173 and selects another available port when necessary.
 
+`npm run dev` runs Vite with a thin adapter (`server/local-service/vite-plugin.mjs`). `npm run build && npm run preview` starts the standalone Node server (`server/local-server.mjs`), which serves `dist/` and the same `/api*` endpoints; the `npx` CLI and the Electron app use that same standalone entry. Backend middlewares, proxy rules and child-process supervision live in `server/local-service/` and are shared by both paths.
+
 ## Branch and Pull Request Workflow
 
 `main` is the stable branch. Do not push directly to it.

@@ -3,7 +3,7 @@ import { Icon, Modal } from './shared';
 import { useT } from '../core/i18n';
 import { useStore } from '../store/store';
 import { copyText } from '../core/clipboard';
-import type { DeviceCodeGrant } from '../core/githubDeviceFlow';
+import type { DeviceCodeGrant } from '../../server/local-service/github-device-flow.mjs';
 import {
   GITHUB_REPO_URL,
   GithubApiError,
