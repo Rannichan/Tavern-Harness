@@ -48,6 +48,8 @@
     "desktop:pack": "npm run build && npm run desktop:icon && electron-builder --mac dir",
     "desktop:dist": "npm run build && npm run desktop:icon && electron-builder --mac dmg",
     "preview": "node server/local-server.mjs",
+    "android:runtime": "node scripts/build-android-runtime.mjs",
+    "android:sync": "npm run build && node scripts/build-android-runtime.mjs && cap sync android",
     "test:preview-persistence": "node tests/preview-persistence.test.mjs",
     "changelog:new": "node scripts/changelog.mjs new",
     "changelog:build": "node scripts/changelog.mjs build",

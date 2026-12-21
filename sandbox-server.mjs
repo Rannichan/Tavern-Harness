@@ -81,7 +81,8 @@ export async function startSandboxServer(options = {}) {
     return null;
   }
   const GIT_USR_BIN = findGitUsrBin();
-  const SANDBOX_ENV_ROOT = mkdtempSync(join(tmpdir(), 'tavern-harness-env-'));
+  // Android 的嵌入 Node 里 os.tmpdir() 可能返回不可写的 /tmp，优先使用插件设置的 TMPDIR。
+  const SANDBOX_ENV_ROOT = mkdtempSync(join(env.TMPDIR || tmpdir(), 'tavern-harness-env-'));
   const SANDBOX_HOME = join(SANDBOX_ENV_ROOT, 'home');
   const SANDBOX_TMP = join(SANDBOX_ENV_ROOT, 'tmp');
   mkdirSync(SANDBOX_HOME, { recursive: true });

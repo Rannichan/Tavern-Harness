@@ -5,27 +5,45 @@ import type { CapacitorConfig } from '@capacitor/cli';
 /**
  * Capacitor Android 壳配置。
  *
- * 常规构建：webDir = dist（Vite 输出），Node 项目在 dist/nodejs。
- * 运行时探针：设置 TAVERN_CAPACITOR_WEB_DIR=android-probe/web，只装探针页面与
- * Node 探针项目；设置 TAVERN_CAPACITOR_SERVER_URL=http://127.0.0.1:8765 时测试
- * `server.url` 指向 Node 本地 HTTP 服务的路径（errorPath 先显示本地引导页）。
+ * 默认（真实应用）：`npm run android:sync` 先用 vite build + 组装 dist/nodejs，
+ * 插件以 auto 启动 Node；WebView 初始加载 server.url，失败时显示 errorPath
+ * （本地 origin 的 android-bootstrap.html），等 Node 的 /health 就绪后跳转到
+ * Node 提供的同一份 dist 与 /api*。
+ *
+ * 运行时探针：设置 TAVERN_CAPACITOR_WEB_DIR=android-probe/web 时只装探针
+ * （manual 启动；再设 TAVERN_CAPACITOR_SERVER_URL 可测 server.url 探针形态）。
  */
 const probeWebDir = process.env.TAVERN_CAPACITOR_WEB_DIR;
 const probeServerUrl = process.env.TAVERN_CAPACITOR_SERVER_URL;
+const probeMode = Boolean(probeWebDir);
+
+const server: NonNullable<CapacitorConfig['server']> = {
+  cleartext: true,
+  allowNavigation: ['127.0.0.1'],
+};
+let startMode: 'manual' | 'auto' = 'auto';
+
+if (probeMode) {
+  if (probeServerUrl) {
+    server.url = probeServerUrl;
+    server.errorPath = 'bootstrap.html';
+  } else {
+    startMode = 'manual';
+  }
+} else {
+  server.url = 'http://127.0.0.1:8765';
+  server.errorPath = 'android-bootstrap.html';
+}
 
 const config: CapacitorConfig = {
   appId: 'com.rannichan.tavernharness',
   appName: 'Tavern Harness',
   webDir: probeWebDir || 'dist',
-  server: {
-    cleartext: true,
-    allowNavigation: ['127.0.0.1'],
-    ...(probeServerUrl ? { url: probeServerUrl, errorPath: 'bootstrap.html' } : {}),
-  },
+  server,
   plugins: {
     Nodejs: {
       nodeDir: 'nodejs',
-      startMode: probeServerUrl ? 'auto' : 'manual',
+      startMode,
     },
   },
 };

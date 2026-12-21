@@ -1,0 +1,80 @@
+# Android MVP 纵向切片（第 4 步）
+
+在探针 GO（见 [android-runtime-spike.md](android-runtime-spike.md)）与
+in-process 运行时（见 [android-in-process-runtime.md](android-in-process-runtime.md)）
+之后，把真实应用接到 Android：
+
+- `android-node/index.js`：插件入口。`require('bridge')` → 用
+  `app.datadir()` 下的 `tavern-harness/`（SQLite、skills）与
+  `tavern-harness-workspace/`（sandbox 工作区）设置环境变量 →
+  `startLocalServer({ runtime: 'in-process', platform: 'android' })`。
+- `scripts/build-android-runtime.mjs`：`vite build` 之后把
+  `server/`、`persistence-server.mjs`、`sandbox-server.mjs`、`voice-server.mjs`
+  与前端 `dist`（`web/`）装进 `dist/nodejs/`。入口脚本是 CommonJS
+  （`package.json` 没有 `"type": "module"`），server 仍是 ESM。
+- `public/android-bootstrap.html`：`capacitor.config.ts` 的默认配置是
+  `server.url = http://127.0.0.1:8765`、`errorPath = android-bootstrap.html`、
+  `Nodejs.startMode = 'auto'`。Node 还没 listen 时 WebView 加载本地 errorPath 页，
+  它轮询 `http://127.0.0.1:8765/health`（`no-cors` 探活）后 `location.replace`
+  到 Node 的 origin。
+- 构建命令：
+
+  ```bash
+  npm run android:sync     # vite build + 组装 dist/nodejs + cap sync android
+  (cd android && ./gradlew :app:assembleDebug)
+  adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+  adb shell am start -n com.rannichan.tavernharness/.MainActivity
+  ```
+
+  `android:sync` 之后 `android/app/src/main/assets/public/` 含
+  `index.html`、`android-bootstrap.html`、`nodejs/{index.js,package.json,server,web,...}`。
+  探针模式仍可用 `TAVERN_CAPACITOR_WEB_DIR=android-probe/web` 复现。
+
+## 在 API 37 ATD 模拟器上验证过的内容
+
+环境：`android-37.0 aosp_atd arm64-v8a` 模拟器（4 KB 页，userdebug），debug APK。
+验证方式：adb logcat + `run-as` 读文件/拉 SQLite + `adb forward 9222` 后通过
+Chrome DevTools Protocol 在 WebView 里执行 JS（`screencap` 在这台无窗口模拟器
+上全黑，不能用；DOM/状态通过 CDP 读取）。
+
+| 项 | 验证 | 结果 |
+| --- | --- | --- |
+| 启动 | 安装、force-stop 后 `am start -W` | `TotalTime ≈ 1.1 s`；Node 日志 `[tavern-android] local service ready at http://127.0.0.1:8765/`；WebView URL `http://127.0.0.1:8765/`、title `Tavern Harness`；DOM 渲染出 Chat 页 |
+| Provider 设置 | CDP 点 Settings → Add Provider，填 Name / Base URL / API Key，点 Test | 页面出现 `MODELS: mock-gpt`（mock `/v1/models` 收到 Bearer key） |
+| Provider 持久化 | 点 Save，`/api-v3/records/list`（collection `providers`）与设备上的 SQLite 文件 | `providers|1|{"name":"Mock Tavern",...}`；force-stop 重启后仍在（Settings 里可见） |
+| 聊天 | 建会话 “Android Smoke”（Tavern Keeper），发 “Hello Tavern Keeper, this is Android!” | mock `/v1/chat/completions` 收到 streaming 请求，页面渲染回复 “Hello from the mock tavern! The Android runtime works.”，耗时 170ms |
+| 纯 JS 工具 | mock 返回 `roll_dice`（2d6+1）tool_call → App 执行 → 第二轮请求带 `role: tool` 结果 | 页面出现 `Tool result received: 2d6+1: [1, 1] +1] = 3`；第二轮请求 tools 仍为 24 个 |
+| 文件工具 | WebView 同源 `POST /api-v2/file_write` / `file_read` / `file_list` | 都是 200；文件读回一致，`file_list` 列出 `android-check.html` |
+| 文件预览 | `GET /api-v2/preview/1/android-check.html` | 200 `text/html; charset=utf-8`，响应注入了 `tavern-display-bridge` 脚本 |
+| 工具/文件落盘 | 设备 `files/tavern-harness-workspace/...` | sandbox 工作区位于 app 持久目录；每启动不丢 |
+
+（Provider 测试用 mock OpenAI 服务；因为本次 ATD 模拟器里 `10.0.2.2:8799` 的 TCP
+不通（ICMP 可通），用 `adb reverse tcp:8799 tcp:8799` 把宿主 mock 映射到设备的
+`127.0.0.1:8799`，所以 Base URL 是 `http://127.0.0.1:8799/v1`。这是测试环境
+细节，产品应支持真实可达的局域网/公网 Provider。）
+
+## 本轮踩到并修掉的 Android 兼容问题
+
+- **`os.tmpdir()` 在嵌入 Node 里返回 `/tmp`（不可写）**：sandbox-server
+  启动时 `mkdtempSync(join(tmpdir(), ...))` 抛 `EACCES`，`/api-v2/file_*` 全部
+  503。改为 `env.TMPDIR || tmpdir()`（插件的 `TMPDIR` 是应用 cache 目录）。
+  普通 Node 行为不变。
+- **force-stop 后写锁残留**：force-stop 不会执行 `close()`，SQLite 里的
+  `write_lock` 还留着；下次启动 App 显示 “In use elsewhere / Click to take
+  control”。点一次即可继续（本次已验证 Provider/会话数据不受影响）。
+  这是生命周期/保活阶段要处理的项（心跳超时、启动清理或 UI 引导）。
+- **`screencap` 全黑**：无窗口 + `-gpu swiftshader_indirect` 模拟器的截图
+  问题，非应用问题；用 CDP 读 DOM 验证（CDP `Page.captureScreenshot` 也挂起）。
+
+## 尚未做 / 后续
+
+- 生命周期与保活：App 进程被杀/重启后的单实例 Node 语义、写锁过期、前后台
+  pause/resume、Android 后台限制。
+- SAF 文件导入/导出（当前 Import 仍是浏览器文件选择器路径，未在 Android 上验证）。
+- cleartext 收窄：现在 `server.cleartext: true` 让
+  `network_security_config.xml` 全局允许明文；应只允许 127.0.0.1（或必要的
+  localhost）。
+- Android 权限（存储/通知等）、应用图标/启动图、签名与 CI 构建、真机与
+  16 KB 页镜像回归。
+- 使用真实 Provider 的端到端聊天（本轮用 mock；未验证真实网络/流式长响应）。
+- 浅色主题路径的可视截图验证（本轮是 DOM 级验证，没有可视截图）。

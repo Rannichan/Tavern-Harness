@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tavern Harness · 启动中</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #101418; color: #edf2f7; }
+      main { padding: 24px; text-align: center; }
+      h1 { margin: 0 0 12px; font-size: 20px; font-weight: 600; }
+      p { margin: 0; color: #9fb0c2; font-size: 14px; line-height: 1.6; }
+      #detail { margin-top: 16px; font-size: 12px; color: #6f8294; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Tavern Harness</h1>
+      <p id="status">正在启动本地服务…</p>
+      <p id="detail"></p>
+    </main>
+    <script>
+      // server.url 指向 http://127.0.0.1:8765。Node 还没 listen 时 Capacitor 会加载
+      // errorPath 指向的本页（本地 origin）；等 Node 的 HTTP 服务就绪后再导航过去。
+      (() => {
+        const TARGET = 'http://127.0.0.1:8765/';
+        const HEALTH = TARGET + 'health';
+        const started = Date.now();
+        const detail = document.getElementById('detail');
+        let navigated = false;
+
+        const go = () => {
+          if (navigated) return;
+          navigated = true;
+          location.replace(TARGET);
+        };
+
+        try {
+          const cap = window.Capacitor;
+          const Nodejs = cap && cap.Plugins && cap.Plugins.Nodejs;
+          if (Nodejs) {
+            Nodejs.addListener('message', (event) => {
+              if (event.eventName === 'tavern:startup-error') {
+                const message = event.args && event.args[0] && event.args[0].message;
+                detail.textContent = '本地服务启动失败：' + (message || '未知错误');
+              }
+            });
+          }
+        } catch (error) {
+          detail.textContent = String(error);
+        }
+
+        const check = async () => {
+          if (navigated) return;
+          try {
+            // 本地 origin (https://localhost) 到 127.0.0.1 的 no-cors 请求只用于探活：
+            // 不接受 CORS 响应，但连接成功就 resolve（探针已验证）。
+            await fetch(HEALTH, { mode: 'no-cors', cache: 'no-store' });
+            detail.textContent = '服务已就绪（' + Math.round(Date.now() - started) + ' ms）';
+            go();
+          } catch {
+            /* Node 还没 listen，继续等 */
+          }
+        };
+
+        setInterval(check, 250);
+        void check();
+
+        setTimeout(() => {
+          if (!navigated && !detail.textContent) {
+            detail.textContent = '启动时间较长… 如果一直停在这里，请查看 logcat 里的 NodejsPlugin 日志。';
+          }
+        }, 15000);
+      })();
+    </script>
+  </body>
+</html>
