@@ -70,6 +70,8 @@ function listenOnce(server, port, host) {
  * @param {boolean} [options.strictPort] 端口被占用时直接报错，不顺延
  * @param {string} [options.serveDir] 前端静态文件目录，默认 <root>/dist
  * @param {string} [options.version] 应用版本号，默认读 <root>/package.json
+ * @param {'child-process' | 'in-process'} [options.runtime] 服务运行方式，默认 child-process
+ * @param {NodeJS.Platform} [options.platform] 运行平台（测试可模拟 android）
  */
 export async function startLocalServer({
   root = defaultProjectRoot,
@@ -78,6 +80,8 @@ export async function startLocalServer({
   strictPort = false,
   serveDir = join(root, 'dist'),
   version,
+  runtime = 'child-process',
+  platform = process.platform,
 } = {}) {
   const projectRoot = resolve(root);
   process.env.TAVERN_HARNESS_PROJECT_DIR ||= process.cwd();
@@ -87,6 +91,8 @@ export async function startLocalServer({
     projectRoot,
     version: appVersion,
     allowedHosts: parseAllowedHosts(process.env.TAVERN_ALLOWED_HOSTS),
+    runtime,
+    platform,
   });
   const stack = [...service.middlewares, createStaticMiddleware(serveDir)];
 

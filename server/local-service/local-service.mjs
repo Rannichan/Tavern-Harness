@@ -21,10 +21,19 @@ import { createSandboxProxy } from './sandbox-proxy.mjs';
  * @param {string} options.version 应用版本号（GitHub 代理的 User-Agent 使用）
  * @param {readonly string[]} [options.allowedHosts] TAVERN_ALLOWED_HOSTS 解析结果
  * @param {NodeJS.ProcessEnv} [options.env] 服务子进程的环境变量来源
+ * @param {'child-process' | 'in-process'} [options.runtime] 服务运行方式，默认 child-process
+ * @param {NodeJS.Platform} [options.platform] 运行平台（测试可模拟 android）
  */
-export function createLocalService({ projectRoot, version, allowedHosts = [], env = process.env }) {
-  const persistence = createPersistenceProxy({ projectRoot, env });
-  const sandbox = createSandboxProxy({ projectRoot, env });
+export function createLocalService({
+  projectRoot,
+  version,
+  allowedHosts = [],
+  env = process.env,
+  runtime = 'child-process',
+  platform = process.platform,
+}) {
+  const persistence = createPersistenceProxy({ projectRoot, env, runtime, platform });
+  const sandbox = createSandboxProxy({ projectRoot, env, runtime, platform });
   let closePromise = null;
   const middlewares = [
     createApiBoundary({ allowedHosts }),

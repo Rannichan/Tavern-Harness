@@ -12,10 +12,18 @@ import net from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { stopChildProcess, trackChildProcess } from './child-processes.mjs';
 
-export function createPersistenceProxy({ projectRoot, env = process.env }) {
+export function createPersistenceProxy({
+  projectRoot,
+  env = process.env,
+  runtime = 'child-process',
+  platform = process.platform,
+}) {
   let persistenceChild = null;
+  let inProcessService = null;
+  let inProcessPort = null;
   let starting = null;
   let childPort = null;
   let closed = false;
@@ -59,8 +67,14 @@ export function createPersistenceProxy({ projectRoot, env = process.env }) {
     request.end();
   });
 
-  /** 停止当前子进程；返回的 Promise 在子进程真正退出（或强制结束）后完成。 */
+  /** 停止当前实例：child-process 等子进程退出，in-process 关闭同进程服务。 */
   const stop = () => {
+    if (runtime === 'in-process') {
+      const service = inProcessService;
+      inProcessService = null;
+      inProcessPort = null;
+      return service ? Promise.resolve(service.close()).catch(() => {}) : Promise.resolve();
+    }
     const child = persistenceChild;
     persistenceChild = null;
     childPort = null;
@@ -73,9 +87,37 @@ export function createPersistenceProxy({ projectRoot, env = process.env }) {
 
   const ensurePersistence = async () => {
     if (closed) return null;
+    if (runtime === 'in-process' && inProcessPort != null) return inProcessPort;
     if (starting) return starting;
     starting = (async () => {
       if (closed) return null;
+      if (runtime === 'in-process') {
+        let service;
+        try {
+          // 动态导入：child-process 模式（以及 Vite dev）不加载 node:sqlite。
+          // 运行时用 projectRoot 拼绝对 file URL：Vite 配置打包器无法静态解析，
+          // 也不会受配置临时文件所在目录影响。
+          const { startPersistenceServer } = await import(
+            pathToFileURL(join(projectRoot, 'persistence-server.mjs')).href
+          );
+          service = await startPersistenceServer({
+            port: 0,
+            env: { ...env, PERSISTENCE_SERVICE_TOKEN: serviceToken, NODE_NO_WARNINGS: '1' },
+            serviceToken,
+            platform,
+          });
+        } catch (error) {
+          console.error('[persistence-proxy] failed to start in-process persistence service:', error instanceof Error ? error.message : error);
+          return null;
+        }
+        if (closed) {
+          await service.close().catch(() => {});
+          return null;
+        }
+        inProcessService = service;
+        inProcessPort = service.port;
+        return service.port;
+      }
       // 已经由本服务实例拉起的子进程无需在每个请求前探活：服务忙于压缩或读取长会话时，
       // 400 ms 健康检查会误判它已离线，导致刷新后会话请求收到伪 503。
       if (persistenceChild && childPort != null && persistenceChild.exitCode == null) return childPort;
@@ -175,7 +217,7 @@ export function createPersistenceProxy({ projectRoot, env = process.env }) {
       proxyReq.once('error', (error) => {
         // 只丢弃引用而不结束子进程会留下僵尸：它仍在监听，却再也没人跟踪，
         // 每次误判都会再拉起一个，最终把端口段占满。连接被拒才说明端口真的失效。
-        if (childPort === port && error.code === 'ECONNREFUSED') stop();
+        if ((childPort === port || inProcessPort === port) && error.code === 'ECONNREFUSED') stop();
         res.writeHead(502, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: false, message: `Persistence proxy error: ${error.message}` }));
       });
