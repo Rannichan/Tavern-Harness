@@ -47,7 +47,9 @@ test('Android Actions workflow builds on push with the required toolchain and op
   assert.match(workflow, /push:\s*\n\s+branches:/);
   assert.match(workflow, /node-version:\s*24/);
   assert.match(workflow, /java-version:\s*21/);
-  assert.match(workflow, /platforms;android-37\.0/);
+  assert.match(workflow, /platforms\/android-37\.0/);
+  assert.match(workflow, /Verify preinstalled Android SDK/);
+  assert.doesNotMatch(workflow, /android-actions\/setup-android/);
   assert.match(workflow, /assembleDebug/);
   assert.match(workflow, /assembleRelease/);
   assert.match(workflow, /ANDROID_KEYSTORE_BASE64/);

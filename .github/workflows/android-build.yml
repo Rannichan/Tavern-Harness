@@ -44,11 +44,21 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform
-        run: sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0"
+      - name: Verify preinstalled Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [[ -z "$sdk_root" ]]; then
+            echo "Android SDK root is not set" >&2
+            exit 1
+          fi
+          test -d "$sdk_root/platforms/android-37.0"
+          test -x "$sdk_root/build-tools/36.0.0/aapt"
+          test -x "$sdk_root/build-tools/36.0.0/apksigner"
+          echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          echo "Using preinstalled Android SDK at $sdk_root"
 
       - name: Install dependencies
         run: npm ci
@@ -114,11 +124,21 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform
-        run: sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0"
+      - name: Verify preinstalled Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [[ -z "$sdk_root" ]]; then
+            echo "Android SDK root is not set" >&2
+            exit 1
+          fi
+          test -d "$sdk_root/platforms/android-37.0"
+          test -x "$sdk_root/build-tools/36.0.0/aapt"
+          test -x "$sdk_root/build-tools/36.0.0/apksigner"
+          echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          echo "Using preinstalled Android SDK at $sdk_root"
 
       - name: Validate release tag and package version
         if: startsWith(github.ref, 'refs/tags/v')
