@@ -14,9 +14,12 @@ in-process 运行时（见 [android-in-process-runtime.md](android-in-process-ru
   （`package.json` 没有 `"type": "module"`），server 仍是 ESM。
 - `public/android-bootstrap.html`：`capacitor.config.ts` 的默认配置是
   `server.url = http://127.0.0.1:8765`、`errorPath = android-bootstrap.html`、
-  `Nodejs.startMode = 'auto'`。Node 还没 listen 时 WebView 加载本地 errorPath 页，
-  它轮询 `http://127.0.0.1:8765/health`（`no-cors` 探活）后 `location.replace`
-  到 Node 的 origin。
+  `Nodejs.startMode = 'auto'`。这个本地 origin 的引导页轮询
+  `http://127.0.0.1:8765/health`（`no-cors` 探活）后 `location.replace`
+  到 Node 的 origin。`MainActivity.load()` 在 Bridge 创建后立刻停掉
+  `loadUrl(server.url)`（此时 Node 还没 listen），改为直接加载引导页，所以
+  第一帧不会出现 Chromium 的 `ERR_CONNECTION_REFUSED` 错误页；之后主 frame
+  再出错时 Capacitor 的 `errorPath` 仍会回到这个引导页。
 - 构建命令：
 
   ```bash
@@ -95,6 +98,14 @@ Chrome DevTools Protocol 在 WebView 里执行 JS（`screencap` 在这台无窗�
   splash 图；同时删掉未再使用的默认 Android 机器人矢量图。这些 PNG 之前
   被根 `.gitignore` 的 `*.png` 忽略，已为 Android 图标与 splash 资源补上
   例外，确保干净工作区也能构建出带主 logo 的包。
+- **冷启动先闪出 Chromium 错误页（`网页无法打开` / `net::ERR_CONNECTION_REFUSED`）**：
+  Capacitor 的 `server.url` 会在 `Bridge` 创建时立刻 `loadUrl`，当时内嵌 Node
+  还没 listen，WebView 先画出错误页，约 100–200 ms 后才被 `errorPath` 的引导页
+  替换（慢设备上更明显）。`MainActivity.load()` 现在在 `onCreate` 返回、第一帧
+  绘制前就 `stopLoading()` 并加载
+  `https://localhost/android-bootstrap.html`，等 Node `/health` 就绪后由引导页
+  跳到 `http://127.0.0.1:8765/`。CDP 冷启动记录里不再出现
+  `chrome-error://chromewebdata/` 帧。
 
 ## 尚未做 / 后续
 

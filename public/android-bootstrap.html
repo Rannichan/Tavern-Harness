@@ -20,8 +20,9 @@
       <p id="detail"></p>
     </main>
     <script>
-      // server.url 指向 http://127.0.0.1:8765。Node 还没 listen 时 Capacitor 会加载
-      // errorPath 指向的本页（本地 origin）；等 Node 的 HTTP 服务就绪后再导航过去。
+      // 启动时 MainActivity 会直接加载本页（Capacitor 本地 origin），不再先让
+      // WebView 去连还没 listen 的 http://127.0.0.1:8765；等 Node 的 HTTP 服务
+      // 就绪后再导航过去。之后主 frame 加载失败时 errorPath 也会回到本页。
       (() => {
         const TARGET = 'http://127.0.0.1:8765/';
         const HEALTH = TARGET + 'health';
