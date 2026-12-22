@@ -59,7 +59,7 @@ test('Android Actions workflow builds on push with the required toolchain and op
   assert.match(workflow, /assembleRelease/);
   assert.match(workflow, /ANDROID_KEYSTORE_BASE64/);
   assert.match(workflow, /apksigner.*verify|verify --verbose/);
-  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.match(workflow, /actions\/upload-artifact@v6/);
 });
 
 test('HTTP providers with LAN hostnames use the same-origin proxy fallback', () => {
