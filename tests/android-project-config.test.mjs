@@ -50,6 +50,11 @@ test('Android Actions workflow builds on push with the required toolchain and op
   assert.match(workflow, /platforms\/android-37\.0/);
   assert.match(workflow, /Verify preinstalled Android SDK/);
   assert.doesNotMatch(workflow, /android-actions\/setup-android/);
+  assert.equal(
+    (workflow.match(/fetch-depth:\s*0/g) ?? []).length,
+    2,
+    'changelog tests require tags; both jobs must check out full history',
+  );
   assert.match(workflow, /assembleDebug/);
   assert.match(workflow, /assembleRelease/);
   assert.match(workflow, /ANDROID_KEYSTORE_BASE64/);
