@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useT } from '../core/i18n';
 import { markManualChapterCompleted, type ManualChapterId } from '../core/manualProgress';
+import { useBackHandler } from '../core/useBackHandler';
 
 const RESTART_EVENT = 'th-opening-restart';
 const RESTART_CHAPTER_TWO_EVENT = 'th-manual-chapter-two-restart';
@@ -221,6 +222,10 @@ export function OpeningGuide() {
   const question = t('opening.question');
   useMarkChapterCompletedOnClose('one', step);
   useGuideInteractionGuard('data-opening-target', step, true);
+  useBackHandler(step ? () => {
+    setStep(null);
+    return true;
+  } : null);
 
   useEffect(() => {
     if (savedProviderId == null) document.documentElement.removeAttribute('data-opening-provider-id');
@@ -375,6 +380,10 @@ export function ManualChapterThreeGuide() {
   const interactive = step === 'workshop' || step === 'tools-tab';
   useMarkChapterCompletedOnClose('three', step);
   useGuideInteractionGuard('data-manual-three-target', step, interactive);
+  useBackHandler(step ? () => {
+    setStep(null);
+    return true;
+  } : null);
 
   useEffect(() => {
     const restart = () => setStep('workshop');
@@ -502,6 +511,10 @@ export function ManualChapterFourGuide() {
   const [rect, setRect] = useState<DOMRect | null>(null);
   useMarkChapterCompletedOnClose('four', step);
   useGuideInteractionGuard('data-manual-four-target', step, step !== 'guidance');
+  useBackHandler(step ? () => {
+    setStep(null);
+    return true;
+  } : null);
 
   useEffect(() => {
     const restart = () => setStep('settings');
@@ -669,6 +682,10 @@ export function ManualChapterTwoGuide() {
   const introductionOnly = step !== null && Object.hasOwn(CHAPTER_TWO_INFO_NEXT, step);
   useMarkChapterCompletedOnClose('two', step);
   useGuideInteractionGuard('data-manual-two-target', step, !introductionOnly);
+  useBackHandler(step ? () => {
+    setStep(null);
+    return true;
+  } : null);
 
   useEffect(() => {
     const restart = () => setStep('workshop');

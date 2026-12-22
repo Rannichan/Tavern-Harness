@@ -22,5 +22,10 @@ skills/
 !public/sillytavern-logo.png
 # 内置酒馆老板头像需要入库
 !public/tavern-keeper-avatar.png
+# Android 启动图标由 public/tavern-harness-logo.png 生成，是构建必需的资源
+!android/app/src/main/res/mipmap-*/ic_launcher*.png
+!android/app/src/main/res/drawable/splash.png
+!android/app/src/main/res/drawable-port-*/splash.png
+!android/app/src/main/res/drawable-land-*/splash.png
 # 个人笔记（notebook 目录）
 notebook/

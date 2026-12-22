@@ -82,6 +82,19 @@ Chrome DevTools Protocol 在 WebView 里执行 JS（`screencap` 在这台无窗�
   加位置参数交给系统 shell 内建，不拼接用户输入。其他缺失命令的报错也会
   标明 `command not found or not executable`，避免把 Android 的 `EACCES`
   误认为权限问题。
+- **Android 按返回键直接退出应用**：接入 `@capacitor/app` 的 `backButton`
+  监听（仅 Android 注册，Web/桌面不受影响），按层级消费返回键：工具确认
+  弹窗 → 文件预览窗口 → Modal / 浮层菜单 / 移动端侧边栏 → 子视图（设置、
+  角色工坊、成就页）→ 会话聊天 → 主页面（仪表盘）→ 才真正 `exitApp()`。
+  欢迎引导中返回上一步，教程引导中跳过，工作区文件管理器返回上一级目录。
+  没有 JS 监听器时 Capacitor 会吞掉返回键而不退出，因此必须在主页面显式调用
+  `exitApp()`。
+- **应用图标 / 启动图仍是 Capacitor 默认图案**：改用
+  `public/tavern-harness-logo.png` 生成自适应图标前景（白底，logo 居中并
+  限定在 72dp 可见区域内）、legacy / round launcher 图标以及各密度
+  splash 图；同时删掉未再使用的默认 Android 机器人矢量图。这些 PNG 之前
+  被根 `.gitignore` 的 `*.png` 忽略，已为 Android 图标与 splash 资源补上
+  例外，确保干净工作区也能构建出带主 logo 的包。
 
 ## 尚未做 / 后续
 

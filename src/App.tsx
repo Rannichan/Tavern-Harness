@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { useStore, type ActiveView } from './store/store';
 import { Sidebar } from './components/Sidebar';
 import { ChatView, ChatInput, MessageMenu, TurnQueuePanel } from './components/ChatView';
@@ -20,6 +22,7 @@ import { Icon, SessionVisual, Modal } from './components/shared';
 import type { NpcCharacter } from './types/models';
 import { registerUnlockDispatcher } from './core/achievements';
 import { useT } from './core/i18n';
+import { hasBackHandler, resolveAndroidBackAction, runBackHandlers } from './core/backNavigation';
 import './theme/chat.css';
 import './theme/views.css';
 
@@ -83,6 +86,54 @@ export default function App() {
   useEffect(() => {
     init();
   }, [init]);
+
+  // Android 硬件 / 手势返回：逐层关闭浮动 UI，再退出子页面。
+  // 只有回到主页面（chat 视图且未打开会话）时才真正退出应用。
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return;
+    let disposed = false;
+    let registered: { remove: () => Promise<void> } | null = null;
+    void CapacitorApp.addListener('backButton', () => {
+      const state = useStore.getState();
+      const action = resolveAndroidBackAction({
+        hasPendingConfirmation: Boolean(state.pendingConfirmation),
+        hasOverlay: hasBackHandler(),
+        activeDisplayCount: state.activeDisplays.length,
+        activeView: state.activeView,
+        activeSessionId: state.activeSessionId,
+      });
+      switch (action) {
+        case 'reject-confirmation':
+          state.resolveConfirmation(false);
+          break;
+        case 'close-overlay':
+          runBackHandlers();
+          break;
+        case 'close-display':
+          state.closeActiveDisplay(state.activeDisplays[state.activeDisplays.length - 1]);
+          break;
+        case 'show-chat':
+          state.setActiveView('chat');
+          break;
+        case 'show-home':
+          state.setActiveSession(null);
+          break;
+        case 'exit':
+          void CapacitorApp.exitApp();
+          break;
+      }
+    }).then((listener) => {
+      if (disposed) void listener.remove();
+      else registered = listener;
+    }).catch((error) => {
+      console.error('Failed to register Android back button listener', error);
+    });
+    return () => {
+      disposed = true;
+      if (registered) void registered.remove();
+      registered = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (readOnly) return;

@@ -5,6 +5,7 @@ import { applySessionWorkspace } from '../core/tools/toolExecutor';
 import { deleteWorkspaceFile, listSessionWorkspaceFiles, openSessionWorkspace } from '../core/tools/generatedToolExecutor';
 import { useStore } from '../store/store';
 import { createDisplayInstanceId } from '../core/displaySubmission';
+import { useBackHandler } from '../core/useBackHandler';
 
 // ============================================================
 // 会话工作区文件管理器
@@ -108,6 +109,20 @@ export function WorkspaceFileManagerModal({ sessionId, onClose }: { sessionId: n
     if (crumbs.length <= 1) setDir('');
     else setDir(crumbs.slice(0, -1).join('/') + '/');
   };
+
+  // 返回键逐层退出：删除确认 → 当前目录的上一级 → 关闭文件管理器。
+  useBackHandler(() => {
+    if (pendingDelete) {
+      if (!deleting) setPendingDelete(null);
+      return true;
+    }
+    if (dir !== '') {
+      goUp();
+      return true;
+    }
+    onClose();
+    return true;
+  });
 
   const openFile = (node: Node) => {
     setActiveDisplay({

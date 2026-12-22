@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../core/i18n';
 import { markWelcomeCompleted, useWelcomeVisible } from '../core/welcome';
+import { useBackHandler } from '../core/useBackHandler';
 
 // ============================================================
 // 首次启动欢迎页
@@ -116,6 +117,12 @@ function WelcomeFlow() {
     if (index === 0 || isLeaving) return;
     setIndex((current) => current - 1);
   };
+
+  // 欢迎页是强制流程：返回键回到上一步，第一步时不退出应用。
+  useBackHandler(() => {
+    prev();
+    return true;
+  });
 
   return (
     <div

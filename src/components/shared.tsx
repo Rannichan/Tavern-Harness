@@ -4,6 +4,7 @@ import DOMPurify from 'dompurify';
 import { renderMarkdown, highlightMentions, highlightSkillReferences } from '../core/markdown';
 import { useT } from '../core/i18n';
 import { useAvatarImageUrl } from '../core/avatarThumbnail';
+import { useBackHandler } from '../core/useBackHandler';
 
 // ============================================================
 // 通用弹窗容器（Portal 到 body，避开祖先 backdrop-filter 产生的
@@ -13,7 +14,7 @@ import { useAvatarImageUrl } from '../core/avatarThumbnail';
 type ModalSize = 'compact' | 'standard' | 'wide';
 
 export function Modal({
-  onClose: _onClose,
+  onClose,
   size = 'standard',
   className,
   children,
@@ -23,6 +24,13 @@ export function Modal({
   className?: string;
   children: React.ReactNode;
 }) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useBackHandler(() => {
+    onCloseRef.current();
+    return true;
+  });
+
   return createPortal(
     <>
       <div className="overlay" />

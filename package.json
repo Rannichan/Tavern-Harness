@@ -61,6 +61,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.0",
     "@capawesome/capacitor-nodejs": "^0.4.0",
     "@codemirror/lang-json": "^6.0.2",
