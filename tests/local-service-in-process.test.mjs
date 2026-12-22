@@ -135,6 +135,15 @@ test('platform=android 时 in-process 仍可执行 shell（toybox），workspace
     assert.equal(body.ok, true);
     assert.match(body.output, /android-shell/);
 
+    // Android 的 PATH 里没有 `command` 可执行文件：shell 内建必须在服务端实现，
+    // 否则脚本（例如探测 `command -v node` 的脚本）会报 `spawn command EACCES`。
+    response = await post(base, 'api-v2/exec', { session: 'android-test', script: 'command -v sh' });
+    assert.equal(response.status, 200);
+    body = await response.json();
+    assert.equal(body.ok, true, JSON.stringify(body));
+    assert.equal(body.needConfirm, undefined);
+    assert.match(body.output, /sh\s*$/);
+
     response = await post(base, 'api-v2/workspace_open', { session: 'android-test' });
     assert.equal(response.status, 501);
     body = await response.json();

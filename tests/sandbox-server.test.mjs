@@ -483,6 +483,42 @@ try {
   assert.equal(allowlisted.ok, true, `allowlisted commands must execute directly: ${JSON.stringify(allowlisted)}`);
   assert.equal(allowlisted.output, '');
 
+  // shell 内建 `command`：Android 的 PATH 里没有 command 可执行文件，不能直接 spawn。
+  const commandProbe = await post({ script: 'command -v sh', session });
+  assert.equal(commandProbe.ok, true, `command -v must work without a command binary: ${JSON.stringify(commandProbe)}`);
+  assert.equal(commandProbe.needConfirm, undefined, 'command -v is a read-only query and must not require confirmation');
+  assert.ok(commandProbe.output.trim().length > 0);
+
+  const commandMissing = await post({ script: 'command -v command-that-does-not-exist', session });
+  assert.equal(commandMissing.ok, false);
+  assert.equal(commandMissing.needConfirm, undefined, 'a missing query target must not fall through to confirmation');
+
+  const commandVerbose = await post({ script: 'command -V sh', session });
+  assert.equal(commandVerbose.ok, true);
+  assert.match(commandVerbose.output, /sh/);
+
+  const commandPipeline = await post({ script: 'command -v sh | wc -l', session });
+  assert.equal(commandPipeline.ok, true, 'command -v must work in pipelines');
+  assert.equal(commandPipeline.output.trim(), '1');
+
+  const commandRedirect = await post({ script: `command -v sh > ${IS_WIN ? 'NUL' : '/dev/null'} && echo found`, session });
+  assert.equal(commandRedirect.ok, true);
+  assert.equal(commandRedirect.output, 'found');
+
+  const commandWrapped = await post({ script: 'command echo wrapped', session });
+  assert.equal(commandWrapped.ok, true);
+  assert.equal(commandWrapped.output, 'wrapped');
+
+  const commandNoop = await post({ script: 'command', session });
+  assert.equal(commandNoop.ok, true, 'command without a command name succeeds silently');
+
+  const commandWrappedNonAllowlisted = await post({ script: 'command -- node --version', session });
+  assert.equal(commandWrappedNonAllowlisted.needConfirm, true, 'command -- must not bypass the allowlist gate');
+
+  const commandQueryEscape = await post({ script: `command -v ${forward(join(root, '.gitignore'))}`, session });
+  assert.equal(commandQueryEscape.ok, false, 'command -v must still enforce the workspace path boundary');
+  assert.match(commandQueryEscape.message, /Script paths must stay within the current session workspace/);
+
   const internalAbsoluteFile = join(workspaceRoot, session, 'internal-absolute.txt');
   const internalAbsolute = await post({ script: `touch ${forward(internalAbsoluteFile)}`, session });
   assert.equal(internalAbsolute.ok, true, `an absolute path inside the session must not require confirmation: ${JSON.stringify(internalAbsolute)}`);

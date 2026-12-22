@@ -363,8 +363,62 @@ export async function startSandboxServer(options = {}) {
       }
       if (!args.length) throw new Error('Missing command');
       if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(args[0])) throw new Error('Variable assignments are unsupported');
-      return { cmd: args[0], args: args.slice(1), input, output, errorOutput, mergeErrorToOutput };
+      return normalizeCommandBuiltin({ cmd: args[0], args: args.slice(1), input, output, errorOutput, mergeErrorToOutput });
     });
+  }
+
+  /**
+   * POSIX `command` 内建的最小实现（不是完整 shell，仍在受控语法内）。
+   *
+   * `command` 只是 shell 内建，Android 的 PATH 里没有同名可执行文件；
+   * 直接 spawn 会得到 `spawn command EACCES`（Android 的 exec 对找不到的
+   * 命令返回 EACCES）。桌面 macOS 的 /usr/bin/command 也只是一个
+   * `builtin command "$@"` 的 shell 脚本。这里在服务端直接实现同样语义：
+   *   command -v NAME...  → 查询是否可用（只读，不需要确认）
+   *   command -V NAME...  → 同上的详细输出
+   *   command [--] NAME ARG... → 等价于直接执行 NAME ARG...
+   */
+  function normalizeCommandBuiltin(command) {
+    if (command.cmd !== 'command') return command;
+    let index = 0;
+    let queryFlag = null;
+    let queryUsesDefaultPath = false;
+    for (; index < command.args.length; index++) {
+      const arg = command.args[index];
+      if (arg === '--') {
+        index += 1;
+        break;
+      }
+      if (arg === '-v' || arg === '-V') {
+        queryFlag = arg;
+        continue;
+      }
+      if (arg === '-p') {
+        queryUsesDefaultPath = true;
+        continue;
+      }
+      if (arg.startsWith('-') && arg !== '-') {
+        throw new Error(`Unsupported option for command: ${arg}`);
+      }
+      break;
+    }
+    if (queryFlag) {
+      const names = command.args.slice(index);
+      if (names.length === 0) throw new Error('command -v requires a command name');
+      return {
+        ...command,
+        builtin: 'command-query',
+        queryFlag,
+        queryNames: names,
+        queryUsesDefaultPath,
+        args: names,
+      };
+    }
+    if (index >= command.args.length) {
+      // `command` 不带参数什么也不做并返回成功；映射到白名单的 true 以保留重定向行为。
+      return { ...command, cmd: 'true', args: [] };
+    }
+    return { ...command, cmd: command.args[index], args: command.args.slice(index + 1) };
   }
 
   // ---- 白名单：可直接执行；名单外命令统一请求用户许可 ----
@@ -453,6 +507,8 @@ export async function startSandboxServer(options = {}) {
       .map((command) => [command, resolveTrustedCommand(command)])
       .filter((entry) => entry[1])
   );
+  // `command -v/-V` 查询交给系统 shell 内建处理（固定脚本 + 位置参数，不拼接用户输入）。
+  const TRUSTED_SHELL = resolveTrustedCommand('sh');
 
   const MAX_LINES = 20;
   const MAX_SCRIPT_CHARS = 8000;
@@ -1415,12 +1471,14 @@ export async function startSandboxServer(options = {}) {
         }
         continue;
       }
-      for (const { cmd, args, input, output, errorOutput } of commands) {
+      for (const command of commands) {
+        const { cmd, args, input, output, errorOutput } = command;
         const skillsCommand = skillsCliSubcommand(cmd, args);
         if (skillsCommand && SKILLS_CLI_MUTATIONS.has(skillsCommand)) {
           return 'Do not run the skills CLI in the sandbox shell: its HOME and workspace are isolated from the real Skill directories. Use the install_skill or uninstall_skill tool instead, or ask the user to run the command on the host.';
         }
-        if (!SHELL_ALLOWED_REAL.has(cmd)) hasNonAllowlistedCommand = true;
+        // `command -v/-V` 只查询命令是否存在（不执行、无副作用），不需要确认。
+        if (command.builtin !== 'command-query' && !SHELL_ALLOWED_REAL.has(cmd)) hasNonAllowlistedCommand = true;
         const commandWriteTargets = shellWriteTargets(cmd, args);
         const redirectWriteTargets = [...(output ? [output.path] : []), ...(errorOutput ? [errorOutput.path] : [])];
         if (
@@ -1458,6 +1516,28 @@ export async function startSandboxServer(options = {}) {
       throw new Error(`Allowlisted command ${cmd} is unavailable in a trusted system directory`);
     }
     return trustedPath ?? cmd;
+  }
+
+  /**
+   * PATH 中是否存在可执行文件。Android 的 exec 对“找不到命令”也返回
+   * EACCES（不是 ENOENT），据此可以把这种最常见的失败与真正的权限问题区分开。
+   */
+  function findExecutableOnPath(cmd) {
+    if (cmd.includes('/') || cmd.includes('\\')) return null;
+    const names = IS_WIN ? [`${cmd}.exe`, cmd] : [cmd];
+    for (const dir of (SPAWN_ENV.PATH ?? '').split(delimiter)) {
+      if (!dir) continue;
+      for (const name of names) {
+        const candidate = join(dir, name);
+        try {
+          const entry = statSync(candidate);
+          if (!entry.isFile()) continue;
+          if (!IS_WIN && (entry.mode & 0o111) === 0) continue;
+          return candidate;
+        } catch { /* not in this directory */ }
+      }
+    }
+    return null;
   }
 
   function killChild(child) {
@@ -1541,7 +1621,29 @@ export async function startSandboxServer(options = {}) {
             errorSinks.add(stderrSink);
             trackWrite(stderrSink);
           }
-          const child = spawn(commandPath(command.cmd), command.args, {
+          let spawnCommand;
+          let spawnArgs;
+          if (command.builtin === 'command-query') {
+            if (!TRUSTED_SHELL) {
+              finish(new Error('command -v is unavailable: no trusted shell was found'));
+              return;
+            }
+            const flag = command.queryFlag === '-V' ? '-V' : '-v';
+            const queryLine = `command ${command.queryUsesDefaultPath ? '-p ' : ''}${flag} -- "$name"`;
+            const queryScript = [
+              'status=0',
+              'for name in "$@"; do',
+              `  if ${queryLine}; then :; else status=1; fi`,
+              'done',
+              'exit "$status"',
+            ].join('\n');
+            spawnCommand = TRUSTED_SHELL;
+            spawnArgs = ['-c', queryScript, 'command', ...command.queryNames];
+          } else {
+            spawnCommand = commandPath(command.cmd);
+            spawnArgs = command.args;
+          }
+          const child = spawn(spawnCommand, spawnArgs, {
             cwd: currentDirectory,
             shell: false,
             stdio: ['pipe', 'pipe', 'pipe'],
@@ -1549,7 +1651,17 @@ export async function startSandboxServer(options = {}) {
             detached: !IS_WIN,
           });
           children.push(child);
-          child.on('error', (error) => finish(new Error(`Failed to execute ${command.cmd}: ${error.message}`)));
+          child.on('error', (error) => {
+            const missing = (error.code === 'ENOENT' || error.code === 'EACCES')
+              && command.builtin !== 'command-query'
+              && !SHELL_ALLOWED_REAL.has(command.cmd)
+              && !findExecutableOnPath(command.cmd);
+            finish(new Error(
+              missing
+                ? `Failed to execute ${command.cmd}: command not found or not executable (${error.message})`
+                : `Failed to execute ${command.cmd}: ${error.message}`,
+            ));
+          });
           if (stderrSink) {
             child.stderr.pipe(stderrSink);
           } else if (!command.mergeErrorToOutput) {

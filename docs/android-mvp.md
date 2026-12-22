@@ -73,6 +73,15 @@ Chrome DevTools Protocol 在 WebView 里执行 JS（`screencap` 在这台无窗�
   能力：探针证实嵌入 Node 可以 spawn `/system/bin` toybox；白名单命令还会
   从 `process.env.PATH` 与 `/system/bin` 等系统目录解析，仍逐个校验最终
   二进制和父目录链归 root 且不可写。`workspace_open` 与 skills CLI 维持 501。
+- **`run_shell_script` 报 `ERROR: Failed to execute command: spawn command EACCES`**：
+  `command` 是 shell 内建，Android 的 PATH 里没有同名可执行文件（bionic 对
+  `exec` 找不到的命令返回 `EACCES` 而不是 `ENOENT`），而桌面 macOS 的
+  `/usr/bin/command` 恰好是个转调 shell 内建的脚本，所以同一段脚本在桌面上
+  能跑。`sandbox-server` 现在支持 `command -v/-V NAME`（只读查询，无需确认）
+  与 `command [--] NAME ARG...` 包装（执行仍走白名单/确认）；查询用固定脚本
+  加位置参数交给系统 shell 内建，不拼接用户输入。其他缺失命令的报错也会
+  标明 `command not found or not executable`，避免把 Android 的 `EACCES`
+  误认为权限问题。
 
 ## 尚未做 / 后续
 
