@@ -84,6 +84,11 @@ npm install
 npm run dev      # 开发服务器默认端口 5173，被占用时自动顺延
 ```
 
+### Android 源码构建
+
+仓库包含 Capacitor Android 工程（目前仅 `arm64-v8a`）。构建命令、GitHub
+Actions 自动打包和 release 签名配置见 [Android 说明](docs/android-mvp.md)。
+
 ### 首次启动配置模型服务
 
 启动后到「**设置 → 模型服务 Provider**」：

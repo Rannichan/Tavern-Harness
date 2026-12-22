@@ -65,8 +65,8 @@ Chrome DevTools Protocol 在 WebView 里执行 JS（`screencap` 在这台无窗�
   普通 Node 行为不变。
 - **force-stop 后写锁残留**：force-stop 不会执行 `close()`，SQLite 里的
   `write_lock` 还留着；下次启动 App 显示 “In use elsewhere / Click to take
-  control”。点一次即可继续（本次已验证 Provider/会话数据不受影响）。
-  这是生命周期/保活阶段要处理的项（心跳超时、启动清理或 UI 引导）。
+  control”。**已修复**：Android 的 Node 入口每次新进程启动只清理自己的残留
+  `write_lock`；桌面端多浏览器共享时的写锁语义保持不变。
 - **`screencap` 全黑**：无窗口 + `-gpu swiftshader_indirect` 模拟器的截图
   问题，非应用问题；用 CDP 读 DOM 验证（CDP `Page.captureScreenshot` 也挂起）。
 - **脚本工具报 `ERROR: Local command service is not running`**：`platform === 'android'`
@@ -107,15 +107,56 @@ Chrome DevTools Protocol 在 WebView 里执行 JS（`screencap` 在这台无窗�
   跳到 `http://127.0.0.1:8765/`。CDP 冷启动记录里不再出现
   `chrome-error://chromewebdata/` 帧。
 
+## 生命周期与网络安全
+
+- `MainActivity` 在非 finishing 的 `onPause` 启动
+  `RuntimeKeepAliveService`（`dataSync` 前台服务，注册低优先级通知渠道；
+  Android 13+ 未主动申请通知权限，通知的可见性由系统控制），
+  `onResume` 停止；从最近任务移除时会主动停止服务。它不使用 wake lock，
+  也不会在被系统杀死后自行复活，只是降低短暂切到其他 App 时进程被回收的概率。
+- Android 进程被杀后留下的写锁在下一次启动时清理，不再要求用户点击接管。
+- `capacitor.config.ts` 的 `cleartext` 为 `false`；只有
+  `127.0.0.1` / `localhost` 允许明文 HTTP。配置文件不带 Capacitor 的
+  自动生成标记，`cap sync` 不会把它改回全局明文。用户配置的局域网 HTTP
+  Provider 会走现有的“直连失败后回退同源 Node 代理”路径。
+
+## 构建、版本与 CI
+
+`package.json` 的 `version` 是 Android 版本单一来源：
+`versionName` 使用它，`versionCode` 按
+`major * 1_000_000 + minor * 1_000 + patch` 计算；CI 可用
+`-PtavernVersionName=... -PtavernVersionCode=...` 覆盖。
+
+`.github/workflows/android-build.yml` 在分支推送、tag、PR 和手动触发时
+构建 debug APK 并上传 artifact。tag `vX.Y.Z` 或手动勾选 release 时，
+额外要求 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
+`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 四个仓库 secrets，构建并
+用 `apksigner` 校验签名后的 release APK。该 workflow 只上传 Actions
+artifact，不会与桌面发布 workflow 争抢 GitHub Release。
+
+Android Gradle 所需的 `@capacitor/android` 和
+`@capawesome/capacitor-nodejs` 必须保持在 `devDependencies`；Electron
+只收集生产依赖，且 `build.files` 额外排除了 `node_modules/**/android/build/**`。
+
+## 收尾验证（2026-12-22）
+
+- `npm test` 235 项通过；`npm run build`、`npm run check:package` 通过。
+- JDK 21 下 `:app:assembleDebug` 成功，APK 元数据为 `versionName=1.1.0`、
+  `versionCode=1001000`。用临时 keystore 验证了 `:app:assembleRelease`（R8）
+  和 v2 签名校验；测试密钥和产物未留在仓库。
+- API 37 `aosp_atd` arm64 模拟器：安装 debug APK → 切到后台，`dumpsys activity
+  services` 显示 `RuntimeKeepAliveService` 为 `isForeground=true`、类型
+  `dataSync`，同时 Node HTTP 仍返回 200；回到前台后服务自动停止。
+- 同一模拟器：取得写锁 → `am force-stop` 后设备 SQLite 仍保留旧 `clientId`
+  → 重启 App 后旧锁已被清理并由新进程重新持有。
+- 同一模拟器：WebView 直连主机局域网 HTTP 服务失败（`TypeError: Failed to
+  fetch`），走 `/api/<host:port>/...` 本地代理返回 200。受限明文没有破坏
+  Provider 的代理回退路径。
+
 ## 尚未做 / 后续
 
-- 生命周期与保活：App 进程被杀/重启后的单实例 Node 语义、写锁过期、前后台
-  pause/resume、Android 后台限制。
 - SAF 文件导入/导出（当前 Import 仍是浏览器文件选择器路径，未在 Android 上验证）。
-- cleartext 收窄：现在 `server.cleartext: true` 让
-  `network_security_config.xml` 全局允许明文；应只允许 127.0.0.1（或必要的
-  localhost）。
-- Android 权限（存储/通知等）、应用图标/启动图、签名与 CI 构建、真机与
-  16 KB 页镜像回归。
+- 真机与 16 KB 页镜像回归；API 37 模拟器上的 debug 验证不能替代它们。
+- 签名 secrets 配置、首次 tag GitHub Actions 运行和正式 AAB 发布。
 - 使用真实 Provider 的端到端聊天（本轮用 mock；未验证真实网络/流式长响应）。
 - 浅色主题路径的可视截图验证（本轮是 DOM 级验证，没有可视截图）。

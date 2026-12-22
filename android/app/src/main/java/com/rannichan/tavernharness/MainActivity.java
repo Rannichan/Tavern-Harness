@@ -1,8 +1,10 @@
 package com.rannichan.tavernharness;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -28,5 +30,21 @@ public class MainActivity extends BridgeActivity {
             webView.stopLoading();
             webView.loadUrl(bootstrapUrl);
         }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        // 进入后台时用短生命周期前台服务保护同一个 App 进程，避免长回复和命令在
+        // WebView 不可见后被系统回收。返回键退出（isFinishing）时不启动。
+        if (!isFinishing()) {
+            ContextCompat.startForegroundService(this, new Intent(this, RuntimeKeepAliveService.class));
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        stopService(new Intent(this, RuntimeKeepAliveService.class));
     }
 }

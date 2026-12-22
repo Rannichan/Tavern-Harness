@@ -41,9 +41,10 @@ export function toProxyUrl(baseUrl: string): string | null {
     return null;
   }
 
-  const isLocalHost = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
-  const isIpv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(u.hostname);
-  if (u.protocol !== 'https:' && !isLocalHost && !isIpv4) return null;
+  // Android only permits cleartext to localhost, so HTTP providers (including
+  // LAN hostnames such as ollama.local) also need the same-origin Node proxy.
+  // The proxy resolves and validates the target before connecting.
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
 
   const host = u.host; // hostname:port
   const rest = u.pathname.replace(/^\/+/, '');

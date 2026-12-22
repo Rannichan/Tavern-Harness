@@ -99,6 +99,12 @@ export async function startPersistenceServer(options = {}) {
     if (lock) saveServiceState.run('write_lock', JSON.stringify(lock));
     else deleteServiceState.run('write_lock');
   }
+  // Android 的 Node 运行时随 App 进程生死，不存在桌面端多个浏览器窗口共享服务的情况。
+  // force-stop/崩溃不会执行 close()，所以上次进程留下的写锁必须在新进程启动时清理，
+  // 否则用户每次重启都会被要求“接管”自己的数据。桌面端保留原有锁语义。
+  if (writeLock && platform === 'android') {
+    setWriteLock(null);
+  }
 
   function json(res, status, body) {
     const payload = Buffer.from(JSON.stringify(body));

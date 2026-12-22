@@ -18,7 +18,9 @@ const probeServerUrl = process.env.TAVERN_CAPACITOR_SERVER_URL;
 const probeMode = Boolean(probeWebDir);
 
 const server: NonNullable<CapacitorConfig['server']> = {
-  cleartext: true,
+  // 只允许 127.0.0.1 / localhost 走明文（见 network_security_config.xml）。
+  // 用户配置的局域网 HTTP Provider 会由本地 Node 代理转发，不需要放开全局明文。
+  cleartext: false,
   allowNavigation: ['127.0.0.1'],
 };
 let startMode: 'manual' | 'auto' = 'auto';

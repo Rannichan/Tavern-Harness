@@ -84,6 +84,12 @@ npm install
 npm run dev      # Defaults to port 5173 and automatically tries the next port if occupied
 ```
 
+### Build for Android
+
+The repository includes a Capacitor Android project (currently `arm64-v8a`
+only). See the [Android guide](docs/android-mvp.md) for local builds, the
+automatic GitHub Actions APK build and release signing configuration.
+
 ### Configure a Model Provider on First Launch
 
 After starting the app, open **Settings → Model Service Provider**:

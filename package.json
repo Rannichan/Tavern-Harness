@@ -60,10 +60,8 @@
     "prepublishOnly": "npm run build && npm run changelog:check:release"
   },
   "dependencies": {
-    "@capacitor/android": "^9.2.0",
     "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.0",
-    "@capawesome/capacitor-nodejs": "^0.4.0",
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.14",
@@ -80,7 +78,9 @@
     "zustand": "^4.5.5"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.0",
     "@capacitor/cli": "^9.2.0",
+    "@capawesome/capacitor-nodejs": "^0.4.0",
     "@types/katex": "^0.16.7",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
@@ -116,7 +116,8 @@
       "sandbox-server.mjs",
       "voice-server.mjs",
       "package.json",
-      "node_modules/**/*"
+      "node_modules/**/*",
+      "!node_modules/**/android/build/**"
     ],
     "win": {
       "icon": "public/tavern-harness-logo.png",

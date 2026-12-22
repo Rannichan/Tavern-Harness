@@ -4,4 +4,8 @@
     <string name="title_activity_main">Tavern Harness</string>
     <string name="package_name">com.rannichan.tavernharness</string>
     <string name="custom_url_scheme">com.rannichan.tavernharness</string>
+    <string name="runtime_channel_name">Background runtime</string>
+    <string name="runtime_channel_description">Keeps local services and active tasks running while Tavern Harness is in the background</string>
+    <string name="runtime_notification_title">Tavern Harness is still running</string>
+    <string name="runtime_notification_text">Local services and active tasks will continue in the background.</string>
 </resources>

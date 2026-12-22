@@ -97,9 +97,8 @@ Android 上没有桌面端的 `/bin`、`/usr/bin`：白名单命令还会从
   `workspace_open` 与 skills CLI 返回 501，文件/持久化仍可用；
 - 启动过程中调用 close 会取消两个服务，不留下监听。
 
-## 仍未做（第 4 步）
+## 第 4 步已落地
 
-- 把 `dist` + `server` 组装进 Android 的 `webDir/nodejs`，在入口用 `bridge`
-  启动 `startLocalServer({ runtime: 'in-process' })`；
-- `server.url` + `errorPath` 引导页接入真实应用；
-- cleartext 收窄、前台服务/保活、SAF、签名/CI 等。
+`dist` + `server` 的组装、`android-node` 入口、`server.url` + 引导页、
+Android 版依赖隔离、CI 构建、写锁恢复和回环地址明文限制均已接入，
+见 [android-mvp.md](android-mvp.md)。真机、SAF 和正式签名发布仍是后续项。

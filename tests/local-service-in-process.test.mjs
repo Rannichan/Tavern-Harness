@@ -45,6 +45,19 @@ function prepareDirs(dir) {
   mkdirSync(join(dir, 'workspace'), { recursive: true });
 }
 
+async function writeStaleWriteLock(dataDir, clientId) {
+  const { DatabaseSync } = await import('node:sqlite');
+  const database = new DatabaseSync(join(dataDir, 'tavern-harness.sqlite'));
+  try {
+    database.prepare(`
+      INSERT INTO service_state (state_key, value_json) VALUES ('write_lock', ?)
+      ON CONFLICT(state_key) DO UPDATE SET value_json = excluded.value_json
+    `).run(JSON.stringify({ clientId, leaseId: 'stale-lease' }));
+  } finally {
+    database.close();
+  }
+}
+
 test('in-process 模式复用持久化与沙箱服务，不拉子进程，close 后数据跨重启仍在', async () => {
   const dir = makeTempDir();
   const restoreEnv = withEnv({
@@ -116,7 +129,11 @@ test('in-process 模式复用持久化与沙箱服务，不拉子进程，close 
   }
 });
 
-test('platform=android 时 in-process 仍可执行 shell（toybox），workspace_open / skills CLI 保持禁用', async () => {
+test('platform=android 时 in-process 仍可执行 shell（toybox），workspace_open / skills CLI 保持禁用', {
+  // IS_WIN is derived from the overridden platform, so a Windows host has no
+  // /system/bin or trusted sh to execute in this POSIX-only simulation.
+  skip: process.platform === 'win32' ? 'requires POSIX /system/bin and sh' : false,
+}, async () => {
   const dir = makeTempDir();
   const restoreEnv = withEnv({
     TAVERN_HARNESS_DATA_DIR: join(dir, 'data'),
@@ -196,6 +213,53 @@ test('in-process close during startup cancels both services without leaking serv
     assert.equal(sandboxPort, null, 'a close during startup must cancel sandbox startup');
     assert.equal(hasSpawnedChildren(), false);
   } finally {
+    restoreEnv();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Android startup clears a write lock left by a force-stopped process; desktop semantics stay unchanged', async () => {
+  const dir = makeTempDir();
+  const restoreEnv = withEnv({
+    TAVERN_HARNESS_DATA_DIR: join(dir, 'data'),
+    TAVERN_HARNESS_RUNTIME_DIR: dir,
+    TAVERN_HARNESS_WORKSPACE: join(dir, 'workspace'),
+  });
+  let initial;
+  let desktop;
+  let android;
+  try {
+    prepareDirs(dir);
+    // Create the schema, then simulate a writer that vanished without close().
+    initial = await startLocalServer({ root, host: '127.0.0.1', port: 0, runtime: 'in-process' });
+    const initialized = await post(initial.url, 'api-v3/lock/status', { clientId: 'initializer' });
+    assert.equal(initialized.status, 200);
+    await initial.close();
+    initial = null;
+    await writeStaleWriteLock(join(dir, 'data'), 'previous-app-process');
+
+    desktop = await startLocalServer({ root, host: '127.0.0.1', port: 0, runtime: 'in-process' });
+    let response = await post(desktop.url, 'api-v3/lock/status', { clientId: 'another-browser' });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).lock.held, true, 'desktop keeps the persisted multi-browser lock');
+    await desktop.close();
+    desktop = null;
+
+    await writeStaleWriteLock(join(dir, 'data'), 'previous-app-process');
+    android = await startLocalServer({ root, host: '127.0.0.1', port: 0, runtime: 'in-process', platform: 'android' });
+    response = await post(android.url, 'api-v3/lock/status', { clientId: 'previous-app-process' });
+    assert.equal(response.status, 200);
+    const status = await response.json();
+    assert.equal(status.lock.held, false, 'Android starts without a stale lock after force-stop or process death');
+    assert.equal(status.lock.writable, false);
+
+    response = await post(android.url, 'api-v3/lock/acquire', { clientId: 'new-app-process' });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).lock.writable, true, 'the fresh Android app process can acquire its own lock');
+  } finally {
+    await initial?.close();
+    await desktop?.close();
+    await android?.close();
     restoreEnv();
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="runtime_channel_name">后台运行</string>
+    <string name="runtime_channel_description">保持在后台运行的本地服务和进行中的任务</string>
+    <string name="runtime_notification_title">Tavern Harness 正在后台运行</string>
+    <string name="runtime_notification_text">本地服务和进行中的任务会继续运行。</string>
+</resources>
