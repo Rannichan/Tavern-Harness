@@ -44,6 +44,7 @@ Chrome DevTools Protocol 在 WebView 里执行 JS（`screencap` 在这台无窗�
 | Provider 持久化 | 点 Save，`/api-v3/records/list`（collection `providers`）与设备上的 SQLite 文件 | `providers|1|{"name":"Mock Tavern",...}`；force-stop 重启后仍在（Settings 里可见） |
 | 聊天 | 建会话 “Android Smoke”（Tavern Keeper），发 “Hello Tavern Keeper, this is Android!” | mock `/v1/chat/completions` 收到 streaming 请求，页面渲染回复 “Hello from the mock tavern! The Android runtime works.”，耗时 170ms |
 | 纯 JS 工具 | mock 返回 `roll_dice`（2d6+1）tool_call → App 执行 → 第二轮请求带 `role: tool` 结果 | 页面出现 `Tool result received: 2d6+1: [1, 1] +1] = 3`；第二轮请求 tools 仍为 24 个 |
+| 脚本工具（shell） | 设备上 `POST /api-v2/exec`：`pwd`、`mkdir`、`echo … \| tr … > file`、`cat`、`ls`；`rm -f` 走确认票据；`sleep 20` 超时 | 均 200，输出/落盘文件正确；非白名单 → `needConfirm` → `/api-v2/approve` → 带票据重发成功；5s 后返回 `Command timed out (5000ms)`，无残留进程 |
 | 文件工具 | WebView 同源 `POST /api-v2/file_write` / `file_read` / `file_list` | 都是 200；文件读回一致，`file_list` 列出 `android-check.html` |
 | 文件预览 | `GET /api-v2/preview/1/android-check.html` | 200 `text/html; charset=utf-8`，响应注入了 `tavern-display-bridge` 脚本 |
 | 工具/文件落盘 | 设备 `files/tavern-harness-workspace/...` | sandbox 工作区位于 app 持久目录；每启动不丢 |
@@ -65,6 +66,13 @@ Chrome DevTools Protocol 在 WebView 里执行 JS（`screencap` 在这台无窗�
   这是生命周期/保活阶段要处理的项（心跳超时、启动清理或 UI 引导）。
 - **`screencap` 全黑**：无窗口 + `-gpu swiftshader_indirect` 模拟器的截图
   问题，非应用问题；用 CDP 读 DOM 验证（CDP `Page.captureScreenshot` 也挂起）。
+- **脚本工具报 `ERROR: Local command service is not running`**：`platform === 'android'`
+  的 `shell` 能力闸门让 `/api-v2/exec` 返回 501 `shell_unavailable`，而前端
+  `detectSandbox` 只看 `resp.ok`，把“能力被禁用”误报成“命令服务没启动”
+  （in-process sandbox 实际已在运行，文件端点正常）。现在 Android 恢复 shell
+  能力：探针证实嵌入 Node 可以 spawn `/system/bin` toybox；白名单命令还会
+  从 `process.env.PATH` 与 `/system/bin` 等系统目录解析，仍逐个校验最终
+  二进制和父目录链归 root 且不可写。`workspace_open` 与 skills CLI 维持 501。
 
 ## 尚未做 / 后续
 

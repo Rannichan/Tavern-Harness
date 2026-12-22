@@ -116,7 +116,7 @@ test('in-process 模式复用持久化与沙箱服务，不拉子进程，close 
   }
 });
 
-test('platform=android 时 in-process 禁用 shell / workspace_open / skills CLI，其余保持可用', async () => {
+test('platform=android 时 in-process 仍可执行 shell（toybox），workspace_open / skills CLI 保持禁用', async () => {
   const dir = makeTempDir();
   const restoreEnv = withEnv({
     TAVERN_HARNESS_DATA_DIR: join(dir, 'data'),
@@ -129,11 +129,11 @@ test('platform=android 时 in-process 禁用 shell / workspace_open / skills CLI
     started = await startLocalServer({ root, host: '127.0.0.1', port: 0, runtime: 'in-process', platform: 'android' });
     const base = started.url;
 
-    let response = await post(base, 'api-v2/exec', { session: 'android-test', script: 'echo nope' });
-    assert.equal(response.status, 501);
+    let response = await post(base, 'api-v2/exec', { session: 'android-test', script: 'echo android-shell' });
+    assert.equal(response.status, 200);
     let body = await response.json();
-    assert.equal(body.ok, false);
-    assert.equal(body.code, 'shell_unavailable');
+    assert.equal(body.ok, true);
+    assert.match(body.output, /android-shell/);
 
     response = await post(base, 'api-v2/workspace_open', { session: 'android-test' });
     assert.equal(response.status, 501);

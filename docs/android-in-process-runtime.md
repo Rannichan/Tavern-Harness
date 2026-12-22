@@ -60,21 +60,31 @@ const service = await startPersistenceServer({
 
 ## Android 能力闸门（`platform === 'android'`）
 
-`platform` 为 `'android'` 时，依赖 `child_process` / 桌面打开器的能力明确
-返回 HTTP 501 JSON（而不是神秘失败），其他能力照常：
+探针实测嵌入 Node 的 `child_process` 可以 spawn Android 自带的
+`/system/bin` toybox（见 [android-runtime-spike.md](android-runtime-spike.md) §5），
+所以 `POST /api-v2/exec` 在 Android 上保持可用，命令仍按沙箱的
+白名单 / 确认票据 / 路径校验执行。`platform` 为 `'android'` 时只有依赖
+桌面文件管理器或 `npx` 的能力明确返回 HTTP 501 JSON：
 
 | 接口 | 结果 | code |
 | --- | --- | --- |
-| `POST /api-v2/exec` | 501 | `shell_unavailable` |
 | `POST /api-v2/workspace_open` | 501 | `workspace_open_unavailable` |
 | `POST /api-v3/skills/install-cli` | 501 | `skills_cli_unavailable` |
 | `POST /api-v3/skills/remove`（仅 `sourceType === 'standard'` 且需 CLI 的分支） | 501 | `skills_cli_unavailable` |
 
 文件读写/列表/预览、session 目录、skill mount/unmount、SQLite 记录、锁、
-Provider 设置等不依赖子进程的能力不受影响（MVP 需要的部分保持可用）。
+Provider 设置、`/api-v2/exec` 等能力保持可用。
+`startSandboxServer({ capabilities: { shell: false } })` 仍可显式关闭 shell。
 
-`platform` 不是安全边界：它只是一个功能开关，避免 Android 上尝试注定失败
-或未文档化的 `child_process` 调用；Android 入口仍应传
+Android 上没有桌面端的 `/bin`、`/usr/bin`：白名单命令还会从
+`process.env.PATH` 以及 `/system/bin`、`/system/xbin`、`/vendor/bin` 等
+系统目录里解析（toybox applet 是 `/system/bin/echo -> toybox` 这样的符号
+链接，解析时保留 applet 路径）。每个候选可执行文件仍要通过
+`resolveTrustedCommand` 的校验：最终二进制属于 root、没有组/其他用户写
+权限，且父目录链都归 root 所有；App 可写目录里的同名命令不会被当作白名单
+命令。其他命令照旧需要用户确认。
+
+`platform` 不是安全边界：它只是一个功能开关；Android 入口仍应传
 `runtime: 'in-process'`，并在生产配置里限制 cleartext 到回环地址。
 
 ## 测试
@@ -83,7 +93,8 @@ Provider 设置等不依赖子进程的能力不受影响（MVP 需要的部分�
 
 - in-process 下持久化、沙箱文件、exec 可用；全局子进程登记表始终为空；
 - `close()` 幂等、关闭本地端口；写锁清除、SQLite 记录 / 工作区文件跨重启仍在；
-- `platform: 'android'` 时三个闸门返回 501，文件/持久化仍可用；
+- `platform: 'android'` 时 shell 仍可执行（使用 root 拥有的系统命令），
+  `workspace_open` 与 skills CLI 返回 501，文件/持久化仍可用；
 - 启动过程中调用 close 会取消两个服务，不留下监听。
 
 ## 仍未做（第 4 步）

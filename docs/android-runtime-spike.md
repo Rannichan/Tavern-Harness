@@ -275,7 +275,7 @@ release 设备未验证），且没有 node/npx，无法用它启动第二个 No
 | 能力 | 现有实现 | Android 上的结论 |
 | --- | --- | --- |
 | 子进程监管（persistence/sandbox server） | `createLocalService` spawn `persistence-server.mjs`、`sandbox-server.mjs` | PATH 没有 node，且每 launch 只能一个 Node 实例 → **必须做进程内适配**（第 3 步） |
-| `/api-v2/exec` shell | `sandbox-server` 执行命令 | `/system/bin/sh` 在 ATD 上可用，但未文档化、release 不确定；Android 应禁用或显式降级（可保留纯 JS 工具），不要默认启用 |
+| `/api-v2/exec` shell | `sandbox-server` 执行命令 | `/system/bin` toybox 在 ATD 上可用；后续实现默认启用，并把 Android PATH / `/system/bin` 等纳入白名单命令的可信目录（仍做 root 拥有 / 不可写校验，见 android-in-process-runtime.md）。真机/release 仍未验证 |
 | Skill 安装 `npx skills` | `server/skills/cliInstaller.mjs` spawn `npx` | 没有 npx/node → **不可用**，Android 禁用该入口，仅保留内置/纯 JS Skills |
 | `workspace_open` | `sandbox-server` 用 `open`/`explorer` 等系统命令打开文件管理器 | Android 没有这些命令 → **禁用**，以后用 Android Intent/FileProvider 插件替代 |
 | Git 可用性探测 | `spawnSync('where', ['git'])` 等 | 不适用/失败后走不可用分支即可 |
@@ -299,8 +299,9 @@ release 设备未验证），且没有 node/npx，无法用它启动第二个 No
    （CORS + 边界均不通）。
 2. 在本机 Node 环境补 `runtime: 'child-process' | 'in-process'` 的进程内
    适配与测试；CLI/桌面/Vite dev 维持 child-process，Android 走 in-process。
-3. Android 上禁用/替换 child_process 依赖能力：`/api-v2/exec` shell、
-   `npx skills`、`workspace_open` 等。
+3. Android 上用 in-process 运行时替代 spawn Node 子进程；`npx skills`、
+   `workspace_open` 等继续禁用。`/api-v2/exec` 在确认 toybox 可用后默认
+   启用，但只从 root 拥有的系统目录解析白名单命令，其他命令仍需确认。
 4. 生产配置把 cleartext 限制到回环，固定端口只用 127.0.0.1，并保留
    persistence/sandbox 的 service token 与 API 边界。
 5. 16 KB 镜像运行时、真机、后台/前后台生命周期（Node 的 pause/resume）

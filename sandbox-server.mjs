@@ -50,7 +50,11 @@ export async function startSandboxServer(options = {}) {
     throw new Error('[command-service] missing COMMAND_SERVICE_TOKEN or COMMAND_APPROVAL_TOKEN');
   }
   const capabilities = {
-    shell: platform !== 'android',
+    // Android 探针实测嵌入 Node 可以 spawn /system/bin 下的 toybox 命令
+    // （docs/android-runtime-spike.md §5）；保留 shell，调用方仍可通过
+    // capabilities.shell=false 明确关闭。workspace_open 依赖桌面文件管理器，
+    // 在 Android 上依然不可用。
+    shell: true,
     workspaceOpen: platform !== 'android',
     ...(options.capabilities ?? {}),
   };
@@ -387,9 +391,18 @@ export async function startSandboxServer(options = {}) {
   const TERMUX_BIN = platform === 'android' && env.PREFIX
     ? join(env.PREFIX, 'bin')
     : null;
+  // Android 没有桌面端的 /bin、/usr/bin，系统命令在 /system/bin 等目录
+  // （toybox applet）。把 android 的 PATH 目录也纳入候选，仍然逐条经过
+  // resolveTrustedCommand 的 root 拥有 / 不可写校验，不会信任 App 可写目录。
+  const androidCommandDirs = platform === 'android'
+    ? [
+      ...(env.PATH ?? '').split(delimiter).map((dir) => dir.trim()).filter(Boolean),
+      '/system/bin', '/system/xbin', '/vendor/bin', '/system_ext/bin', '/product/bin',
+    ]
+    : [];
   const TRUSTED_COMMAND_DIRS = (IS_WIN
     ? [GIT_USR_BIN]
-    : ['/bin', '/usr/bin', '/usr/sbin', '/sbin', TERMUX_BIN])
+    : [...new Set([...androidCommandDirs, '/bin', '/usr/bin', '/usr/sbin', '/sbin', TERMUX_BIN])])
     .filter(Boolean)
     .map((dir) => {
       try {
