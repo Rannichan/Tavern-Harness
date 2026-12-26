@@ -48,19 +48,6 @@ npx tavern-harness --host 127.0.0.1  # 仅允许本机访问
 npx tavern-harness --workspace /absolute/path/to/workspace
 ```
 
-### Skills
-
-远程 Skill 使用业界通用的 Agent Skills CLI 安装：
-
-```bash
-npx skills add <owner/repo> --skill <skill-name> --agent universal -y
-# 全局安装请加 -g
-```
-
-Tavern Harness 会自动发现标准 `.agents/skills/` 目录（项目级 `./.agents/skills` 和用户级 `~/.agents/skills`）中的 Skill，不再提供独立的 Skill 安装命令或自建下载协议。通过 skills CLI 安装的 Skill 可以直接在 Skills 面板中卸载（对应范围会执行 `npx skills remove`）。从本地文件夹安装 Skill 时，请在 Web UI 的 Skills 面板中选择「安装 Skill」。
-
-酒馆老板也可以通过 `install_skill` 工具发起安装，该工具固定使用 `-g` 安装到用户级目录（`~/.agents/skills`）；还可以通过 `uninstall_skill` 工具卸载已安装的 Skill。Tavern Harness 会先显示将要执行的 `npx skills add` 命令或待卸载的 Skill，并等待你确认；安装完成后，Skill 包会以只读方式挂载到当前会话的 `$SKILLS_DIR` 下，卸载则会删除安装文件以及当前会话工作区中的挂载副本。开启 YOLO 模式后，这些确认会自动批准。沙箱 shell 的 HOME 与工作区是隔离的，因此直接在沙箱中运行 skills CLI 会被拒绝。
-
 ### 方式三：全局安装（推荐长期使用）
 
 安装一次后，可从任意目录启动 Tavern Harness：
@@ -108,6 +95,17 @@ npm run dev      # 开发服务器默认端口 5173，被占用时自动顺延
 ### 数据存储
 
 酒馆数据保存在主机本地；访问同一 Tavern Harness 实例的浏览器可共享这些数据。界面语言和主题仍随各自浏览器保存。
+
+### Skills
+
+Tavern Harness 支持 Skills。它会自动发现你之前在其他 agent 中全局安装的 skill，你也可以在 Tavern Harness 内直接导入 skill 文件，或者让酒馆老板帮你安装。
+
+远程 Skill 可以使用 Agent Skills CLI 安装：
+
+```bash
+npx skills add <owner/repo> --skill <skill-name> --agent universal -y
+# 全局安装请加 -g
+```
 
 <a id="features"></a>
 ## 3 · 产品特色

@@ -48,19 +48,6 @@ npx tavern-harness --host 127.0.0.1  # Restrict access to this computer
 npx tavern-harness --workspace /absolute/path/to/workspace
 ```
 
-### Skills
-
-Install remote Skills with the standard Agent Skills CLI:
-
-```bash
-npx skills add <owner/repo> --skill <skill-name> --agent universal -y
-# Add -g for a user-wide installation
-```
-
-Tavern Harness discovers Skills automatically from the standard `.agents/skills/` directories (`./.agents/skills` for the current project and `~/.agents/skills` for the current user). It does not ship a separate Skill install command or its own download protocol. Skills installed with the skills CLI can be removed directly from the Skills panel, which runs `npx skills remove` for the matching scope. To install a Skill from a local folder, open the Skills panel in the web UI and choose **Install Skill**.
-
-The Tavern Keeper can also request a user-wide installation through the `install_skill` tool, which always runs the skills CLI with `-g` (`~/.agents/skills`), or removal of an installed Skill through `uninstall_skill`. Tavern Harness shows the exact `npx skills add` command or the Skill to be removed and waits for your confirmation before running it. After installation, the Skill package is mounted read-only under the session's `$SKILLS_DIR`; uninstalling removes the installed files and any mounted copy in the session workspace. In YOLO mode, these confirmations are auto-approved. Running the skills CLI inside the sandbox shell is rejected because its HOME and workspace are isolated from the real Skill directories.
-
 ### Option 3: Global Installation (Recommended for Regular Use)
 
 Install once, then start Tavern Harness from any directory:
@@ -108,6 +95,17 @@ Download the gameplay file below. Click **Import** in the upper-left corner, the
 ### Data Storage
 
 Tavern data is stored locally on the host and shared by browsers that open the same Tavern Harness instance. Language and theme remain browser-specific.
+
+### Skills
+
+Tavern Harness supports Skills. It automatically discovers Skills you previously installed globally in other agents. You can also import Skill files directly in Tavern Harness, or ask the Tavern Keeper to install them for you.
+
+Remote Skills can be installed with the Agent Skills CLI:
+
+```bash
+npx skills add <owner/repo> --skill <skill-name> --agent universal -y
+# Add -g for a user-wide installation
+```
 
 <a id="features"></a>
 ## 3 · Features
