@@ -24,7 +24,14 @@
 <a id="run"></a>
 ## 2 · Getting Started
 
-### Option 1: One-Command Start (Recommended)
+### Option 1: Download the Installer (Recommended)
+
+If you prefer not to install Node.js, download the latest installer directly:
+
+- [Download the latest desktop or Android installer](https://rannichan.github.io/Tavern-Harness/index.html#start)
+- [View all GitHub Releases](https://github.com/Rannichan/Tavern-Harness/releases)
+
+### Option 2: One-Command Start
 
 No repository clone or global installation is required:
 
@@ -54,7 +61,7 @@ Tavern Harness discovers Skills automatically from the standard `.agents/skills/
 
 The Tavern Keeper can also request a user-wide installation through the `install_skill` tool, which always runs the skills CLI with `-g` (`~/.agents/skills`), or removal of an installed Skill through `uninstall_skill`. Tavern Harness shows the exact `npx skills add` command or the Skill to be removed and waits for your confirmation before running it. After installation, the Skill package is mounted read-only under the session's `$SKILLS_DIR`; uninstalling removes the installed files and any mounted copy in the session workspace. In YOLO mode, these confirmations are auto-approved. Running the skills CLI inside the sandbox shell is rejected because its HOME and workspace are isolated from the real Skill directories.
 
-### Option 2: Global Installation (Recommended for Regular Use)
+### Option 3: Global Installation (Recommended for Regular Use)
 
 Install once, then start Tavern Harness from any directory:
 
@@ -75,7 +82,7 @@ To uninstall it:
 npm uninstall -g tavern-harness
 ```
 
-### Option 3: Build from Source
+### Option 4: Build from Source
 
 ```bash
 git clone https://github.com/Rannichan/Tavern-Harness.git
@@ -83,12 +90,6 @@ cd Tavern-Harness
 npm install
 npm run dev      # Defaults to port 5173 and automatically tries the next port if occupied
 ```
-
-### Build for Android
-
-The repository includes a Capacitor Android project (currently `arm64-v8a`
-only). See the [Android guide](docs/android-mvp.md) for local builds, the
-automatic GitHub Actions APK build and release signing configuration.
 
 ### Configure a Model Provider on First Launch
 

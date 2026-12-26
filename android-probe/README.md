@@ -1,7 +1,6 @@
 # Android 运行时探针（第 2 步）
 
 Capacitor Android + `@capawesome/capacitor-nodejs` 的最小可行性探针。
-结论与完整数据见 [docs/android-runtime-spike.md](../docs/android-runtime-spike.md)。
 
 - `web/index.html`：Capacitor 本地 origin（`https://localhost`）下的探针页，
   手动调用 `Nodejs.start()` 并测试跨 origin fetch。

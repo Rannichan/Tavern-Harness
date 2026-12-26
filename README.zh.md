@@ -24,7 +24,14 @@
 <a id="run"></a>
 ## 2 · 如何运行
 
-### 方式一：一键启动（推荐）
+### 方式一：直接下载安装包（推荐）
+
+不想安装 Node.js？可以直接下载最新安装包：
+
+- [下载最新桌面版或 Android 安装包](https://rannichan.github.io/Tavern-Harness/index.html#start)
+- [查看全部 GitHub Releases](https://github.com/Rannichan/Tavern-Harness/releases)
+
+### 方式二：一键启动
 
 无需克隆仓库或全局安装：
 
@@ -54,7 +61,7 @@ Tavern Harness 会自动发现标准 `.agents/skills/` 目录（项目级 `./.ag
 
 酒馆老板也可以通过 `install_skill` 工具发起安装，该工具固定使用 `-g` 安装到用户级目录（`~/.agents/skills`）；还可以通过 `uninstall_skill` 工具卸载已安装的 Skill。Tavern Harness 会先显示将要执行的 `npx skills add` 命令或待卸载的 Skill，并等待你确认；安装完成后，Skill 包会以只读方式挂载到当前会话的 `$SKILLS_DIR` 下，卸载则会删除安装文件以及当前会话工作区中的挂载副本。开启 YOLO 模式后，这些确认会自动批准。沙箱 shell 的 HOME 与工作区是隔离的，因此直接在沙箱中运行 skills CLI 会被拒绝。
 
-### 方式二：全局安装（推荐长期使用）
+### 方式三：全局安装（推荐长期使用）
 
 安装一次后，可从任意目录启动 Tavern Harness：
 
@@ -75,7 +82,7 @@ npm update -g tavern-harness
 npm uninstall -g tavern-harness
 ```
 
-### 方式三：从源码安装
+### 方式四：从源码安装
 
 ```bash
 git clone https://github.com/Rannichan/Tavern-Harness.git
@@ -83,11 +90,6 @@ cd Tavern-Harness
 npm install
 npm run dev      # 开发服务器默认端口 5173，被占用时自动顺延
 ```
-
-### Android 源码构建
-
-仓库包含 Capacitor Android 工程（目前仅 `arm64-v8a`）。构建命令、GitHub
-Actions 自动打包和 release 签名配置见 [Android 说明](docs/android-mvp.md)。
 
 ### 首次启动配置模型服务
 
