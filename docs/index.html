@@ -7,8 +7,9 @@
   <meta name="description" content="Tavern Harness —— 本地优先的 AI 角色扮演酒馆。高自由度沙盒，构建任意你想要的世界：陪伴、探险、还是其他 Fantacy。" />
   <link rel="icon" href="assets/icons/favicon.png" />
   <script src="assets/theme.js"></script>
-  <link rel="stylesheet" href="assets/tavern.css?v=20261214" />
-  <script src="assets/home-i18n.js" defer></script>
+  <link rel="stylesheet" href="assets/tavern.css?v=20261226" />
+  <script src="assets/home-i18n.js?v=20261226" defer></script>
+  <script src="assets/release-downloads.js?v=20261226" defer></script>
 </head>
 <body>
   <!-- 酒馆氛围背景 + 向上漂浮的主题图标 -->
@@ -86,9 +87,9 @@
       <div class="desktop-download reveal">
         <div class="desktop-download-head">
           <div>
-            <span class="desktop-download-badge">推荐 · v1.0.1</span>
-            <h3>下载桌面客户端</h3>
-            <p>选择你的系统与处理器架构，直接下载安装包。</p>
+            <span class="desktop-download-badge">推荐 · 最新版 <span data-release-version>v1.1.1</span></span>
+            <h3>下载最新版本</h3>
+            <p>选择你的系统与处理器架构，下载最新的桌面端或 Android 安装包。</p>
           </div>
           <a class="desktop-download-all" href="https://github.com/Rannichan/Tavern-Harness/releases" target="_blank" rel="noopener noreferrer">查看全部版本</a>
         </div>
@@ -96,10 +97,10 @@
           <section class="download-platform" aria-labelledby="download-macos-title">
             <h4 id="download-macos-title">macOS</h4>
             <div class="download-options">
-              <a class="download-option" href="https://github.com/Rannichan/Tavern-Harness/releases/download/v1.0.1/Tavern.Harness-1.0.1-arm64.dmg">
-                <strong>Apple 芯片</strong><span>M1 / M2 / M3 / M4</span>
+              <a class="download-option" data-release-asset="macos-arm64" href="https://github.com/Rannichan/Tavern-Harness/releases/download/v1.1.1/Tavern.Harness-1.1.1-arm64.dmg">
+                <strong>Apple 芯片</strong><span>M-series chip</span>
               </a>
-              <a class="download-option" href="https://github.com/Rannichan/Tavern-Harness/releases/download/v1.0.1/Tavern.Harness-1.0.1-x64.dmg">
+              <a class="download-option" data-release-asset="macos-x64" href="https://github.com/Rannichan/Tavern-Harness/releases/download/v1.1.1/Tavern.Harness-1.1.1-x64.dmg">
                 <strong>Intel 芯片</strong><span>x64</span>
               </a>
             </div>
@@ -107,16 +108,24 @@
           <section class="download-platform" aria-labelledby="download-windows-title">
             <h4 id="download-windows-title">Windows</h4>
             <div class="download-options">
-              <a class="download-option" href="https://github.com/Rannichan/Tavern-Harness/releases/download/v1.0.1/Tavern.Harness.Setup.1.0.1-x64.exe">
+              <a class="download-option" data-release-asset="windows-x64" href="https://github.com/Rannichan/Tavern-Harness/releases/download/v1.1.1/Tavern.Harness.Setup.1.1.1-x64.exe">
                 <strong>Windows x64</strong><span>大多数电脑</span>
               </a>
-              <a class="download-option" href="https://github.com/Rannichan/Tavern-Harness/releases/download/v1.0.1/Tavern.Harness.Setup.1.0.1-arm64.exe">
+              <a class="download-option" data-release-asset="windows-arm64" href="https://github.com/Rannichan/Tavern-Harness/releases/download/v1.1.1/Tavern.Harness.Setup.1.1.1-arm64.exe">
                 <strong>Windows ARM64</strong><span>ARM 设备</span>
               </a>
             </div>
           </section>
+          <section class="download-platform download-platform-android" aria-labelledby="download-android-title">
+            <h4 id="download-android-title">Android</h4>
+            <div class="download-options">
+              <a class="download-option" data-release-asset="android-arm64" href="https://github.com/Rannichan/Tavern-Harness/releases/download/v1.1.1/Tavern-Harness-1.1.1-android-arm64.apk">
+                <strong>Android APK</strong><span>Android 8.0+ · arm64</span>
+              </a>
+            </div>
+          </section>
         </div>
-        <p class="desktop-download-note">安装包暂未签名，系统可能显示安全提示。你可以下载 <a href="https://github.com/Rannichan/Tavern-Harness/releases/download/v1.0.1/SHA256SUMS.txt">SHA256 校验文件</a>核对文件完整性。</p>
+        <p class="desktop-download-note">桌面安装包暂未签名，系统可能显示安全提示；Android APK 已签名，安装时请允许安装来自此来源的应用。你可以下载 <a data-release-asset="checksums" href="https://github.com/Rannichan/Tavern-Harness/releases/download/v1.1.1/SHA256SUMS.txt">SHA256 校验文件</a>核对文件完整性。</p>
       </div>
 
       <div class="start-grid">
@@ -279,6 +288,6 @@
     </div>
   </footer>
 
-  <script src="assets/main.js?v=20261215"></script>
+  <script src="assets/main.js?v=20261226"></script>
 </body>
 </html>

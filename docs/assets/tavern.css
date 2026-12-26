@@ -485,7 +485,7 @@ main > section {
 .desktop-download-all:hover { border-color: var(--amber); }
 .desktop-download-platforms {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
 }
 .download-platform {
@@ -500,6 +500,7 @@ main > section {
   color: var(--text);
 }
 .download-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.download-platform-android .download-options { grid-template-columns: 1fr; }
 .download-option {
   display: flex;
   flex-direction: column;
@@ -534,6 +535,7 @@ main > section {
   border-radius: var(--radius);
   padding: 30px 26px;
   position: relative;
+  min-width: 0;
   transition: transform 0.35s var(--ease-out), border-color 0.35s ease;
 }
 .step-card:hover {
@@ -942,7 +944,7 @@ pre.code code { display: block; line-height: 1.8; }
 /* ── 响应式 ── */
 @media (max-width: 980px) {
   .nav { display: none; }
-  .start-grid, .magic-grid, .world-grid { grid-template-columns: 1fr; }
+  .start-grid, .magic-grid, .world-grid { grid-template-columns: minmax(0, 1fr); }
   .desktop-download-platforms { grid-template-columns: 1fr; }
   .demo-download { align-items: flex-start; flex-direction: column; }
   .hero { padding-top: 120px; }
