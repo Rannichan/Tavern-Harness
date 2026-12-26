@@ -127,12 +127,18 @@ Chrome DevTools Protocol 在 WebView 里执行 JS（`screencap` 在这台无窗�
 `major * 1_000_000 + minor * 1_000 + patch` 计算；CI 可用
 `-PtavernVersionName=... -PtavernVersionCode=...` 覆盖。
 
-`.github/workflows/android-build.yml` 在分支推送、tag、PR 和手动触发时
-构建 debug APK 并上传 artifact。tag `vX.Y.Z` 或手动勾选 release 时，
-额外要求 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
-`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 四个仓库 secrets，构建并
-用 `apksigner` 校验签名后的 release APK。该 workflow 只上传 Actions
-artifact，不会与桌面发布 workflow 争抢 GitHub Release。
+`.github/workflows/android-build.yml` 在分支推送、PR 和手动触发时构建
+debug APK 并上传 artifact；手动勾选 release 时会调用可复用的
+`.github/workflows/android-release.yml`，用于签名构建验证。
+
+正式 GitHub Release 统一由 `.github/workflows/desktop-release.yml` 发布：
+它在 tag `vX.Y.Z` 或手动选择已有 tag 时调用 `android-release.yml`，使用
+`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
+`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 四个仓库 secrets 构建并用
+`apksigner` 校验签名 APK。APK 命名为
+`Tavern-Harness-<version>-android-arm64.apk`，在生成 `SHA256SUMS.txt`
+之前进入 `release-assets`，因此会随桌面安装包一起出现在 draft Release
+中。只有该 Release workflow 拥有 `contents: write`，不存在并发写 Release。
 
 Android Gradle 所需的 `@capacitor/android` 和
 `@capawesome/capacitor-nodejs` 必须保持在 `devDependencies`；Electron
@@ -157,6 +163,6 @@ Android Gradle 所需的 `@capacitor/android` 和
 
 - SAF 文件导入/导出（当前 Import 仍是浏览器文件选择器路径，未在 Android 上验证）。
 - 真机与 16 KB 页镜像回归；API 37 模拟器上的 debug 验证不能替代它们。
-- 签名 secrets 配置、首次 tag GitHub Actions 运行和正式 AAB 发布。
+- 首次版本 tag 的完整发布运行和正式 AAB 发布（签名 secrets 已配置）。
 - 使用真实 Provider 的端到端聊天（本轮用 mock；未验证真实网络/流式长响应）。
 - 浅色主题路径的可视截图验证（本轮是 DOM 级验证，没有可视截图）。
