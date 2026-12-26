@@ -41,7 +41,7 @@ test('Android permits cleartext only for the app-internal loopback service', () 
   assert.doesNotMatch(securityConfig, /capacitor:cleartext/, 'cap sync must not rewrite the restricted policy');
 });
 
-test('Android Actions workflow builds on push with the required toolchain and optional signing', () => {
+test('Android Build workflow builds debug APKs and delegates signed release builds', () => {
   const workflow = read('.github/workflows/android-build.yml');
   assert.match(workflow, /name: Android Build/);
   assert.match(workflow, /push:\s*\n\s+branches:/);
@@ -52,14 +52,47 @@ test('Android Actions workflow builds on push with the required toolchain and op
   assert.doesNotMatch(workflow, /android-actions\/setup-android/);
   assert.equal(
     (workflow.match(/fetch-depth:\s*0/g) ?? []).length,
-    2,
-    'changelog tests require tags; both jobs must check out full history',
+    1,
+    'changelog tests require tags; build-debug must check out full history',
   );
   assert.match(workflow, /assembleDebug/);
-  assert.match(workflow, /assembleRelease/);
-  assert.match(workflow, /ANDROID_KEYSTORE_BASE64/);
-  assert.match(workflow, /apksigner.*verify|verify --verbose/);
   assert.match(workflow, /actions\/upload-artifact@v6/);
+  assert.match(workflow, /uses: \.\/\.github\/workflows\/android-release\.yml/);
+  assert.match(workflow, /secrets: inherit/);
+  assert.doesNotMatch(workflow, /tags:\s*\n\s+- 'v\*\.\*\.\*'/, 'release tags must use the unified release workflow');
+  assert.doesNotMatch(workflow, /contents: write/);
+
+  const release = read('.github/workflows/android-release.yml');
+  assert.match(release, /workflow_call:/);
+  assert.match(release, /node-version:\s*24/);
+  assert.match(release, /java-version:\s*21/);
+  assert.match(release, /assembleRelease/);
+  assert.match(release, /ANDROID_KEYSTORE_BASE64:/);
+  assert.match(release, /apksigner.*verify|verify --verbose/);
+  assert.match(release, /name: android-release-apk/);
+  assert.match(release, /Tavern-Harness-\$\{version\}-android-arm64\.apk/);
+  assert.match(release, /actions\/upload-artifact@v6/);
+  assert.doesNotMatch(release, /contents: write/);
+});
+
+test('Desktop Release publishes the signed Android APK inside the draft release assets', () => {
+  const workflow = read('.github/workflows/desktop-release.yml');
+  assert.match(workflow, /^  build-android:/m);
+  assert.match(workflow, /uses: \.\/\.github\/workflows\/android-release\.yml/);
+  assert.match(workflow, /secrets: inherit/);
+  assert.match(workflow, /needs: \[validate, build-macos, build-windows, build-android\]/);
+  assert.match(workflow, /name: android-release-apk/);
+  assert.match(workflow, /ref: refs\/tags\/\$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.tag \|\| github\.ref_name \}\}/);
+
+  const downloadIndex = workflow.indexOf('Download Android release APK');
+  const checksumIndex = workflow.indexOf('Generate checksums');
+  assert.ok(downloadIndex >= 0, 'release workflow must download the Android APK');
+  assert.ok(downloadIndex < checksumIndex, 'APK must be present before SHA256SUMS.txt is generated');
+  assert.match(workflow, /Tavern-Harness-\$\{RELEASE_TAG#v\}-android-arm64\.apk/);
+  assert.ok(
+    (workflow.match(/gh release (?:create|upload)/g) ?? []).length >= 2,
+    'existing draft create/update paths must both include release-assets',
+  );
 });
 
 test('HTTP providers with LAN hostnames use the same-origin proxy fallback', () => {

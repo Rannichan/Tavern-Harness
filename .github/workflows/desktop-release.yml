@@ -147,9 +147,17 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-android:
+    name: Build Android
+    needs: validate
+    uses: ./.github/workflows/android-release.yml
+    with:
+      ref: refs/tags/${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    secrets: inherit
+
   release:
     name: Create draft release
-    needs: [validate, build-macos, build-windows]
+    needs: [validate, build-macos, build-windows, build-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -166,9 +174,17 @@ jobs:
           path: release-assets
           merge-multiple: true
 
+      - name: Download Android release APK
+        uses: actions/download-artifact@v8
+        with:
+          name: android-release-apk
+          path: release-assets
+
       - name: Generate checksums
         shell: bash
         run: |
+          set -euo pipefail
+          test -f "release-assets/Tavern-Harness-${RELEASE_TAG#v}-android-arm64.apk"
           cd release-assets
           find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 \
             | sort -z \
