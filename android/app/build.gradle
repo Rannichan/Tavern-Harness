@@ -1,0 +1,109 @@
+import groovy.json.JsonSlurper
+import java.util.Properties
+
+apply plugin: 'com.android.application'
+
+def appPackage = new JsonSlurper().parse(rootProject.file('../package.json'))
+def appVersionName = appPackage.version.toString()
+def appVersionMatch = appVersionName =~ /^(\d+)\.(\d+)\.(\d+)/
+if (!appVersionMatch.matches()) {
+    throw new GradleException("package.json version must start with MAJOR.MINOR.PATCH: ${appVersionName}")
+}
+// Semver maps monotonically to Android's integer versionCode. CI can override it for reruns.
+def appVersionCode = (
+    appVersionMatch.group(1).toInteger() * 1_000_000
+    + appVersionMatch.group(2).toInteger() * 1_000
+    + appVersionMatch.group(3).toInteger()
+)
+if (rootProject.hasProperty('tavernVersionName')) {
+    appVersionName = rootProject.property('tavernVersionName').toString()
+}
+if (rootProject.hasProperty('tavernVersionCode')) {
+    appVersionCode = rootProject.property('tavernVersionCode').toString().toInteger()
+}
+
+def keystorePropertiesFile = rootProject.file('key.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+def releaseStorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+    ?: (keystorePropertiesFile.exists() ? rootProject.file(keystoreProperties['storeFile']).absolutePath : null)
+def releaseStorePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: keystoreProperties['storePassword']
+def releaseKeyAlias = System.getenv('ANDROID_KEY_ALIAS') ?: keystoreProperties['keyAlias']
+def releaseKeyPassword = System.getenv('ANDROID_KEY_PASSWORD') ?: keystoreProperties['keyPassword']
+def hasReleaseSigning = releaseStorePath
+    && rootProject.file(releaseStorePath).isFile()
+    && releaseStorePassword
+    && releaseKeyAlias
+    && releaseKeyPassword
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+android {
+    namespace = "com.rannichan.tavernharness"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.rannichan.tavernharness"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode appVersionCode
+        versionName appVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            // 第一版 Android 产物只打 arm64-v8a（Node.js Mobile 的 libnode.so 每个 ABI 约 140 MB）。
+            abiFilters 'arm64-v8a'
+        }
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile rootProject.file(releaseStorePath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core:$androidxCoreVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

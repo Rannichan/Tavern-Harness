@@ -14,6 +14,7 @@ import { useHasUnseenVersion } from '../core/version';
 import { useAllManualChaptersCompleted } from '../core/manualProgress';
 import { PopoverMenu } from './PopoverMenu';
 import { unlockAchievement } from '../core/achievements';
+import { useBackHandler } from '../core/useBackHandler';
 
 const SIDEBAR_MIN = 240;
 const SHAREHOLDER_CLICK_COUNT = 5;
@@ -76,6 +77,12 @@ export function Sidebar({ onMobileOpenChange }: { onMobileOpenChange?: (open: bo
   const [groupMembers, setGroupMembers] = useState<Record<number, NpcCharacter[]>>({});
   const sessionLongPressTarget = useRef<ChatSession | null>(null);
   const homeClickTimes = useRef<number[]>([]);
+
+  // 移动端抽屉打开时，返回键先收起抽屉，而不是退出应用。
+  useBackHandler(mobileOpen ? () => {
+    setMobileOpen(false);
+    return true;
+  } : null);
 
   useEffect(() => {
     onMobileOpenChange?.(mobileOpen);

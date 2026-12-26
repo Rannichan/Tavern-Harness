@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tavern Harness · 启动中</title>
+    <style>
+      :root { color-scheme: light dark; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      body { margin: 0; padding: 20px; background: #111; color: #eee; font-size: 13px; line-height: 1.5; }
+    </style>
+  </head>
+  <body>
+    <div id="status">正在启动本地 Node 服务…</div>
+    <pre id="log"></pre>
+    <script>
+      // server.url 指向 Node（http://127.0.0.1:8765）时，如果 Node 还没 listen，
+      // Capacitor 会加载 errorPath = bootstrap.html（本地 origin）。这个页面等
+      // Node 通过 bridge 发出 probe:node-started 后再导航到 Node 的 origin。
+      (() => {
+        const bootEpoch = Date.now();
+        const started = performance.now();
+        const lines = [];
+        const log = (...args) => {
+          lines.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+          document.getElementById('log').textContent = lines.join('\n');
+        };
+        const cap = window.Capacitor;
+        const Nodejs = cap && cap.Plugins && cap.Plugins.Nodejs;
+        log('bootstrap origin: ' + location.origin);
+        log('Nodejs plugin: ' + Boolean(Nodejs));
+        if (!Nodejs) return;
+
+        let navigated = false;
+        const go = (via) => {
+          if (navigated) return;
+          navigated = true;
+          log('node is ready via ' + via + ' at ' + Math.round(performance.now() - started) + 'ms');
+          location.replace('http://127.0.0.1:8765/?boot=' + encodeURIComponent(String(bootEpoch)));
+        };
+
+        Nodejs.addListener('message', (event) => {
+          if (event.eventName === 'probe:node-started') go('bridge message');
+        });
+        Nodejs.addListener('ready', () => log('plugin ready event'));
+
+        let attempts = 0;
+        const timer = setInterval(async () => {
+          attempts += 1;
+          try {
+            const { ready } = await Nodejs.isReady();
+            if (ready) {
+              log('isReady=true at ' + Math.round(performance.now() - started) + 'ms (attempt ' + attempts + ')');
+              await Nodejs.send({ eventName: 'probe:ping', args: [] });
+              return;
+            }
+          } catch (error) {
+            log('poll error: ' + error);
+          }
+          if (attempts > 100) {
+            clearInterval(timer);
+            log('gave up waiting for node after 100 attempts');
+          }
+        }, 200);
+      })();
+    </script>
+  </body>
+</html>

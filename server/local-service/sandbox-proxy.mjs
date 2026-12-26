@@ -13,6 +13,7 @@ import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { stopChildProcess, trackChildProcess } from './child-processes.mjs';
 
 const SANDBOX_ENDPOINTS = /^\/api-v2\/(exec|approve|file_read|file_write|file_write_base64|file_delete|file_list|preview_read|workspace_open|session_create|session_delete|skill_mount|skill_unmount|skill_mount_all|skill_unmount_all)$/;
@@ -22,8 +23,15 @@ function isLoopbackRequest(req) {
   return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
 }
 
-export function createSandboxProxy({ projectRoot, env = process.env }) {
+export function createSandboxProxy({
+  projectRoot,
+  env = process.env,
+  runtime = 'child-process',
+  platform = process.platform,
+}) {
   let sandboxChild = null;
+  let inProcessService = null;
+  let inProcessPort = null;
   let starting = null;
   let childPort = null;
   let closed = false;
@@ -96,6 +104,12 @@ export function createSandboxProxy({ projectRoot, env = process.env }) {
   };
 
   const stop = () => {
+    if (runtime === 'in-process') {
+      const service = inProcessService;
+      inProcessService = null;
+      inProcessPort = null;
+      return service ? Promise.resolve(service.close()).catch(() => {}) : Promise.resolve();
+    }
     const child = sandboxChild;
     sandboxChild = null;
     childPort = null;
@@ -109,9 +123,36 @@ export function createSandboxProxy({ projectRoot, env = process.env }) {
   /** 确保 sandbox-server 在运行：已有则复用；否则自动拉起并等待就绪 */
   const ensureSandbox = async () => {
     if (closed) return null;
+    if (runtime === 'in-process' && inProcessPort != null) return inProcessPort;
     if (starting) return starting;
     starting = (async () => {
       if (closed) return null;
+      if (runtime === 'in-process') {
+        let service;
+        try {
+          const { startSandboxServer } = await import(
+            pathToFileURL(join(projectRoot, 'sandbox-server.mjs')).href
+          );
+          service = await startSandboxServer({
+            port: 0,
+            env: { ...env, COMMAND_SERVICE_TOKEN: serviceToken, COMMAND_APPROVAL_TOKEN: approvalToken },
+            serviceToken,
+            approvalToken,
+            lockFile: null,
+            platform,
+          });
+        } catch (error) {
+          console.error('[sandbox-proxy] failed to start in-process sandbox service:', error instanceof Error ? error.message : error);
+          return null;
+        }
+        if (closed) {
+          await service.close().catch(() => {});
+          return null;
+        }
+        inProcessService = service;
+        inProcessPort = service.port;
+        return service.port;
+      }
       // 1) 复用已在运行的沙箱（手动启动/上次由本服务拉起）
       const known = loadPort() ?? DEFAULT_PORT;
       if ((await portOpen(known)) && (await serviceReady(known))) return known;

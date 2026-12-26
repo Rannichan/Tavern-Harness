@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { AchievementDef } from '../core/achievements';
 import { useT, currentLocale } from '../core/i18n';
 import { idToKey } from '../core/strings';
+import { useBackHandler } from '../core/useBackHandler';
 
 // ============================================================
 // 成就解锁庆祝弹窗（奖杯 + 撒花）
@@ -99,6 +100,11 @@ function CelebrationOverlay({ item }: { item: QueueItem }) {
       }
     }, 260);
   };
+
+  useBackHandler(() => {
+    if (!leaving) dismiss(true);
+    return true;
+  });
 
   useEffect(() => {
     closeTimer.current = window.setTimeout(() => dismiss(true), 5800);

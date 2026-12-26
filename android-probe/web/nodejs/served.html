@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tavern Harness · Node HTTP origin probe</title>
+    <style>
+      :root { color-scheme: light dark; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      body { margin: 0; padding: 16px; background: #111; color: #eee; font-size: 12px; line-height: 1.45; }
+      h1 { margin: 0 0 8px; font-size: 16px; }
+      pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+      .hint { color: #9ad; margin-bottom: 8px; }
+    </style>
+  </head>
+  <body>
+    <h1>Node HTTP origin 探针</h1>
+    <div class="hint" id="hint">origin = location.origin，同源 fetch</div>
+    <pre id="log">boot…</pre>
+    <script>
+      (() => {
+        const t0 = performance.now();
+        const params = new URLSearchParams(location.search);
+        const bootEpoch = Number(params.get('boot')) || null;
+        const lines = [];
+        const log = (...args) => {
+          lines.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+          document.getElementById('log').textContent = lines.join('\n');
+        };
+        const report = {
+          source: 'node-http-origin',
+          pageOrigin: location.origin,
+          pageUrl: location.href,
+          userAgent: navigator.userAgent,
+          bootEpoch,
+          msSinceBootstrap: bootEpoch ? Date.now() - bootEpoch : null,
+          milestones: { scriptStartMs: Math.round(t0) },
+        };
+        report.capacitorGlobal = typeof window.Capacitor;
+        report.capacitorPlatform =
+          window.Capacitor && window.Capacitor.getPlatform ? window.Capacitor.getPlatform() : null;
+        report.nodejsPluginAvailable = Boolean(
+          window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Nodejs,
+        );
+        log('origin: ' + location.origin);
+        log('Capacitor global: ' + report.capacitorGlobal + ', platform: ' + report.capacitorPlatform);
+        log('Nodejs plugin (injected bridge): ' + report.nodejsPluginAvailable);
+
+        (async () => {
+          try {
+            const probeResponse = await fetch('/probe');
+            const probe = await probeResponse.json();
+            report.probeStatus = probeResponse.status;
+            log('GET /probe → ' + probeResponse.status);
+            log('node: ' + probe.runtime.node + ', sqlite: ' + JSON.stringify(probe.sqlite.ok ? probe.sqlite.value.launchesAfter : probe.sqlite.error));
+            document.getElementById('hint').textContent =
+              'origin = ' + location.origin + ' · Node ' + probe.runtime.node + ' · SQLite launches: ' + (probe.sqlite.ok ? probe.sqlite.value.launchesAfter : 'unavailable');
+
+            const echoResponse = await fetch('/probe/echo', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ hello: 'from-webview', at: new Date().toISOString() }),
+            });
+            report.echo = await echoResponse.json();
+            report.echoStatus = echoResponse.status;
+            log('POST /probe/echo → ' + echoResponse.status + ' ' + JSON.stringify(report.echo.boundary));
+            log('request headers: ' + JSON.stringify(report.echo.headers));
+
+            const Nodejs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Nodejs;
+            if (Nodejs) {
+              try {
+                report.nodejsIsReady = await Nodejs.isReady();
+              } catch (error) {
+                report.nodejsIsReadyError = String(error);
+              }
+              try {
+                await Nodejs.send({ eventName: 'probe:webview', args: [report] });
+                report.bridgeSend = 'ok';
+                log('Nodejs bridge send ok');
+              } catch (error) {
+                report.bridgeSend = String(error);
+                log('Nodejs bridge send failed: ' + error);
+              }
+            }
+
+            const ack = await fetch('/probe/webview', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(report),
+            });
+            report.httpReportAckStatus = ack.status;
+            log('POST /probe/webview → ' + ack.status);
+          } catch (error) {
+            report.error = String(error);
+            log('fatal: ' + error);
+            await fetch('/probe/webview', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(report),
+            }).catch(() => {});
+          }
+          log('REPORT ' + JSON.stringify(report));
+          window.__androidProbeReport = () => report;
+        })();
+      })();
+    </script>
+  </body>
+</html>

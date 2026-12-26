@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { clampPopoverPosition, fixedViewportBounds, type ViewportPoint } from '../core/viewport';
+import { useBackHandler } from '../core/useBackHandler';
 
 /**
  * 浮动菜单（消息菜单 / 会话菜单共用）：遮罩 + 贴边钳制的卡片。
@@ -21,6 +22,12 @@ export function PopoverMenu({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useBackHandler(() => {
+    onCloseRef.current();
+    return true;
+  });
 
   useLayoutEffect(() => {
     const element = ref.current;

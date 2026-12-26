@@ -101,7 +101,7 @@ jobs:
         run: npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
 
       - name: Upload macOS artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: desktop-macos-${{ matrix.arch }}
           path: release/*.dmg
@@ -140,7 +140,7 @@ jobs:
         run: npx electron-builder --win nsis --${{ matrix.arch }} --publish never
 
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: desktop-windows-${{ matrix.arch }}
           path: release/*.exe
@@ -160,7 +160,7 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
 
       - name: Download desktop artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: desktop-*
           path: release-assets
