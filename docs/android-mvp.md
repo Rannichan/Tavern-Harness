@@ -146,7 +146,7 @@ Android Gradle 所需的 `@capacitor/android` 和
 
 ## 收尾验证（2026-12-22）
 
-- `npm test` 235 项通过；`npm run build`、`npm run check:package` 通过。
+- `npm test` 236 项通过；`npm run build`、`npm run check:package` 通过。
 - JDK 21 下 `:app:assembleDebug` 成功，APK 元数据为 `versionName=1.1.0`、
   `versionCode=1001000`。用临时 keystore 验证了 `:app:assembleRelease`（R8）
   和 v2 签名校验；测试密钥和产物未留在仓库。

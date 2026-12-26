@@ -1,7 +1,83 @@
 {
-  "latest": "1.1.0",
+  "latest": "1.1.1",
   "repo": "https://github.com/Rannichan/Tavern-Harness",
   "entries": [
+    {
+      "version": "1.1.1",
+      "date": "2026-12-26",
+      "breaking": false,
+      "compare": "v1.1.0...v1.1.1",
+      "groups": {
+        "zh-CN": [
+          {
+            "kind": "added",
+            "items": [
+              "新增 Android 应用：可直接在手机上使用酒馆老板、角色、会话、工具和文件工作区，应用数据与模型配置保存在设备本地",
+              "Android 支持系统返回键逐层导航：先关闭弹窗、文件预览、菜单和侧边栏，再退出子页面，最后才退出应用",
+              "Android 切到后台时通过前台服务继续维持本地服务和进行中的任务，回到应用后自动停止该服务"
+            ]
+          },
+          {
+            "kind": "changed",
+            "items": [
+              "沙箱脚本可在 Android 上使用常用系统命令，并继续遵守命令白名单、确认票据和工作区路径限制",
+              "Android 只允许本机回环地址使用明文 HTTP；局域网 HTTP Provider 会通过本地同源代理正常工作",
+              "Android 应用版本现在跟随项目版本号，正式签名包由统一的 GitHub Release 流程发布"
+            ]
+          },
+          {
+            "kind": "fixed",
+            "items": [
+              "修复 Android 冷启动时先闪出浏览器连接错误页的问题，改为先显示本地引导页并等待服务就绪",
+              "修复 Android 强停或崩溃后残留写锁导致需要手动接管的问题；桌面端多浏览器的写锁行为保持不变",
+              "修复 Android 沙箱脚本无法使用 `command` shell 内建命令的问题"
+            ]
+          },
+          {
+            "kind": "internal",
+            "items": [
+              "本地持久化与沙箱服务新增 in-process 运行模式，桌面端仍默认使用独立子进程",
+              "将 Android 构建依赖与桌面生产依赖隔离，避免 Android 原生构建产物进入桌面安装包",
+              "新增 Android 自动构建与签名 release 构建，并将 APK、校验和与桌面安装包统一发布到 draft Release"
+            ]
+          }
+        ],
+        "en": [
+          {
+            "kind": "added",
+            "items": [
+              "Added an Android app: the Tavern Keeper, characters, sessions, tools, and file workspaces are available on mobile, with app data and model configuration stored locally on the device",
+              "Android now supports layered system Back navigation: dialogs, file previews, menus, the sidebar, and subviews close before returning to the main screen or exiting the app",
+              "On Android, a foreground service keeps local services and active tasks running while the app is in the background, then stops when the app returns"
+            ]
+          },
+          {
+            "kind": "changed",
+            "items": [
+              "Sandbox scripts on Android can use common system commands while keeping command allowlists, approval tickets, and workspace path restrictions",
+              "Android allows cleartext HTTP only for loopback addresses; LAN HTTP providers work through the local same-origin proxy",
+              "The Android app version now follows the project version, and signed builds are published by the unified GitHub Release workflow"
+            ]
+          },
+          {
+            "kind": "fixed",
+            "items": [
+              "Fixed the Chromium connection error shown briefly during Android cold start; the local bootstrap screen now waits for the local service",
+              "Fixed a stale write lock requiring manual takeover after an Android force-stop or crash; desktop multi-browser lock behavior is unchanged",
+              "Fixed the `command` shell builtin being unavailable in Android sandbox scripts"
+            ]
+          },
+          {
+            "kind": "internal",
+            "items": [
+              "Added an in-process runtime mode to the local persistence and sandbox services while keeping child processes as the desktop default",
+              "Isolated Android build dependencies from desktop production dependencies so Android native build artifacts do not enter desktop packages",
+              "Added Android automatic and signed release builds, and included the APK and checksums alongside desktop installers in the draft Release"
+            ]
+          }
+        ]
+      }
+    },
     {
       "version": "1.1.0",
       "date": "2026-12-20",
