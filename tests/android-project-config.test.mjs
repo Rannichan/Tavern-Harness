@@ -57,6 +57,7 @@ test('Android Build workflow builds debug APKs and delegates signed release buil
   );
   assert.match(workflow, /assembleDebug/);
   assert.match(workflow, /actions\/upload-artifact@v6/);
+  assert.match(workflow, /group: android-\$\{\{ github\.event_name \}\}-\$\{\{ github\.ref \}\}/);
   assert.match(workflow, /uses: \.\/\.github\/workflows\/android-release\.yml/);
   assert.match(workflow, /secrets: inherit/);
   assert.doesNotMatch(workflow, /tags:\s*\n\s+- 'v\*\.\*\.\*'/, 'release tags must use the unified release workflow');
