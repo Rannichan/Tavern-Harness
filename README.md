@@ -98,7 +98,7 @@ Tavern data is stored locally on the host and shared by browsers that open the s
 
 ### Skills
 
-Tavern Harness supports Skills. It automatically discovers Skills you previously installed globally in other agents. You can also import Skill files directly in Tavern Harness, or ask the Tavern Keeper to install them for you.
+Tavern Harness supports Skills. It automatically discovers Skills you previously installed globally in other agents. You can also import a Skill folder or ZIP archive directly in Tavern Harness, or ask the Tavern Keeper to install them for you.
 
 Remote Skills can be installed with the Agent Skills CLI:
 

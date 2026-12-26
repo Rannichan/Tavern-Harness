@@ -98,7 +98,7 @@ npm run dev      # 开发服务器默认端口 5173，被占用时自动顺延
 
 ### Skills
 
-Tavern Harness 支持 Skills。它会自动发现你之前在其他 agent 中全局安装的 skill，你也可以在 Tavern Harness 内直接导入 skill 文件，或者让酒馆老板帮你安装。
+Tavern Harness 支持 Skills。它会自动发现你之前在其他 agent 中全局安装的 skill，你也可以在 Tavern Harness 内直接导入 Skill 文件夹或 ZIP 压缩包，或者让酒馆老板帮你安装。
 
 远程 Skill 可以使用 Agent Skills CLI 安装：
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import type { SkillRecord } from '../types/models';
 import {
   inspectSkillPackageSource,
@@ -11,46 +12,18 @@ import { availableSkillShortcuts } from '../core/turnLoop';
 import { estimateTokensFromChars } from '../core/stats';
 import { useStore } from '../store/store';
 import { mountSkillWorkspaceEverywhere, unmountSkillWorkspaceEverywhere } from '../core/tools/generatedToolExecutor';
+import {
+  folderSkillPackageInputs,
+  packageSourceFiles,
+  skillZipFromSelection,
+  zipSkillPackageInputs,
+  type SkillPackageInput,
+} from '../core/skills/skillPackageImport';
 import { useT } from '../core/i18n';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import { Icon, Modal } from './shared';
 
 type Inspection = Awaited<ReturnType<typeof inspectSkillPackageSource>>;
-
-const MAX_SKILL_FILES = 1_000;
-const MAX_SKILL_PACKAGE_BYTES = 100 * 1024 * 1024;
-
-function selectedPath(file: File): string {
-  return (file.webkitRelativePath || file.name).replace(/\\/g, '/').replace(/^\/+/, '');
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let result = '';
-  const chunkSize = 0x8000;
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    result += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
-  }
-  return btoa(result);
-}
-
-async function packageSourceFiles(files: File[]) {
-  if (!files.length || files.length > MAX_SKILL_FILES) throw new Error(`Skill package must contain 1-${MAX_SKILL_FILES} files`);
-  const selected = files.map((file) => ({ file, path: selectedPath(file) }));
-  const entry = selected.find(({ path }) => path === 'SKILL.md')
-    ?? selected.find(({ path }) => path.endsWith('/SKILL.md'));
-  if (!entry) throw new Error('Skill package must contain SKILL.md');
-  const root = entry.path.slice(0, -'SKILL.md'.length);
-  const scoped = selected.filter(({ path }) => path.startsWith(root) && path.length > root.length);
-  let totalSize = 0;
-  const sourceFiles = [];
-  for (const { file, path } of scoped) {
-    totalSize += file.size;
-    if (totalSize > MAX_SKILL_PACKAGE_BYTES) throw new Error('Skill package exceeds 100 MB');
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    sourceFiles.push({ path: path.slice(root.length), contentBase64: bytesToBase64(bytes) });
-  }
-  return sourceFiles;
-}
 
 export function SkillsManager({ active = true }: { active?: boolean }) {
   const t = useT();
@@ -85,7 +58,19 @@ export function SkillsManager({ active = true }: { active?: boolean }) {
   const inspectFiles = async (files: File[]) => {
     setBusyName('inspect');
     try {
-      setInspection(await inspectSkillPackageSource(await packageSourceFiles(files)));
+      let inputs: SkillPackageInput[];
+      const zipFile = skillZipFromSelection(files);
+      if (zipFile) {
+        try {
+          inputs = await zipSkillPackageInputs(zipFile);
+        } catch (error) {
+          addToast(t('workshop.skillZipFailed', { msg: (error as Error).message }), 'error');
+          return;
+        }
+      } else {
+        inputs = folderSkillPackageInputs(files);
+      }
+      setInspection(await inspectSkillPackageSource(await packageSourceFiles(inputs)));
     } catch (error) {
       addToast(t('workshop.skillInspectFailed', { msg: (error as Error).message }), 'error');
     } finally {
@@ -284,9 +269,14 @@ function SkillFileChooserDialog({ busy, onCancel, onConfirm }: {
   onConfirm: (files: File[]) => void;
 }) {
   const t = useT();
-  const folderRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const isAndroid = Capacitor.getPlatform() === 'android';
+  const selectedZip = skillZipFromSelection(selectedFiles);
   const selectedFolder = selectedFiles[0]?.webkitRelativePath.split('/')[0] || null;
+  const selectedLabel = isAndroid
+    ? selectedZip?.name ?? selectedFiles[0]?.name ?? null
+    : selectedFolder ?? selectedFiles[0]?.name ?? null;
   return (
     <Modal onClose={onCancel} size="compact">
       <div className="modal-head">
@@ -298,13 +288,13 @@ function SkillFileChooserDialog({ busy, onCancel, onConfirm }: {
       <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <button
           className="btn gameplay-file-btn"
-          onClick={() => folderRef.current?.click()}
+          onClick={() => inputRef.current?.click()}
           disabled={busy}
           style={{ justifyContent: 'center', padding: '14px 12px' }}
         >
-          <Icon name="folder" size={14} /> {selectedFolder ?? t('workshop.skillChooseFolder')}
+          <Icon name={isAndroid ? 'file' : 'folder'} size={14} /> {selectedLabel ?? t(isAndroid ? 'workshop.skillChooseZip' : 'workshop.skillChooseFolder')}
         </button>
-        <div className="gameplay-summary">{t('workshop.skillChooseFileSummary')}</div>
+        <div className="gameplay-summary">{t(isAndroid ? 'workshop.skillChooseZipSummary' : 'workshop.skillChooseFolderSummary')}</div>
       </div>
       <div className="modal-foot">
         <button className="btn" onClick={onCancel}>{t('common.cancel')}</button>
@@ -314,14 +304,22 @@ function SkillFileChooserDialog({ busy, onCancel, onConfirm }: {
       </div>
       <input
         ref={(element) => {
-          folderRef.current = element;
-          if (element) element.setAttribute('webkitdirectory', '');
+          inputRef.current = element;
+          if (!element) return;
+          if (isAndroid) {
+            element.removeAttribute('webkitdirectory');
+            element.removeAttribute('directory');
+          } else {
+            element.setAttribute('webkitdirectory', '');
+          }
         }}
         type="file"
-        multiple
+        multiple={!isAndroid}
+        accept={isAndroid ? '.zip,application/zip,application/x-zip-compressed' : undefined}
         hidden
         onChange={(event) => {
-          setSelectedFiles(Array.from(event.target.files ?? []));
+          const files = Array.from(event.target.files ?? []);
+          setSelectedFiles(isAndroid ? files.slice(0, 1) : files);
           event.target.value = '';
         }}
       />

@@ -70,6 +70,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "dexie": "^4.0.8",
     "dompurify": "^3.4.15",
+    "fflate": "^0.8.4",
     "katex": "^0.16.11",
     "marked": "^12.0.2",
     "qrcode.react": "^4.2.0",
