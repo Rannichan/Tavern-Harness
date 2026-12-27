@@ -26,6 +26,7 @@ import { createTavernHarnessWorldBookFile, parseWorldBookFile } from '../core/si
 import { createTavernHarnessToolRecordFile, parseToolRecordFile } from '../core/toolArchive';
 import { saveJsonFile } from '../core/fileDownload';
 import { characterBookEntryStats } from '../core/characterBook';
+import { jsonErrorLine, setCharacterBookEntriesEnabled } from '../core/characterBookDocument';
 import { textPreview } from '../core/textPreview';
 import { AVATAR_STORAGE_SIZE, shrinkAvatarDataUrl } from '../core/avatarThumbnail';
 import { ALL_BUILTIN_TOOL_NAMES, SKILL_MANAGEMENT_TOOL_NAMES } from '../core/toolDefinitions';
@@ -34,6 +35,7 @@ import { unlockAchievement } from '../core/achievements';
 import { SkillsManager } from './SkillsManager';
 
 const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
+const CharacterBookEntryEditor = lazy(() => import('./CharacterBookEntryEditor'));
 
 type WorkshopTab = 'characters' | 'worldbooks' | 'tools' | 'skills';
 
@@ -90,19 +92,6 @@ function ImportFileDialog({ title, description, accept, onClose, onSelect }: {
       />
     </Modal>
   );
-}
-
-function invalidJsonLine(value: string): number | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  try {
-    JSON.parse(trimmed);
-    return null;
-  } catch (error) {
-    const position = /position (\d+)/i.exec(String(error))?.[1];
-    if (!position) return 1;
-    return trimmed.slice(0, Number(position)).split('\n').length;
-  }
 }
 
 // 内置角色「酒馆老板」恒为启用的内置工具
@@ -350,6 +339,8 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
   const [prompt, setPrompt] = useState(npc.prompt);
   const [characterBook, setCharacterBook] = useState(npc.characterBook ?? '');
   const [editorTab, setEditorTab] = useState<'character' | 'knowledge'>('character');
+  // 知识库默认使用条目化的普通模式；开启后才是原始 JSON 编辑。
+  const [knowledgeProMode, setKnowledgeProMode] = useState(false);
   const [renderMarkdown, setRenderMarkdown] = useState(npc.isBuiltIn);
   // 多个开场白：第一个保存在 greeting，其余保存在 alternateGreetings
   const [greetings, setGreetings] = useState<string[]>([npc.greeting, ...(npc.alternateGreetings ?? [])]);
@@ -385,7 +376,7 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
       addToast(t('toast.nameRequired'), 'error');
       return;
     }
-    const characterBookInvalidLine = invalidJsonLine(characterBook);
+    const characterBookInvalidLine = jsonErrorLine(characterBook);
     if (characterBookInvalidLine != null) {
       addToast(t('toast.characterBookInvalidJson', { line: characterBookInvalidLine }), 'error');
       return;
@@ -450,18 +441,33 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
               </button>
             </div>
             <div className="modal-head-actions">
-              <div className="raw-wrap-toggle">
-                <span className="raw-wrap-label">{t('workshop.wbMarkdownRender')}</span>
-                <label className={`switch${npc.isBuiltIn ? ' disabled' : ''}`}>
-                  <input
-                    type="checkbox"
-                    checked={renderMarkdown}
-                    disabled={npc.isBuiltIn}
-                    onChange={(e) => setRenderMarkdown(e.target.checked)}
-                  />
-                  <span className="switch-slider" />
-                </label>
-              </div>
+              {editorTab === 'knowledge' ? (
+                <div className="raw-wrap-toggle knowledge-mode-toggle">
+                  <span className="raw-wrap-label">{t('workshop.knowledgeProMode')}</span>
+                  <label className="switch" title={t('workshop.knowledgeProModeTip')}>
+                    <input
+                      type="checkbox"
+                      checked={knowledgeProMode}
+                      onChange={(e) => setKnowledgeProMode(e.target.checked)}
+                      aria-label={t('workshop.knowledgeProMode')}
+                    />
+                    <span className="switch-slider" />
+                  </label>
+                </div>
+              ) : (
+                <div className="raw-wrap-toggle">
+                  <span className="raw-wrap-label">{t('workshop.wbMarkdownRender')}</span>
+                  <label className={`switch${npc.isBuiltIn ? ' disabled' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={renderMarkdown}
+                      disabled={npc.isBuiltIn}
+                      onChange={(e) => setRenderMarkdown(e.target.checked)}
+                    />
+                    <span className="switch-slider" />
+                  </label>
+                </div>
+              )}
               <button data-manual-two-target="close-character" className="icon-btn" onClick={onClose}><Icon name="x" /></button>
             </div>
           </div>
@@ -615,12 +621,21 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
               <div className="field prompt-field character-book-field">
                 <label>{t('workshop.characterBookLabel')}</label>
                 <Suspense fallback={<div className="character-book-editor-loading" />}>
-                  <CharacterBookEditor
-                    value={characterBook}
-                    onChange={npc.isBuiltIn ? undefined : setCharacterBook}
-                    placeholder={t('workshop.characterBookPh')}
-                    readOnly={npc.isBuiltIn}
-                  />
+                  {knowledgeProMode ? (
+                    <CharacterBookEditor
+                      value={characterBook}
+                      onChange={npc.isBuiltIn ? undefined : setCharacterBook}
+                      placeholder={t('workshop.characterBookPh')}
+                      readOnly={npc.isBuiltIn}
+                    />
+                  ) : (
+                    <CharacterBookEntryEditor
+                      value={characterBook}
+                      onChange={npc.isBuiltIn ? undefined : setCharacterBook}
+                      readOnly={npc.isBuiltIn}
+                      onSwitchToPro={() => setKnowledgeProMode(true)}
+                    />
+                  )}
                 </Suspense>
               </div>
             </div>
@@ -686,7 +701,7 @@ function WorldBookList({ books, onChanged }: {
       addToast(t('toast.wbNameContentRequired'), 'error');
       return;
     }
-    const knowledgeInvalidLine = invalidJsonLine(knowledge);
+    const knowledgeInvalidLine = jsonErrorLine(knowledge);
     if (knowledgeInvalidLine != null) {
       addToast(t('toast.knowledgeInvalidJson', { line: knowledgeInvalidLine }), 'error');
       return;
@@ -873,25 +888,15 @@ function WorldBookForm({
   const [content, setContent] = useState(initial.content);
   const [characterBook, setCharacterBook] = useState(initial.characterBook ?? '');
   const [renderMarkdown, setRenderMarkdown] = useState(isBuiltin);
+  // 知识库默认使用条目化的普通模式；开启后才是原始 JSON 编辑。
+  const [knowledgeProMode, setKnowledgeProMode] = useState(false);
   const knowledge = useMemo(() => characterBookEntryStats(characterBook), [characterBook]);
   const isEditing = 'id' in initial && initial.id != null;
 
   /** 批量启用/停用知识库条目（SillyTavern 导入的条目可能默认停用）。 */
   const setAllEntriesEnabled = (enabled: boolean) => {
-    try {
-      const parsed: unknown = JSON.parse(characterBook);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
-      const record = parsed as Record<string, unknown>;
-      if (!Array.isArray(record.entries)) return;
-      const entries = record.entries.map((entry) => (
-        entry && typeof entry === 'object' && !Array.isArray(entry)
-          ? { ...entry as Record<string, unknown>, enabled }
-          : entry
-      ));
-      setCharacterBook(JSON.stringify({ ...record, entries }, null, 2));
-    } catch {
-      // 无效 JSON 在保存时统一提示
-    }
+    const next = setCharacterBookEntriesEnabled(characterBook, enabled);
+    if (next != null) setCharacterBook(next);
   };
   return (
     <>
@@ -908,7 +913,7 @@ function WorldBookForm({
           </button>
         </div>
         <div className="modal-head-actions">
-          {tab === 'worldbook' && (
+          {tab === 'worldbook' ? (
             <div className="raw-wrap-toggle">
               <span className="raw-wrap-label">{t('workshop.wbMarkdownRender')}</span>
               <label className={`switch${isBuiltin ? ' disabled' : ''}`}>
@@ -917,6 +922,19 @@ function WorldBookForm({
                   checked={renderMarkdown}
                   disabled={isBuiltin}
                   onChange={(e) => setRenderMarkdown(e.target.checked)}
+                />
+                <span className="switch-slider" />
+              </label>
+            </div>
+          ) : (
+            <div className="raw-wrap-toggle knowledge-mode-toggle">
+              <span className="raw-wrap-label">{t('workshop.knowledgeProMode')}</span>
+              <label className="switch" title={t('workshop.knowledgeProModeTip')}>
+                <input
+                  type="checkbox"
+                  checked={knowledgeProMode}
+                  onChange={(e) => setKnowledgeProMode(e.target.checked)}
+                  aria-label={t('workshop.knowledgeProMode')}
                 />
                 <span className="switch-slider" />
               </label>
@@ -954,7 +972,7 @@ function WorldBookForm({
         {tab === 'knowledge' && (
           <div className="field prompt-field character-book-field">
             <label>{t('workshop.wbKnowledgeLabel')}</label>
-            {knowledge.total > 0 && !isBuiltin && (
+            {knowledgeProMode && knowledge.total > 0 && !isBuiltin && (
               <div className="knowledge-bulk-actions">
                 <span>{t('workshop.wbKnowledgeMeta', { enabled: knowledge.enabled, total: knowledge.total })}</span>
                 <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAllEntriesEnabled(true)}>
@@ -966,12 +984,21 @@ function WorldBookForm({
               </div>
             )}
             <Suspense fallback={<div className="character-book-editor-loading" />}>
-              <CharacterBookEditor
-                value={characterBook}
-                onChange={isBuiltin ? undefined : setCharacterBook}
-                placeholder={t('workshop.wbKnowledgePh')}
-                readOnly={isBuiltin}
-              />
+              {knowledgeProMode ? (
+                <CharacterBookEditor
+                  value={characterBook}
+                  onChange={isBuiltin ? undefined : setCharacterBook}
+                  placeholder={t('workshop.wbKnowledgePh')}
+                  readOnly={isBuiltin}
+                />
+              ) : (
+                <CharacterBookEntryEditor
+                  value={characterBook}
+                  onChange={isBuiltin ? undefined : setCharacterBook}
+                  readOnly={isBuiltin}
+                  onSwitchToPro={() => setKnowledgeProMode(true)}
+                />
+              )}
             </Suspense>
           </div>
         )}

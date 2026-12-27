@@ -1167,13 +1167,30 @@ body.resizing {
 .textarea::placeholder {
   color: var(--text-muted);
 }
+/* ---------- 统一指示箭头（与会话页模型选择器的箭头一致） ---------- */
+/* 实心三角：默认朝上，展开时旋转 180° 朝下；以三角形重心为旋转轴。 */
+.app-caret {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 4px solid currentColor;
+  opacity: 0.7;
+  transform-origin: 50% 66.6667%;
+  transition: transform 0.15s ease;
+}
 .select {
   appearance: none;
-  /* 自绘箭头：距右边框留出约 14px，避免按钮贴在边框上 */
-  background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
-    linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
-  background-position: calc(100% - 20px) 55%, calc(100% - 15px) 55%;
-  background-size: 5px 5px;
+  /* 自绘箭头：与会话页模型选择器的实心三角保持一致 */
+  background-image: conic-gradient(
+    from 135deg at 50% 0%,
+    color-mix(in srgb, var(--text-dim) 70%, transparent) 0deg 90deg,
+    transparent 90deg 360deg
+  );
+  background-position: calc(100% - 14px) 50%;
+  background-size: 8px 4px;
   background-repeat: no-repeat;
   padding-right: 32px;
   cursor: pointer;

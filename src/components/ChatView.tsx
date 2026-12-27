@@ -1087,7 +1087,7 @@ function ExecutionTrace({
             ? t('chat.executionRunning', { seconds: formatExecutionDuration(durationMs) })
             : t('chat.executionDone', { seconds: formatExecutionDuration(durationMs) })}
         </span>
-        <span className="collp-arrow" style={{ transform: open ? 'rotate(180deg)' : undefined }}>▾</span>
+        <span className="app-caret collp-arrow" aria-hidden="true" style={{ transform: open ? 'rotate(180deg)' : undefined }} />
       </button>
       {open && (
         <div className="execution-trace-body">
@@ -1622,7 +1622,7 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
             >
               {displayedModelName}
             </span>
-            <span className="composer-model-caret" aria-hidden="true" />
+            <span className="app-caret composer-model-caret" aria-hidden="true" />
           </button>
         </div>
         <button

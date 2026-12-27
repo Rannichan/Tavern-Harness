@@ -392,7 +392,7 @@ export function Collapse({
         {icon && <span className="collp-icon">{icon}</span>}
         <span className="collp-title">{title}</span>
         {live && <span className="collp-live"><span className="spinner" style={{ width: 12, height: 12 }} /></span>}
-        <span className="collp-arrow" style={{ transform: open ? 'rotate(180deg)' : undefined }}>▾</span>
+        <span className="app-caret collp-arrow" aria-hidden="true" style={{ transform: open ? 'rotate(180deg)' : undefined }} />
       </button>
       {open && (
         <div className="collp-body">

@@ -41,7 +41,10 @@ function GroupList({ group }: { group: ChangelogGroup }) {
   if (group.kind === 'internal') {
     return (
       <details className="changelog-group changelog-internal">
-        <summary>{t('changelog.internal')}</summary>
+        <summary className="changelog-internal-summary">
+          <span>{t('changelog.internal')}</span>
+          <span className="app-caret changelog-internal-caret" aria-hidden="true" />
+        </summary>
         {items}
       </details>
     );

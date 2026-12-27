@@ -607,11 +607,6 @@
 .collp-title {
   flex: 1;
 }
-.collp-arrow {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  transition: transform 0.18s;
-}
 .collp-body {
   border-top: 1px solid var(--border-soft);
   padding: 0;
@@ -745,16 +740,6 @@
   white-space: nowrap;
   overflow: hidden;
   max-width: 170px;
-}
-.composer-model-caret {
-  width: 0;
-  height: 0;
-  flex: 0 0 auto;
-  border-bottom: 4px solid currentColor;
-  border-right: 4px solid transparent;
-  border-left: 4px solid transparent;
-  opacity: 0.7;
-  transition: transform 0.15s ease;
 }
 .composer-model-btn.open .composer-model-caret {
   transform: rotate(180deg);
