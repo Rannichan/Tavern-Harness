@@ -3,6 +3,60 @@
 > 本文件由 `scripts/changelog.mjs` 从 `changelog/v*.md` 生成，请勿手动编辑。
 > 版本对比链接见文末；源文件位于仓库 `changelog/` 目录。
 
+## [1.1.2] - 2026-12-27
+
+### 中文
+
+#### 新增
+
+- 设置新增「关于」标签页，集中展示版本信息、应用更新与重置入口
+- 新增应用内更新：桌面版会校验安装包并自动安装重启（macOS 替换失败时恢复旧版本）；Android 下载 APK 后交给系统安装器；npm / 浏览器运行方式会提供可复制的升级命令
+- 角色卡和世界书的知识库新增友好的条目编辑模式：可用卡片编辑标题、触发关键词、内容与高级匹配选项，支持新增、删除和逐条启用或停用，也可随时切回专业模式直接编辑 JSON
+- 工具系统支持导入 Skill ZIP 压缩包，并保留其中的文本与二进制资源；Android 也可直接选择 ZIP
+- 官网首页提供最新桌面版与 Android 安装包的直链，并随正式 Release 自动更新
+
+#### 改进
+
+- 模型调用工具时同步生成的正文会继续显示，随后与工具调用一起归入执行轨迹；思考和工具调用区域的样式也更加统一
+- 优化知识库条目编辑模式的渲染性能，切换标签页更加流畅
+- 角色、世界书、工具和 Skill 卡片的编辑操作改为图标按钮，布局更紧凑
+- 首页与 README 的安装指引改为优先推荐桌面版和 Android 安装包
+
+#### 修复
+
+- 修复设置页在窄屏下出现横向滚动的问题，并隐藏移动端副标题以节省空间
+
+#### 内部
+
+- 移除废弃的 Android 运行时验证项目与过时的源码构建文档
+- 为应用更新、知识库条目读写、Skill ZIP 导入、聊天执行轨迹分组及首页下载链接补充自动化测试
+
+### English
+
+#### Added
+
+- Added a dedicated About tab in Settings for version details, app updates, and resetting Tavern data
+- Added in-app updates: desktop builds verify the installer and install with a restart (macOS restores the previous version if replacement fails); Android downloads the APK and hands off to the system installer; npm and browser runs show a copyable upgrade command
+- Added a friendly entry editor for character and world book knowledge bases: edit titles, trigger keywords, content, and advanced matching options as cards; add, delete, and toggle individual entries; and switch back to Pro mode for raw JSON editing at any time
+- The tool system can import Skill ZIP archives while preserving their text and binary resources; Android also supports choosing a ZIP directly
+- The homepage now offers direct links to the latest desktop and Android installers and follows the latest stable Release automatically
+
+#### Changed
+
+- Assistant text generated alongside a tool call now remains visible and is then folded into the execution trace with the tool call; thinking and tool call sections also share a more consistent style
+- Improved rendering performance in the knowledge entry editor for smoother tab switching
+- Character, world book, tool, and Skill cards now use icon-only edit buttons for a more compact layout
+- Homepage and README installation guidance now recommends desktop and Android installers first
+
+#### Fixed
+
+- Fixed horizontal scrolling on narrow Settings screens and hid mobile subtitles to save vertical space
+
+#### Internal
+
+- Removed the obsolete Android runtime probe and outdated Android source-build documentation
+- Added automated tests for app updates, knowledge entry parsing and editing, Skill ZIP import, chat execution grouping, and homepage download links
+
 ## [1.1.1] - 2026-12-26
 
 ### 中文
@@ -1471,6 +1525,7 @@
 - Vite + React + Zustand + Dexie stack with browser-side local persistence
 
 <!-- 链接定义 -->
+[1.1.2]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Rannichan/Tavern-Harness/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/Rannichan/Tavern-Harness/compare/v1.0.0...v1.0.1
