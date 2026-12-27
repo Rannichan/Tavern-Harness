@@ -110,11 +110,6 @@ export default function CharacterBookEntryEditor({
     });
   };
 
-  const allExpanded = validEntries.length > 0 && validEntries.every(({ index }) => expanded.has(index));
-  const toggleAllExpanded = () => {
-    setExpanded(allExpanded ? new Set() : new Set(validEntries.map(({ index }) => index)));
-  };
-
   if (parsed.status === 'empty') {
     return (
       <div className="character-book-entry-editor is-empty">
@@ -182,24 +177,19 @@ export default function CharacterBookEntryEditor({
         </div>
         <div className="kb-toolbar-actions">
           {writable && (
-            <button type="button" className="btn btn-sm btn-ghost" onClick={handleAdd}>
-              <Icon name="plus" size={12} /> {t('workshop.knowledgeAddEntry')}
+            <button type="button" className="session-new-btn" onClick={handleAdd}>
+              <Icon name="plus" size={13} /> {t('workshop.knowledgeAddEntry')}
             </button>
           )}
           {writable && stats.total > 0 && (
             <>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => handleBulkEnabled(true)}>
+              <button type="button" className="session-new-btn" onClick={() => handleBulkEnabled(true)}>
                 {t('workshop.knowledgeEnableAll')}
               </button>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => handleBulkEnabled(false)}>
+              <button type="button" className="session-new-btn" onClick={() => handleBulkEnabled(false)}>
                 {t('workshop.knowledgeDisableAll')}
               </button>
             </>
-          )}
-          {validEntries.length > 1 && (
-            <button type="button" className="btn btn-sm btn-ghost" onClick={toggleAllExpanded}>
-              {allExpanded ? t('workshop.knowledgeCollapseAll') : t('workshop.knowledgeExpandAll')}
-            </button>
           )}
         </div>
       </div>
@@ -307,6 +297,7 @@ function EntryCard({
           <span className="kb-entry-number">#{ordinal}</span>
           <span className="kb-entry-title">{title}</span>
           {constant && <span className="tag kb-entry-tag">{t('workshop.knowledgeConstantBadge')}</span>}
+          <span className="app-caret kb-entry-arrow" aria-hidden="true" />
         </button>
         <div className="kb-entry-state">
           <span className="kb-entry-state-text">
@@ -326,40 +317,25 @@ function EntryCard({
             <span className="switch-slider" />
           </label>
         </div>
-        {writable && (
-          <button
-            type="button"
-            className="btn btn-sm btn-danger kb-entry-delete"
-            onClick={onDelete}
-            title={t('workshop.knowledgeDeleteEntry')}
-            aria-label={t('workshop.knowledgeDeleteEntry')}
-          >
-            <Icon name="trash" size={12} />
-          </button>
-        )}
-        <button
-          type="button"
-          className="kb-entry-chevron"
-          aria-expanded={expanded}
-          aria-label={expanded ? t('workshop.knowledgeCollapseEntry') : t('workshop.knowledgeExpandEntry')}
-          title={expanded ? t('workshop.knowledgeCollapseEntry') : t('workshop.knowledgeExpandEntry')}
-          onClick={onToggle}
-        >
-          <span className="app-caret kb-entry-arrow" aria-hidden="true" />
-        </button>
       </div>
 
       {!expanded && (
         <div className="kb-entry-summary">
-          <div className="kb-entry-keywords">
-            {keywords.length > 0 ? keywords.map((keyword, keywordIndex) => (
-              <span key={`${keywordIndex}-${keyword}`} className="kb-keyword-chip">{keyword}</span>
-            )) : (
-              <span className="kb-muted">{t('workshop.knowledgeNoKeywords')}</span>
-            )}
+          <div className="kb-entry-summary-group">
+            <span className="kb-entry-field-label">{t('workshop.knowledgeEntryKeywords')}</span>
+            <div className="kb-entry-keywords">
+              {keywords.length > 0 ? keywords.map((keyword, keywordIndex) => (
+                <span key={`${keywordIndex}-${keyword}`} className="kb-keyword-chip">{keyword}</span>
+              )) : (
+                <span className="kb-muted">{t('workshop.knowledgeNoKeywords')}</span>
+              )}
+            </div>
           </div>
-          <div className="kb-entry-preview">
-            {content.trim() ? textPreview(content, 140) : t('workshop.knowledgeEmptyContent')}
+          <div className="kb-entry-summary-group">
+            <span className="kb-entry-field-label">{t('workshop.knowledgeEntryContent')}</span>
+            <div className="kb-entry-preview">
+              {content.trim() ? textPreview(content, 140) : t('workshop.knowledgeEmptyContent')}
+            </div>
           </div>
         </div>
       )}
@@ -489,6 +465,25 @@ function EntryCard({
           </details>
         </div>
       )}
+
+      <div className="kb-entry-footer">
+        <span className="kb-entry-footer-summary">
+          {t('workshop.knowledgeEntryMeta', { keywords: keywords.length, chars: content.length })}
+        </span>
+        {writable && (
+          <div className="kb-entry-actions">
+            <button
+              type="button"
+              className="btn btn-sm btn-danger kb-entry-delete"
+              onClick={onDelete}
+              title={t('workshop.knowledgeDeleteEntry')}
+              aria-label={t('workshop.knowledgeDeleteEntry')}
+            >
+              <Icon name="trash" size={12} />
+            </button>
+          </div>
+        )}
+      </div>
     </article>
   );
 }
