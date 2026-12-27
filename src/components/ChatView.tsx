@@ -7,7 +7,7 @@ import { FileDisplayViewButton, parseStoredDisplayRef } from './FileDisplayModal
 import { formatMetrics } from '../core/stats';
 import { saveTextFile } from '../core/fileDownload';
 import { availableSkillShortcuts, effectiveDisplayQueue, parseMagicCommand, speakerLabel, suggestMagicCommands, supportedMagicCommandTexts, type SkillShortcut } from '../core/turnLoop';
-import { groupExecutionMessages, toolCallBodyMessages } from '../core/chatExecutionGroups';
+import { bodyBubbleMessages, groupExecutionMessages, toolCallBodyMessages } from '../core/chatExecutionGroups';
 import { listInstalledSkills } from '../core/skills';
 import { PERFORMANCE_GUIDANCE_PENDING_MARKER } from '../core/toolDefinitions';
 import { onChatScroll, onQueueScroll, onQueueScrollIntent, registerChatEl, registerQueueEl, scrollChatTo, scrollQueueToLoop } from '../core/linkedScroll';
@@ -30,9 +30,6 @@ function fmtTime(ts: number): string {
   const mm = String(d.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
 }
-
-/** 工具调用正文从气泡折叠进执行轨迹的动画时长（与 chat.css 的过渡时长保持一致）。 */
-const TOOL_BODY_FOLD_ANIMATION_MS = 360;
 
 function displayUserPersonaPlaceholder(content: string, userPersonaName: string | null): string {
   return userPersonaName ? content.replace(/\{\{\s*user\s*\}\}/gi, userPersonaName) : content;
@@ -658,79 +655,32 @@ function MessageBubble({
   const npcHue = speaker?.npcId ? useStore((s) => s.npcs.find((n) => n.id === speaker.npcId)?.avatarColorOrdinal ?? 0) : 0;
   const npcAvatar = speaker?.npcId ? useStore((s) => s.npcs.find((n) => n.id === speaker.npcId)?.avatarDataUrl ?? null) : null;
 
-  // 带工具调用的正文先留在气泡里；消息完成后播放收起动画，再折叠进执行轨迹。
-  const toolBodyMessages = toolCallBodyMessages(executionGroup, callsByMessageId);
-  const isToolBodyComplete = (message: ChatMessage) =>
-    message.id !== streamingMessageId || message.latencyMs != null;
-  const completedToolBodyKey = toolBodyMessages
-    .filter(isToolBodyComplete)
-    .map((message) => message.id)
-    .join(',');
-  const [foldedBodyIds, setFoldedBodyIds] = useState<Set<number>>(() => new Set(
-    toolBodyMessages
-      .filter(isToolBodyComplete)
-      .map((message) => message.id!),
-  ));
-  const [leavingBodyIds, setLeavingBodyIds] = useState<Set<number>>(new Set());
-  const foldTrackingReadyRef = useRef(false);
-  const previousCompletedBodyIdsRef = useRef<Set<number>>(new Set());
-  useEffect(() => {
-    const completed = new Set(
-      toolBodyMessages
-        .filter(isToolBodyComplete)
-        .map((message) => message.id!),
-    );
-    if (!foldTrackingReadyRef.current) {
-      foldTrackingReadyRef.current = true;
-      previousCompletedBodyIdsRef.current = completed;
-      return;
-    }
-    const newlyCompleted = [...completed].filter((id) => !previousCompletedBodyIdsRef.current.has(id));
-    previousCompletedBodyIdsRef.current = completed;
-    if (newlyCompleted.length > 0) {
-      setLeavingBodyIds((previous) => new Set([...previous, ...newlyCompleted]));
-    }
-  }, [completedToolBodyKey]);
-  const leavingBodyKey = [...leavingBodyIds].sort((a, b) => a - b).join(',');
-  useEffect(() => {
-    if (leavingBodyIds.size === 0) return;
-    const timer = window.setTimeout(() => {
-      setFoldedBodyIds((previous) => new Set([...previous, ...leavingBodyIds]));
-      setLeavingBodyIds(new Set());
-    }, TOOL_BODY_FOLD_ANIMATION_MS);
-    return () => window.clearTimeout(timer);
-  }, [leavingBodyKey]);
-  const foldedToolBodyIds = new Set(
-    toolBodyMessages
-      .filter((message) => message.id != null && foldedBodyIds.has(message.id))
-      .map((message) => message.id!),
-  );
-  const bodyBlocks = executionGroup.flatMap((message) => {
+  // 每个带正文或附件的执行消息都有独立气泡，但仍共享当前这一条头像分组。
+  // 带工具调用的正文还会同时出现在执行轨迹中，不再需要折叠/淡出动画。
+  const bodyBubbles = bodyBubbleMessages(executionGroup).map((message) => {
     const content = trimEdgeNewlines(message.content);
-    if (!content) return [];
-    if (message.id != null && foldedToolBodyIds.has(message.id)) return [];
-    const visible = session.mode === 'GROUP'
-      ? content.replace(/@(?:用户|用戶)(?=\s|[，。！？,.!?]|$)/g, '@User')
-      : content;
-    const text = displayUserPersonaPlaceholder(
-      message.displayHandoffMention ? `${visible}${visible ? ' ' : ''}@User` : visible,
-      userPersonaName,
-    );
-    return [{
-      id: message.id,
-      text,
-      leaving: message.id != null && leavingBodyIds.has(message.id),
-    }];
-  });
-  const displayContent = bodyBlocks.map((block) => block.text).join('\n\n');
-  const lastMessageHasBody =
-    trimEdgeNewlines(contentMessage.content).length > 0 || contentMessage.attachments.length > 0;
-  const displayAttachments = executionGroup.flatMap((message) =>
-    message.attachments.map((src, index) => ({
+    const attachments = message.attachments.map((src, index) => ({
       src,
       name: message.attachmentInfos?.[index]?.displayName || attachmentName(src),
-    })),
-  );
+    }));
+    let text = '';
+    if (content) {
+      const visible = session.mode === 'GROUP'
+        ? content.replace(/@(?:用户|用戶)(?=\s|[，。！？,.!?]|$)/g, '@User')
+        : content;
+      text = displayUserPersonaPlaceholder(
+        message.displayHandoffMention ? `${visible}${visible ? ' ' : ''}@User` : visible,
+        userPersonaName,
+      );
+    }
+    return {
+      message,
+      text,
+      attachments,
+    };
+  });
+  const lastMessageHasBody =
+    trimEdgeNewlines(contentMessage.content).length > 0 || contentMessage.attachments.length > 0;
 
   if (isUser) {
     return <UserBubble msg={msg} session={session} userPersonaName={userPersonaName} loopIndex={loopIndex} skillCommands={skillCommands} />;
@@ -767,38 +717,39 @@ function MessageBubble({
             session={session}
             callsByMessageId={callsByMessageId}
             toolResultsByCallId={toolResultsByCallId}
-            foldedBodyIds={foldedToolBodyIds}
             mentionNames={mentionNames}
             live={streaming && !lastMessageHasBody}
             turnStreaming={turnStreaming}
           />
         )}
-        {(displayContent || displayAttachments.length > 0) && (
-          <div className={`bubble ${isUser ? 'bubble-user' : ''}`}>
-            {displayAttachments.length > 0 && (
-              <div className="attachments">
-                {displayAttachments.map((attachment, i) => (
-                  <AttachCard key={i} src={attachment.src} name={attachment.name} />
-                ))}
-              </div>
-            )}
-            <div className="bubble-text">
-              {bodyBlocks.length > 0 ? bodyBlocks.map((block, index) => (
-                <div
-                  key={block.id ?? `body-${index}`}
-                  className={`bubble-body-block${block.leaving ? ' is-leaving' : ''}`}
-                >
-                  <div className="bubble-body-block-inner">
-                    <Markdown text={block.text} mentionNames={mentionNames} />
-                  </div>
+        {bodyBubbles.map((bubble, index) => {
+          // 只隐藏当前仍在生成的这条气泡的底栏；已完成的气泡不再因后续工具步骤重新进入生成态。
+          const bubbleStreaming = bubble.message.id != null
+            && bubble.message.id === streamingMessageId
+            && bubble.message.latencyMs == null;
+          return (
+            <div
+              key={bubble.message.id ?? `bubble-${index}`}
+              className={`bubble ${isUser ? 'bubble-user' : ''}`}
+            >
+              {bubble.attachments.length > 0 && (
+                <div className="attachments">
+                  {bubble.attachments.map((attachment, i) => (
+                    <AttachCard key={i} src={attachment.src} name={attachment.name} />
+                  ))}
                 </div>
-              )) : streaming && <span className="stream-cursor" />}
+              )}
+              {(bubble.text || bubbleStreaming) && (
+                <div className="bubble-text">
+                  {bubble.text ? <Markdown text={bubble.text} mentionNames={mentionNames} /> : <span className="stream-cursor" />}
+                </div>
+              )}
+              {!bubbleStreaming && (
+                <MessageActionRow msg={bubble.message} session={session} />
+              )}
             </div>
-            {!streaming && (
-              <MessageActionRow msg={contentMessage} session={session} />
-            )}
-          </div>
-        )}
+          );
+        })}
         {contentMessage.interrupted && !streaming && (
           <div className="msg-metrics">{t('chat.interrupted')}</div>
         )}
@@ -1025,7 +976,6 @@ function ExecutionTrace({
   session,
   callsByMessageId,
   toolResultsByCallId,
-  foldedBodyIds,
   mentionNames,
   live,
   turnStreaming,
@@ -1034,8 +984,6 @@ function ExecutionTrace({
   session: ChatSession;
   callsByMessageId: Map<number, ToolCallRecord[]>;
   toolResultsByCallId: Map<string, ChatMessage[]>;
-  /** 已折叠进执行轨迹的工具调用正文所属消息 id。 */
-  foldedBodyIds: Set<number>;
   mentionNames: string[];
   live: boolean;
   turnStreaming: boolean;
@@ -1044,11 +992,15 @@ function ExecutionTrace({
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
   const startedAt = messages[0]?.timestamp ?? now;
+  // 带工具调用的正文始终保留在可折叠的执行轨迹里；气泡本身也同时保留。
+  const traceBodyIds = new Set(toolCallBodyMessages(messages, callsByMessageId)
+    .map((message) => message.id)
+    .filter((id): id is number => id != null));
   const executionSteps = messages.flatMap((message) => {
     const toolCalls = message.id == null ? [] : (callsByMessageId.get(message.id) ?? []);
     return [
       ...(message.thinkingContent ? [{ kind: 'thinking' as const, message }] : []),
-      ...(message.id != null && foldedBodyIds.has(message.id)
+      ...(message.id != null && traceBodyIds.has(message.id)
         ? [{ kind: 'body' as const, message }]
         : []),
       ...toolCalls.map((toolCall) => ({ kind: 'tool' as const, message, toolCall })),

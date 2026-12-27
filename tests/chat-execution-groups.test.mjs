@@ -9,7 +9,7 @@ const vite = await createServer({
 });
 after(() => vite.close());
 
-const { groupExecutionMessages, toolCallBodyMessages } = await vite.ssrLoadModule('/src/core/chatExecutionGroups.ts');
+const { bodyBubbleMessages, groupExecutionMessages, toolCallBodyMessages } = await vite.ssrLoadModule('/src/core/chatExecutionGroups.ts');
 
 let nextId = 1;
 function assistant(overrides = {}) {
@@ -104,5 +104,23 @@ test('identifies only body-bearing assistant messages that call tools', () => {
   assert.deepEqual(
     toolCallBodyMessages(messages, callsByMessageId(messages)),
     [bodyWithCall],
+  );
+});
+
+test('renders every body-bearing execution message as its own bubble while keeping tool-call bodies in the trace', () => {
+  const stepWithBody = assistant({ content: '先查一下。', toolCalls: [{ id: 'call_1' }] });
+  const stepWithoutBody = assistant({ toolCalls: [{ id: 'call_2' }] });
+  const stepWithAttachment = assistant({ attachments: ['data:image/png;base64,xxx'] });
+  const anotherBodyWithCall = assistant({ content: '再确认一下。', toolCalls: [{ id: 'call_3' }] });
+  const final = assistant({ content: '最终答复。' });
+  const messages = [stepWithBody, stepWithoutBody, stepWithAttachment, anotherBodyWithCall, final];
+
+  assert.deepEqual(
+    bodyBubbleMessages(messages),
+    [stepWithBody, stepWithAttachment, anotherBodyWithCall, final],
+  );
+  assert.deepEqual(
+    toolCallBodyMessages(messages, callsByMessageId(messages)),
+    [stepWithBody, anotherBodyWithCall],
   );
 });

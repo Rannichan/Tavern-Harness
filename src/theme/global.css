@@ -1307,6 +1307,7 @@ body.resizing {
 
 /* ---------- 聊天头部 ---------- */
 .chat-header {
+  --chat-actions-expanded-width: min(272px, calc(100vw - 40px));
   position: absolute;
   inset: var(--chat-header-offset, 12px) var(--chat-header-offset, 12px) auto;
   display: flex;
@@ -1402,6 +1403,8 @@ body.resizing {
   align-items: center;
   gap: 12px;
   min-width: 0;
+  /* 为右侧收起后的按钮组留出固定槽位，标题只使用剩余的宽度。 */
+  padding-right: calc(var(--action-slot-count, 7) * 34px + 8px);
 }
 .chat-header .tinfo {
   flex: 1;
@@ -1427,6 +1430,9 @@ body.resizing {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
   border-radius: 8px;
+}
+.chat-header-title-button {
+  max-width: 100%;
 }
 .chat-header .ttitle {
   position: relative;
@@ -1471,12 +1477,29 @@ body.resizing {
 
 /* ---------- 聊天头部右侧动作按钮 ---------- */
 .chat-actions {
+  position: absolute;
+  top: 50%;
+  right: 22px;
+  z-index: 2;
   display: flex;
-  flex: 0 0 auto;
   align-items: center;
-  gap: 4px;
+  gap: 0;
+  width: calc(var(--action-slot-count, 7) * 34px);
+  transform: translateY(-50%);
+  overflow: hidden;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.chat-actions.expanded {
+  width: var(--chat-actions-expanded-width);
+  max-width: calc(100% - 24px);
+}
+.chat-header:has(.chat-actions.expanded) .chat-header-identity {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - var(--chat-actions-expanded-width) - 20px), transparent calc(100% - var(--chat-actions-expanded-width)));
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - var(--chat-actions-expanded-width) - 20px), transparent calc(100% - var(--chat-actions-expanded-width)));
 }
 .chat-actions .icon-tooltip {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1498,9 +1521,25 @@ body.resizing {
   color: var(--text-danger);
   background: var(--danger-soft);
 }
-.chat-actions .chat-actions-more,
 .chat-actions-menu {
   display: none;
+}
+.chat-actions .chat-actions-more {
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -1px;
+}
+.chat-actions .action-overflow {
+  display: none;
+}
+.chat-actions.expanded .action-overflow {
+  display: inline-flex;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-actions {
+    transition: none;
+  }
 }
 
 /* ---------- 卡片/仪表盘 ---------- */
@@ -2230,53 +2269,12 @@ hr.sep {
   }
 
   .chat-actions {
-    position: absolute;
-    top: 50%;
     right: 12px;
-    z-index: 2;
-    width: calc(var(--mobile-action-slot-count) * 34px);
-    transform: translateY(-50%);
-    gap: 0;
-    overflow: hidden;
-    transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .chat-actions.expanded {
-    width: min(272px, calc(100vw - 40px));
-  }
-
-  .chat-header:has(.chat-actions.expanded) .chat-header-identity {
-    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - min(272px, calc(100vw - 40px)) - 20px), transparent calc(100% - min(272px, calc(100vw - 40px))));
-    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - min(272px, calc(100vw - 40px)) - 20px), transparent calc(100% - min(272px, calc(100vw - 40px))));
-  }
-
-  .chat-actions .icon-tooltip {
-    position: relative;
-    z-index: 1;
-    width: 34px;
-    height: 34px;
-    flex-shrink: 0;
-  }
-
-  .chat-actions .chat-actions-more {
-    display: inline-flex;
-    font-size: 11px;
-    font-weight: var(--font-weight-bold);
-    letter-spacing: -1px;
-  }
-
-  .chat-actions .mobile-action-overflow {
-    display: none;
-  }
-
-  .chat-actions.expanded .mobile-action-overflow {
-    display: inline-flex;
   }
 
   @media (prefers-reduced-motion: reduce) {
     .mobile-topbar,
-    .chat-header,
-    .chat-actions {
+    .chat-header {
       transition: none;
     }
   }

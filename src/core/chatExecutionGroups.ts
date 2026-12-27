@@ -64,7 +64,7 @@ export function groupExecutionMessages<T extends GroupableChatMessage>(
   return { groupsByAnchorId, mergedMessageIds };
 }
 
-/** 带工具调用且带正文的 assistant 消息：正文先显示在气泡里，再折叠进执行轨迹。 */
+/** 带工具调用且带正文的 assistant 消息：正文同时保留在气泡与执行轨迹中。 */
 export function toolCallBodyMessages<T extends GroupableChatMessage>(
   messages: readonly T[],
   callsByMessageId: ReadonlyMap<number, readonly unknown[]>,
@@ -74,4 +74,13 @@ export function toolCallBodyMessages<T extends GroupableChatMessage>(
     const calls = callsByMessageId.get(message.id) ?? [];
     return calls.length > 0 && trimEdgeNewlines(message.content).length > 0;
   });
+}
+
+/** 需要各自渲染为独立气泡的执行消息（正文或附件非空）。 */
+export function bodyBubbleMessages<T extends GroupableChatMessage>(
+  messages: readonly T[],
+): T[] {
+  return messages.filter((message) =>
+    trimEdgeNewlines(message.content).length > 0 || message.attachments.length > 0,
+  );
 }

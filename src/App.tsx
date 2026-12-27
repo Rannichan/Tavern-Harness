@@ -405,13 +405,13 @@ function SessionHeader({
   const [deletingSession, setDeletingSession] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [showWorkspace, setShowWorkspace] = useState(false);
-  const [showMobileActions, setShowMobileActions] = useState(false);
-  const [visibleMobileActionCount, setVisibleMobileActionCount] = useState(7);
+  const [showActions, setShowActions] = useState(false);
+  const [visibleActionCount, setVisibleActionCount] = useState(7);
   const [isTitleTruncated, setIsTitleTruncated] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
   const titleInfoRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
-  const mobileActionsRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
 
   const messages = useStore((s) => s.messages[session.id!] ?? []);
   const contextTokens = useMemo(() => {
@@ -443,10 +443,6 @@ function SessionHeader({
 
     const updateVisibleActionCount = () => {
       setIsTitleTruncated(title.scrollWidth > title.clientWidth + 1);
-      if (!window.matchMedia('(max-width: 680px)').matches) {
-        setVisibleMobileActionCount(7);
-        return;
-      }
       const headerStyle = getComputedStyle(header);
       const actionWidth = 34;
       const toggleWidth = 34;
@@ -455,7 +451,14 @@ function SessionHeader({
         range.selectNodeContents(child);
         return range.getBoundingClientRect().width;
       });
-      const desiredTitleWidth = Math.min(260, Math.max(0, ...contentWidths));
+      // 窄屏沿用 260px 的标题目标宽度；宽屏标题最多可到 min(36vw, 420px)，
+      // 以其实际上限为准，空间不足时同样逐步把按钮收进更多菜单。
+      let titleCap = 260;
+      if (!window.matchMedia('(max-width: 680px)').matches) {
+        const cssTitleMaxWidth = parseFloat(getComputedStyle(title).maxWidth);
+        if (Number.isFinite(cssTitleMaxWidth)) titleCap = cssTitleMaxWidth;
+      }
+      const desiredTitleWidth = Math.min(titleCap, Math.max(0, ...contentWidths));
       const titleOffset = titleInfo.getBoundingClientRect().left - header.getBoundingClientRect().left;
       const availableWidth = header.clientWidth
         - parseFloat(headerStyle.paddingRight)
@@ -463,8 +466,8 @@ function SessionHeader({
         - desiredTitleWidth
         - 8;
       const nextCount = Math.max(0, Math.min(7, Math.floor((availableWidth - toggleWidth) / actionWidth)));
-      setVisibleMobileActionCount(nextCount);
-      if (nextCount === 7) setShowMobileActions(false);
+      setVisibleActionCount(nextCount);
+      if (nextCount === 7) setShowActions(false);
     };
 
     const observer = new ResizeObserver(updateVisibleActionCount);
@@ -476,21 +479,21 @@ function SessionHeader({
   }, [session.title, contextTokens]);
 
   useEffect(() => {
-    if (!showMobileActions) return;
+    if (!showActions) return;
     const closeOnOutsidePointerDown = (event: PointerEvent) => {
       if (event.target instanceof Element && event.target.closest('.opening-guide-card')) return;
-      if (!mobileActionsRef.current?.contains(event.target as Node)) {
-        setShowMobileActions(false);
+      if (!actionsRef.current?.contains(event.target as Node)) {
+        setShowActions(false);
       }
     };
     document.addEventListener('pointerdown', closeOnOutsidePointerDown);
     return () => document.removeEventListener('pointerdown', closeOnOutsidePointerDown);
-  }, [showMobileActions]);
+  }, [showActions]);
 
   useEffect(() => {
-    const openMobileActions = () => setShowMobileActions(true);
+    const openMobileActions = () => setShowActions(true);
     const openEditSession = () => {
-      setShowMobileActions(false);
+      setShowActions(false);
       setShowEdit(true);
     };
     window.addEventListener('th-manual-four-open-session-menu', openMobileActions);
@@ -501,13 +504,12 @@ function SessionHeader({
     };
   }, []);
 
-  const mobileActionStyle = {
-    '--visible-action-count': visibleMobileActionCount,
-    '--mobile-action-slot-count': visibleMobileActionCount + (visibleMobileActionCount < 7 ? 1 : 0),
+  const actionStyle = {
+    '--action-slot-count': visibleActionCount + (visibleActionCount < 7 ? 1 : 0),
   } as CSSProperties;
 
   return (
-    <div ref={headerRef} className={`chat-header${session.mode === 'GROUP' ? ' chat-header-group' : ''}`}>
+    <div ref={headerRef} className={`chat-header${session.mode === 'GROUP' ? ' chat-header-group' : ''}`} style={actionStyle}>
       <div className="chat-header-identity">
         <button className="chat-header-identity-button" type="button" onClick={onIdentityClick}>
           <SessionVisual mode={session.mode} npcName={npcRef?.name ?? undefined} hue={npcRef?.avatarColorOrdinal ?? 0} imageUrl={npcRef?.avatarDataUrl} members={session.mode === 'GROUP' ? groupMemberAvatars : undefined} size="lg" />
@@ -523,35 +525,35 @@ function SessionHeader({
           )}
         </div>
       </div>
-      <div className={`chat-actions${showMobileActions ? ' expanded' : ''}`} ref={mobileActionsRef} style={mobileActionStyle}>
-        {visibleMobileActionCount < 7 && <button
+      <div className={`chat-actions${showActions ? ' expanded' : ''}`} ref={actionsRef}>
+        {visibleActionCount < 7 && <button
           className="btn-ghost icon-tooltip chat-actions-more"
           type="button"
           title={t('header.moreActions')}
           aria-label={t('header.moreActions')}
-          aria-expanded={showMobileActions}
+          aria-expanded={showActions}
           data-manual-four-target="more-actions"
-          onClick={() => setShowMobileActions(!showMobileActions)}
+          onClick={() => setShowActions(!showActions)}
         >
-          <span aria-hidden="true">{showMobileActions ? '>>' : '<<'}</span>
+          <span aria-hidden="true">{showActions ? '>>' : '<<'}</span>
         </button>}
-        <button className={`btn-ghost icon-tooltip chat-action-workspace${visibleMobileActionCount < 7 ? ' mobile-action-overflow' : ''}`} title={t(usesPublicWorkspace ? 'header.workspaceRootHint' : 'header.workspaceHint')} onClick={() => setShowWorkspace(true)}>
+        <button className={`btn-ghost icon-tooltip chat-action-workspace${visibleActionCount < 7 ? ' action-overflow' : ''}`} title={t(usesPublicWorkspace ? 'header.workspaceRootHint' : 'header.workspaceHint')} onClick={() => setShowWorkspace(true)}>
           <Icon name="folder" size={17} />
         </button>
-        <button data-manual-four-target="edit-session" className={`btn-ghost icon-tooltip chat-action-edit${visibleMobileActionCount < 6 ? ' mobile-action-overflow' : ''}`} title={t('header.editSessionTip')} onClick={() => setShowEdit(true)}>
+        <button data-manual-four-target="edit-session" className={`btn-ghost icon-tooltip chat-action-edit${visibleActionCount < 6 ? ' action-overflow' : ''}`} title={t('header.editSessionTip')} onClick={() => setShowEdit(true)}>
           <Icon name="pencil" size={17} />
         </button>
-        <button className={`btn-ghost icon-tooltip chat-action-reset${visibleMobileActionCount < 5 ? ' mobile-action-overflow' : ''}`} title={t('header.resetSessionTip')} onClick={() => setConfirmReset(true)}>
+        <button className={`btn-ghost icon-tooltip chat-action-reset${visibleActionCount < 5 ? ' action-overflow' : ''}`} title={t('header.resetSessionTip')} onClick={() => setConfirmReset(true)}>
           <Icon name="refresh" size={17} />
         </button>
-        <button className={`btn-ghost icon-tooltip danger chat-action-delete${visibleMobileActionCount < 4 ? ' mobile-action-overflow' : ''}`} title={t('header.deleteTip')} onClick={() => setConfirmDelete(true)}>
+        <button className={`btn-ghost icon-tooltip danger chat-action-delete${visibleActionCount < 4 ? ' action-overflow' : ''}`} title={t('header.deleteTip')} onClick={() => setConfirmDelete(true)}>
           <Icon name="trash" size={17} />
         </button>
-        <button className={`btn-ghost icon-tooltip chat-actions-export${visibleMobileActionCount < 3 ? ' mobile-action-overflow' : ''}`} title={t('header.exportGameplayTip')} onClick={() => setExportOpen(true)}>
+        <button className={`btn-ghost icon-tooltip chat-actions-export${visibleActionCount < 3 ? ' action-overflow' : ''}`} title={t('header.exportGameplayTip')} onClick={() => setExportOpen(true)}>
           <Icon name="share" size={17} />
         </button>
         <button
-          className={`btn-ghost icon-tooltip chat-voice-toggle${autoVoiceEnabled ? ' active' : ''}${visibleMobileActionCount < 2 ? ' mobile-action-overflow' : ''}`}
+          className={`btn-ghost icon-tooltip chat-voice-toggle${autoVoiceEnabled ? ' active' : ''}${visibleActionCount < 2 ? ' action-overflow' : ''}`}
           type="button"
           title={t(autoVoiceEnabled ? 'header.disableAutoVoice' : 'header.enableAutoVoice')}
           aria-label={t(autoVoiceEnabled ? 'header.disableAutoVoice' : 'header.enableAutoVoice')}
@@ -561,7 +563,7 @@ function SessionHeader({
           <Icon name={autoVoiceEnabled ? 'speaker' : 'speaker-off'} size={17} />
         </button>
         <button
-          className={`btn-ghost icon-tooltip chat-theme-toggle${visibleMobileActionCount < 1 ? ' mobile-action-overflow' : ''}`}
+          className={`btn-ghost icon-tooltip chat-theme-toggle${visibleActionCount < 1 ? ' action-overflow' : ''}`}
           type="button"
           title={t(isDarkTheme ? 'header.switchToLightTip' : 'header.switchToDarkTip')}
           aria-label={t(isDarkTheme ? 'header.switchToLightTip' : 'header.switchToDarkTip')}
