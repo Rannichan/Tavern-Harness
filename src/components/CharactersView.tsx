@@ -304,7 +304,9 @@ function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; o
             {/* 工具区固定渲染（哪怕无工具），保证所有卡片高度一致：只显示启用数量 */}
             <div className="cmeta">{t('workshop.charToolCount', { n: enabledToolCount(n) })}</div>
             <div className="cactions">
-              <button className="btn btn-sm" onClick={() => onEdit(n, false)}><Icon name="settings" size={12} /> {t('workshop.browseEdit')}</button>
+              <button className="btn btn-sm" onClick={() => onEdit(n, false)} aria-label={t('common.edit')} title={t('common.edit')}>
+                <Icon name="pencil" size={12} />
+              </button>
               <button
                 className="btn btn-sm"
                 onClick={() => void share(createTavernHarnessCharacterFile(n), exportFileName(n.name, 'character'), n.name)}
@@ -800,7 +802,9 @@ function WorldBookList({ books, onChanged }: {
               <div className="wcontent">{textPreview(b.content) || t('workshop.wbNoContent')}</div>
               <div className="cmeta">{meta}</div>
               <div className="cactions">
-                <button className="btn btn-sm" onClick={() => openEditor(b)}><Icon name="settings" size={12} /> {t('workshop.browseEdit')}</button>
+                <button className="btn btn-sm" onClick={() => openEditor(b)} aria-label={t('common.edit')} title={t('common.edit')}>
+                  <Icon name="pencil" size={12} />
+                </button>
                 <button
                   className="btn btn-sm"
                   onClick={() => void share(createTavernHarnessWorldBookFile(b), exportFileName(b.name, 'worldbook'), b.name)}
@@ -1237,8 +1241,8 @@ function ToolRecordSortItem({
       </div>
       <div className="tool-record-card-footer">
         <div className="tool-item-actions">
-          <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onDetail(); }} title={t('workshop.browseEdit')}>
-            <Icon name="settings" size={12} /> {t('workshop.browseEdit')}
+          <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onDetail(); }} aria-label={t('common.edit')} title={t('common.edit')}>
+            <Icon name="pencil" size={12} />
           </button>
           <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onShare(); }} title={t('workshop.shareToolRecordTip')}>
             <Icon name="share" size={12} />

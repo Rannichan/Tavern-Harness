@@ -197,7 +197,9 @@ export function SkillsManager({ active = true }: { active?: boolean }) {
                     )}
                   </div>
                   <div className="skill-actions">
-                    <button className="btn btn-sm" onClick={() => setDetails(skill)}>{t('workshop.skillDetails')}</button>
+                    <button className="btn btn-sm" onClick={() => setDetails(skill)} aria-label={t('common.edit')} title={t('common.edit')}>
+                      <Icon name="pencil" size={12} />
+                    </button>
                     <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => setPendingDelete(skill)} aria-label={t('workshop.uninstallSkill')}>
                       <Icon name="trash" size={12} />
                     </button>
