@@ -86,6 +86,28 @@
   border-radius: var(--radius);
   border-top-right-radius: 4px;
 }
+/* 工具调用正文先显示在气泡中；消息完成后收起并折叠进执行轨迹。 */
+.bubble-body-block {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 0.36s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.24s ease,
+    transform 0.36s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.bubble-body-block-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.bubble-body-block + .bubble-body-block {
+  margin-top: 0.55em;
+}
+.bubble-body-block.is-leaving {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+}
 .msg-row.streaming .bubble {
   position: relative;
   z-index: 1;
@@ -364,6 +386,41 @@
   color: inherit;
   font-size: inherit;
   line-height: inherit;
+}
+.execution-trace-message {
+  min-width: 0;
+  animation: executionTraceBodyIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.execution-trace-message-content {
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  color: var(--text-secondary);
+  font-size: var(--font-size-md);
+  line-height: 1.6;
+}
+.execution-trace-message-content .md {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+@keyframes executionTraceBodyIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bubble-body-block {
+    transition-duration: 0.01ms;
+  }
+  .execution-trace-message {
+    animation: none;
+  }
 }
 
 /* ---------- 工具调用卡片 ---------- */

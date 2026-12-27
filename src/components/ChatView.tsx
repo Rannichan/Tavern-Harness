@@ -7,6 +7,7 @@ import { FileDisplayViewButton, parseStoredDisplayRef } from './FileDisplayModal
 import { formatMetrics } from '../core/stats';
 import { saveTextFile } from '../core/fileDownload';
 import { availableSkillShortcuts, effectiveDisplayQueue, parseMagicCommand, speakerLabel, suggestMagicCommands, supportedMagicCommandTexts, type SkillShortcut } from '../core/turnLoop';
+import { groupExecutionMessages, toolCallBodyMessages } from '../core/chatExecutionGroups';
 import { listInstalledSkills } from '../core/skills';
 import { PERFORMANCE_GUIDANCE_PENDING_MARKER } from '../core/toolDefinitions';
 import { onChatScroll, onQueueScroll, onQueueScrollIntent, registerChatEl, registerQueueEl, scrollChatTo, scrollQueueToLoop } from '../core/linkedScroll';
@@ -29,6 +30,9 @@ function fmtTime(ts: number): string {
   const mm = String(d.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
 }
+
+/** 工具调用正文从气泡折叠进执行轨迹的动画时长（与 chat.css 的过渡时长保持一致）。 */
+const TOOL_BODY_FOLD_ANIMATION_MS = 360;
 
 function displayUserPersonaPlaceholder(content: string, userPersonaName: string | null): string {
   return userPersonaName ? content.replace(/\{\{\s*user\s*\}\}/gi, userPersonaName) : content;
@@ -116,6 +120,11 @@ export function ChatView({
   mobileTopbarVisible?: boolean;
   onMobileTopbarVisibilityChange?: (visible: boolean) => void;
 }) {
+  // 当前正在流式生成的 assistant 草稿；其余消息都视为已生成完毕。
+  const streamingMessageId = streaming && messages.length > 0
+    && messages[messages.length - 1].role === 'assistant'
+    ? messages[messages.length - 1].id
+    : undefined;
   const scrollRef = useRef<HTMLDivElement>(null);
   const chatColumnRef = useRef<HTMLDivElement>(null);
   const streamingScrollFrameRef = useRef<number | null>(null);
@@ -183,44 +192,10 @@ export function ChatView({
 
     return { resultsByCallId, displayedCallIds, callsByMessageId };
   }, [messages]);
-  const executionMessageData = useMemo(() => {
-    const groupsByAnchorId = new Map<number, ChatMessage[]>();
-    const mergedMessageIds = new Set<number>();
-    let pending: ChatMessage[] = [];
-
-    const finishPending = () => {
-      if (pending.length > 1 && pending[0].id != null) {
-        groupsByAnchorId.set(pending[0].id, [...pending]);
-        for (const message of pending.slice(1)) {
-          if (message.id != null) mergedMessageIds.add(message.id);
-        }
-      }
-      pending = [];
-    };
-
-    for (const message of messages) {
-      if (message.role === 'user' || message.role === 'system') {
-        finishPending();
-        continue;
-      }
-      if (message.role !== 'assistant') continue;
-
-      const sameTurn = pending.length === 0 || pending.every((source) =>
-        source.speakerParticipantId === message.speakerParticipantId && source.loopIndex === message.loopIndex
-      );
-      if (!sameTurn) finishPending();
-      pending.push(message);
-
-      const calls = message.id == null ? [] : (toolMessageData.callsByMessageId.get(message.id) ?? []);
-      const hasBody = trimEdgeNewlines(message.content).length > 0 || message.attachments.length > 0;
-      // 带工具调用的 assistant 消息仍属于执行过程，即使模型同时输出了少量文本。
-      // 只有不再调用工具的正文消息才结束本次连续计时。
-      if (hasBody && calls.length === 0) finishPending();
-    }
-    finishPending();
-
-    return { groupsByAnchorId, mergedMessageIds };
-  }, [messages, toolMessageData.callsByMessageId]);
+  const executionMessageData = useMemo(
+    () => groupExecutionMessages(messages, toolMessageData.callsByMessageId),
+    [messages, toolMessageData.callsByMessageId],
+  );
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -514,6 +489,7 @@ export function ChatView({
                   m.id === lastMsgId(messages)
                   || (m.id != null && executionMessageData.groupsByAnchorId.get(m.id)?.some((message) => message.id === lastMsgId(messages)) === true)
                 )}
+                streamingMessageId={streamingMessageId}
                 toolResultsByCallId={toolMessageData.resultsByCallId}
                 suppressedResultIds={toolMessageData.displayedCallIds}
                 executionMessages={m.id == null ? undefined : executionMessageData.groupsByAnchorId.get(m.id)}
@@ -599,6 +575,7 @@ function MessageBubble({
   participants,
   userPersonaName,
   streaming,
+  streamingMessageId,
   loopIndex,
   toolResultsByCallId,
   suppressedResultIds,
@@ -611,6 +588,8 @@ function MessageBubble({
   participants: ChatParticipant[];
   userPersonaName: string | null;
   streaming: boolean;
+  /** 当前正在流式生成的 assistant 消息 id。 */
+  streamingMessageId?: number;
   /** 群聊循环号（0 起）；非群聊为 null */
   loopIndex: number | null;
   /** 工具结果按 toolCallId 分组（用于并入发起它的调用卡片内部展示） */
@@ -624,7 +603,8 @@ function MessageBubble({
 }) {
   const t = useT();
   const turnStreaming = useStore((s) => s.streaming.sessionId === session.id);
-  const contentMessage = executionMessages?.[executionMessages.length - 1] ?? msg;
+  const executionGroup = executionMessages ?? [msg];
+  const contentMessage = executionGroup[executionGroup.length - 1];
   const longPressProps = useMessageLongPress(contentMessage, session);
   // System 消息（/new 标记）
   if (msg.role === 'system') {
@@ -677,15 +657,79 @@ function MessageBubble({
   const speakerName = msg.speakerName ?? (isUser ? t('common.user') : session.mode === 'NPC' ? t('chat.speakerChar') : t('chat.speakerAssistant'));
   const npcHue = speaker?.npcId ? useStore((s) => s.npcs.find((n) => n.id === speaker.npcId)?.avatarColorOrdinal ?? 0) : 0;
   const npcAvatar = speaker?.npcId ? useStore((s) => s.npcs.find((n) => n.id === speaker.npcId)?.avatarDataUrl ?? null) : null;
-  const visibleContent = isUser ? contentMessage.content : trimEdgeNewlines(contentMessage.content);
-  const displayVisibleContent = session.mode === 'GROUP'
-    ? visibleContent.replace(/@(?:用户|用戶)(?=\s|[，。！？,.!?]|$)/g, '@User')
-    : visibleContent;
-  const displayContent = displayUserPersonaPlaceholder(
-    contentMessage.displayHandoffMention
-      ? `${displayVisibleContent}${displayVisibleContent ? ' ' : ''}@User`
-      : displayVisibleContent,
-    userPersonaName,
+
+  // 带工具调用的正文先留在气泡里；消息完成后播放收起动画，再折叠进执行轨迹。
+  const toolBodyMessages = toolCallBodyMessages(executionGroup, callsByMessageId);
+  const isToolBodyComplete = (message: ChatMessage) =>
+    message.id !== streamingMessageId || message.latencyMs != null;
+  const completedToolBodyKey = toolBodyMessages
+    .filter(isToolBodyComplete)
+    .map((message) => message.id)
+    .join(',');
+  const [foldedBodyIds, setFoldedBodyIds] = useState<Set<number>>(() => new Set(
+    toolBodyMessages
+      .filter(isToolBodyComplete)
+      .map((message) => message.id!),
+  ));
+  const [leavingBodyIds, setLeavingBodyIds] = useState<Set<number>>(new Set());
+  const foldTrackingReadyRef = useRef(false);
+  const previousCompletedBodyIdsRef = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    const completed = new Set(
+      toolBodyMessages
+        .filter(isToolBodyComplete)
+        .map((message) => message.id!),
+    );
+    if (!foldTrackingReadyRef.current) {
+      foldTrackingReadyRef.current = true;
+      previousCompletedBodyIdsRef.current = completed;
+      return;
+    }
+    const newlyCompleted = [...completed].filter((id) => !previousCompletedBodyIdsRef.current.has(id));
+    previousCompletedBodyIdsRef.current = completed;
+    if (newlyCompleted.length > 0) {
+      setLeavingBodyIds((previous) => new Set([...previous, ...newlyCompleted]));
+    }
+  }, [completedToolBodyKey]);
+  const leavingBodyKey = [...leavingBodyIds].sort((a, b) => a - b).join(',');
+  useEffect(() => {
+    if (leavingBodyIds.size === 0) return;
+    const timer = window.setTimeout(() => {
+      setFoldedBodyIds((previous) => new Set([...previous, ...leavingBodyIds]));
+      setLeavingBodyIds(new Set());
+    }, TOOL_BODY_FOLD_ANIMATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [leavingBodyKey]);
+  const foldedToolBodyIds = new Set(
+    toolBodyMessages
+      .filter((message) => message.id != null && foldedBodyIds.has(message.id))
+      .map((message) => message.id!),
+  );
+  const bodyBlocks = executionGroup.flatMap((message) => {
+    const content = trimEdgeNewlines(message.content);
+    if (!content) return [];
+    if (message.id != null && foldedToolBodyIds.has(message.id)) return [];
+    const visible = session.mode === 'GROUP'
+      ? content.replace(/@(?:用户|用戶)(?=\s|[，。！？,.!?]|$)/g, '@User')
+      : content;
+    const text = displayUserPersonaPlaceholder(
+      message.displayHandoffMention ? `${visible}${visible ? ' ' : ''}@User` : visible,
+      userPersonaName,
+    );
+    return [{
+      id: message.id,
+      text,
+      leaving: message.id != null && leavingBodyIds.has(message.id),
+    }];
+  });
+  const displayContent = bodyBlocks.map((block) => block.text).join('\n\n');
+  const lastMessageHasBody =
+    trimEdgeNewlines(contentMessage.content).length > 0 || contentMessage.attachments.length > 0;
+  const displayAttachments = executionGroup.flatMap((message) =>
+    message.attachments.map((src, index) => ({
+      src,
+      name: message.attachmentInfos?.[index]?.displayName || attachmentName(src),
+    })),
   );
 
   if (isUser) {
@@ -723,21 +767,32 @@ function MessageBubble({
             session={session}
             callsByMessageId={callsByMessageId}
             toolResultsByCallId={toolResultsByCallId}
-            live={streaming && !displayContent}
+            foldedBodyIds={foldedToolBodyIds}
+            mentionNames={mentionNames}
+            live={streaming && !lastMessageHasBody}
             turnStreaming={turnStreaming}
           />
         )}
-        {(displayContent || contentMessage.attachments.length > 0) && (
+        {(displayContent || displayAttachments.length > 0) && (
           <div className={`bubble ${isUser ? 'bubble-user' : ''}`}>
-            {contentMessage.attachments.length > 0 && (
+            {displayAttachments.length > 0 && (
               <div className="attachments">
-                {contentMessage.attachments.map((a, i) => (
-                  <AttachCard key={i} src={a} name={contentMessage.attachmentInfos?.[i]?.displayName || attachmentName(a)} />
+                {displayAttachments.map((attachment, i) => (
+                  <AttachCard key={i} src={attachment.src} name={attachment.name} />
                 ))}
               </div>
             )}
             <div className="bubble-text">
-              {displayContent ? <Markdown text={displayContent} mentionNames={mentionNames} /> : streaming && <span className="stream-cursor" />}
+              {bodyBlocks.length > 0 ? bodyBlocks.map((block, index) => (
+                <div
+                  key={block.id ?? `body-${index}`}
+                  className={`bubble-body-block${block.leaving ? ' is-leaving' : ''}`}
+                >
+                  <div className="bubble-body-block-inner">
+                    <Markdown text={block.text} mentionNames={mentionNames} />
+                  </div>
+                </div>
+              )) : streaming && <span className="stream-cursor" />}
             </div>
             {!streaming && (
               <MessageActionRow msg={contentMessage} session={session} />
@@ -970,6 +1025,8 @@ function ExecutionTrace({
   session,
   callsByMessageId,
   toolResultsByCallId,
+  foldedBodyIds,
+  mentionNames,
   live,
   turnStreaming,
 }: {
@@ -977,6 +1034,9 @@ function ExecutionTrace({
   session: ChatSession;
   callsByMessageId: Map<number, ToolCallRecord[]>;
   toolResultsByCallId: Map<string, ChatMessage[]>;
+  /** 已折叠进执行轨迹的工具调用正文所属消息 id。 */
+  foldedBodyIds: Set<number>;
+  mentionNames: string[];
   live: boolean;
   turnStreaming: boolean;
 }) {
@@ -988,6 +1048,9 @@ function ExecutionTrace({
     const toolCalls = message.id == null ? [] : (callsByMessageId.get(message.id) ?? []);
     return [
       ...(message.thinkingContent ? [{ kind: 'thinking' as const, message }] : []),
+      ...(message.id != null && foldedBodyIds.has(message.id)
+        ? [{ kind: 'body' as const, message }]
+        : []),
       ...toolCalls.map((toolCall) => ({ kind: 'tool' as const, message, toolCall })),
     ];
   });
@@ -1028,32 +1091,55 @@ function ExecutionTrace({
       </button>
       {open && (
         <div className="execution-trace-body">
-          {executionSteps.map((step, index) => step.kind === 'thinking' ? (
-            <div
-              className="execution-trace-thinking"
-              key={`thinking-${step.message.id ?? index}`}
-              onPointerDown={(event) => event.stopPropagation()}
-              onPointerMove={(event) => event.stopPropagation()}
-              onPointerUp={(event) => event.stopPropagation()}
-              onPointerCancel={(event) => event.stopPropagation()}
-              onContextMenu={(event) => event.stopPropagation()}
-            >
-              <div className="execution-trace-section-title">{t('chat.thinking')}</div>
-              <div className="execution-trace-thinking-content">
-                <Markdown text={step.message.thinkingContent ?? ''} mathEnabled={false} />
+          {executionSteps.map((step, index) => {
+            if (step.kind === 'thinking') {
+              return (
+                <div
+                  className="execution-trace-thinking"
+                  key={`thinking-${step.message.id ?? index}`}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onPointerMove={(event) => event.stopPropagation()}
+                  onPointerUp={(event) => event.stopPropagation()}
+                  onPointerCancel={(event) => event.stopPropagation()}
+                  onContextMenu={(event) => event.stopPropagation()}
+                >
+                  <div className="execution-trace-section-title">{t('chat.thinking')}</div>
+                  <div className="execution-trace-thinking-content">
+                    <Markdown text={step.message.thinkingContent ?? ''} mathEnabled={false} />
+                  </div>
+                </div>
+              );
+            }
+            if (step.kind === 'body') {
+              return (
+                <div
+                  className="execution-trace-message"
+                  key={`body-${step.message.id ?? index}`}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onPointerMove={(event) => event.stopPropagation()}
+                  onPointerUp={(event) => event.stopPropagation()}
+                  onPointerCancel={(event) => event.stopPropagation()}
+                  onContextMenu={(event) => event.stopPropagation()}
+                >
+                  <div className="execution-trace-section-title">{t('chat.traceBody')}</div>
+                  <div className="execution-trace-message-content">
+                    <Markdown text={trimEdgeNewlines(step.message.content)} mentionNames={mentionNames} />
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <div className="tool-calls" key={`tool-${step.toolCall.id || index}`}>
+                <ToolCallCard
+                  tc={step.toolCall}
+                  sourceMessage={step.message}
+                  session={session}
+                  executing={turnStreaming && (toolResultsByCallId.get(step.toolCall.id) ?? []).length === 0}
+                  results={toolResultsByCallId.get(step.toolCall.id) ?? []}
+                />
               </div>
-            </div>
-          ) : (
-            <div className="tool-calls" key={`tool-${step.toolCall.id || index}`}>
-              <ToolCallCard
-                tc={step.toolCall}
-                sourceMessage={step.message}
-                session={session}
-                executing={turnStreaming && (toolResultsByCallId.get(step.toolCall.id) ?? []).length === 0}
-                results={toolResultsByCallId.get(step.toolCall.id) ?? []}
-              />
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
