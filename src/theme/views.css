@@ -676,7 +676,8 @@
   overflow-y: auto;
   padding: 22px 28px;
 }
-.workshop-page {
+.workshop-page,
+.settings-page {
   overflow-x: hidden;
 }
 .workshop-page,
@@ -2139,6 +2140,11 @@
 
   .view-page {
     padding: 16px 12px;
+  }
+
+  /* 窄屏下隐藏各视图的副标题，给标题和标签栏留出更多空间。 */
+  .view-sub {
+    display: none;
   }
 
   .view-col {
