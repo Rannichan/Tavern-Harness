@@ -352,8 +352,8 @@ export const SettingsView = memo(function SettingsView() {
         </div>
 
         <div className="settings-tab-panel" data-active={tab === 'about' ? 'true' : 'false'} role="tabpanel">
-          <div className="set-section settings-about-section">
-            <div>
+          <div className="list-item about-card">
+            <div className="about-card-header">
               <h3>{t('settings.aboutTitle')}</h3>
               <p className="settings-reset-desc">{t('settings.aboutDesc', { version: APP_VERSION })}</p>
               <p className="settings-reset-desc">
@@ -363,30 +363,36 @@ export const SettingsView = memo(function SettingsView() {
                 </a>
               </p>
             </div>
-            <div className="settings-about-actions">
-              <button
-                className="btn settings-about-button"
-                onClick={() => setShowVersionHistory(true)}
-              >
-                <Icon name="book" size={14} /> {t('settings.viewChangelog')}
-                {hasUnseenVersion && <span className="unseen-dot" title={t('changelog.unseen')} />}
-              </button>
-              <button className="btn settings-about-button" onClick={() => requestWelcomeReplay()}>
-                <Icon name="star" size={14} /> {t('settings.welcomeReplayBtn')}
-              </button>
+            <div className="about-card-body">
+              <div className="about-card-actions">
+                <button
+                  className="btn btn-sm"
+                  onClick={() => setShowVersionHistory(true)}
+                >
+                  <Icon name="book" size={14} /> {t('settings.viewChangelog')}
+                  {hasUnseenVersion && <span className="unseen-dot" title={t('changelog.unseen')} />}
+                </button>
+                <button className="btn btn-sm" onClick={() => requestWelcomeReplay()}>
+                  <Icon name="star" size={14} /> {t('settings.welcomeReplayBtn')}
+                </button>
+              </div>
             </div>
           </div>
 
           <UpdateSettingsSection />
 
-          <div className="set-section settings-reset-section">
-            <div>
+          <div className="list-item about-card settings-reset-section">
+            <div className="about-card-header">
               <h3>{t('settings.resetTitle')}</h3>
               <p className="settings-reset-desc">{t('settings.resetDesc')}</p>
             </div>
-            <button className="btn btn-danger settings-reset-button" onClick={() => setShowResetConfirm(true)}>
-              <Icon name="refresh" size={14} /> {t('settings.resetBtn')}
-            </button>
+            <div className="about-card-body">
+              <div className="about-card-actions">
+                <button className="btn btn-sm btn-danger settings-reset-button" onClick={() => setShowResetConfirm(true)}>
+                  <Icon name="refresh" size={14} /> {t('settings.resetBtn')}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

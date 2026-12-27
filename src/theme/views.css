@@ -1334,22 +1334,6 @@
 @media (max-width: 620px) {
   .theme-palette-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.settings-reset-section {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  border-color: color-mix(in srgb, var(--danger) 58%, var(--border));
-  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
-}
-.settings-reset-section > div {
-  min-width: 0;
-}
-.settings-reset-section:hover {
-  border-color: color-mix(in srgb, var(--danger) 78%, var(--border));
-  background: color-mix(in srgb, var(--danger) 19%, var(--surface));
-}
 .settings-reset-desc {
   margin: 5px 0 0;
   color: var(--text-secondary);
@@ -1357,7 +1341,6 @@
   line-height: 1.55;
 }
 .settings-reset-button {
-  margin-top: 0;
   flex-shrink: 0;
 }
 
@@ -2895,23 +2878,8 @@
 }
 
 /* ---------- 应用更新（设置 → 关于） ---------- */
-.settings-update-section {
-  gap: 14px;
-}
-.settings-update-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.settings-update-head > div {
-  min-width: 0;
-  flex: 1 1 360px;
-}
 .settings-update-check {
   flex-shrink: 0;
-  margin-top: 2px;
 }
 .settings-update-check[aria-busy='true'] svg {
   animation: spin 0.7s linear infinite;
@@ -3036,32 +3004,59 @@
   transition: width 0.2s ease;
 }
 
-/* ---------- 版本记录（设置 → 关于） ---------- */
-.settings-about-section {
-  flex-direction: row;
+/* ---------- 设置 → 关于：仿 skill 卡片的分层卡片 ---------- */
+.list-item.about-card {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+}
+.about-card-header {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.about-card-header h3 {
+  margin: 0;
+  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 8px;
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-title-sm);
+  font-weight: var(--font-weight-bold);
 }
-.settings-about-section > div {
-  min-width: 0;
-}
-.settings-about-actions {
-  /* 并排显示，宽度不足时按钮自然换行并从左侧排列 */
+.about-card-body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: flex-end;
   gap: 8px;
-  min-width: 0;
+  padding: 12px 16px;
+  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+}
+.about-card-header .update-result {
+  margin-top: 10px;
+}
+.about-card-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
   max-width: 100%;
 }
-.settings-about-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 2px;
+.settings-reset-section {
+  border-color: color-mix(in srgb, var(--danger) 48%, var(--border));
+}
+.settings-reset-section .about-card-body {
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+}
+.settings-reset-section:hover {
+  border-color: color-mix(in srgb, var(--danger) 72%, var(--border));
+  background: color-mix(in srgb, var(--danger) 3%, var(--surface));
+}
+.settings-reset-section:hover .about-card-body {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
 }
 .unseen-dot {
   /* 与品牌 Logo 上的未读光点同尺寸，所有未读提示视觉一致 */

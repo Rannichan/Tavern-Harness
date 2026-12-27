@@ -136,146 +136,148 @@ export const UpdateSettingsSection = () => {
   };
 
   return (
-    <div className="set-section settings-update-section">
-      <div className="settings-update-head">
-        <div>
-          <h3>{t('settings.updateTitle')}</h3>
-          <p className="settings-reset-desc">{t('settings.updateDesc')}</p>
-        </div>
-        <button
-          type="button"
-          className="btn settings-update-check"
-          aria-busy={checking}
-          aria-disabled={busy}
-          onClick={() => { if (!busy) void runCheck(); }}
-        >
-          <Icon name="refresh" size={14} />
-          {t('settings.updateCheck')}
-        </button>
-      </div>
+    <div className="list-item about-card settings-update-section">
+      <div className="about-card-header">
+        <h3>{t('settings.updateTitle')}</h3>
+        <p className="settings-reset-desc">{t('settings.updateDesc')}</p>
 
-      {state.kind === 'latest' && (
-        <div className="update-result" data-tone="ok" role="status">
-          <div className="update-result-title">
-            <Icon name="check" size={14} />
-            {t('settings.updateLatest', { version: state.info.currentVersion })}
-          </div>
-        </div>
-      )}
-
-      {state.kind === 'error' && (
-        <div className="update-result" data-tone="error" role="alert">
-          <div className="update-result-title">
-            <Icon name="x" size={14} />
-            {t('settings.updateInstallFailed', { message: state.message })}
-          </div>
-        </div>
-      )}
-
-      {(state.kind === 'available' || state.kind === 'installing') && info && (
-        <div className="update-result" data-tone="available">
-          <div className="update-result-head">
+        {state.kind === 'latest' && (
+          <div className="update-result" data-tone="ok" role="status">
             <div className="update-result-title">
-              <span className="update-available-dot" aria-hidden="true" />
-              {t('settings.updateAvailable', { version: info.latestVersion })}
+              <Icon name="check" size={14} />
+              {t('settings.updateLatest', { version: state.info.currentVersion })}
             </div>
-            <a
-              className="update-release-link"
-              href={info.releaseUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t('settings.updateViewRelease')}
-              <Icon name="open-in-new" size={12} />
-            </a>
           </div>
+        )}
 
-          {info.installMethod === 'desktop' && (
-            <>
-              <p className="update-result-desc">{t('settings.updateDesktopHint')}</p>
-              {state.kind === 'available' && (
-                <div className="update-actions">
-                  <button type="button" className="btn btn-primary" aria-disabled={busy} onClick={() => { if (!busy) void install(); }}>
-                    <Icon name="upload" size={14} /> {t('settings.updateInstall')}
-                  </button>
-                </div>
-              )}
-              {state.kind === 'installing' && (
-                <div className="update-progress-block" role="status">
-                  <div className="update-result-desc update-progress-label">
-                    {state.phase === 'downloading' && <span className="spinner" style={{ width: 11, height: 11 }} />}
-                    {phaseText(state.phase, state.percent)}
-                  </div>
-                  {typeof state.percent === 'number' && state.phase === 'downloading' && (
-                    <div className="update-progress" aria-hidden="true">
-                      <i style={{ width: `${state.percent}%` }} />
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          )}
+        {state.kind === 'error' && (
+          <div className="update-result" data-tone="error" role="alert">
+            <div className="update-result-title">
+              <Icon name="x" size={14} />
+              {t('settings.updateInstallFailed', { message: state.message })}
+            </div>
+          </div>
+        )}
 
-          {info.installMethod === 'apk' && (
-            <>
-              <p className="update-result-desc">{t('settings.updateAndroidHint')}</p>
-              {state.kind === 'available' && (
-                <div className="update-actions">
-                  {isAndroidNative ? (
+        {(state.kind === 'available' || state.kind === 'installing') && info && (
+          <div className="update-result" data-tone="available">
+            <div className="update-result-head">
+              <div className="update-result-title">
+                <span className="update-available-dot" aria-hidden="true" />
+                {t('settings.updateAvailable', { version: info.latestVersion })}
+              </div>
+              <a
+                className="update-release-link"
+                href={info.releaseUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t('settings.updateViewRelease')}
+                <Icon name="open-in-new" size={12} />
+              </a>
+            </div>
+
+            {info.installMethod === 'desktop' && (
+              <>
+                <p className="update-result-desc">{t('settings.updateDesktopHint')}</p>
+                {state.kind === 'available' && (
+                  <div className="update-actions">
                     <button type="button" className="btn btn-primary" aria-disabled={busy} onClick={() => { if (!busy) void install(); }}>
                       <Icon name="upload" size={14} /> {t('settings.updateInstall')}
                     </button>
-                  ) : (
-                    <a className="btn btn-primary" href={info.downloadUrl} target="_blank" rel="noreferrer">
-                      <Icon name="upload" size={14} /> {t('settings.updateDownloadApk')}
-                    </a>
-                  )}
-                </div>
-              )}
-              {state.kind === 'installing' && (
-                <div className="update-progress-block" role="status">
-                  <div className="update-result-desc update-progress-label">
-                    {state.phase === 'downloading' && <span className="spinner" style={{ width: 11, height: 11 }} />}
-                    {phaseText(state.phase, state.percent)}
                   </div>
-                  {typeof state.percent === 'number' && state.phase === 'downloading' && (
-                    <div className="update-progress" aria-hidden="true">
-                      <i style={{ width: `${state.percent}%` }} />
+                )}
+                {state.kind === 'installing' && (
+                  <div className="update-progress-block" role="status">
+                    <div className="update-result-desc update-progress-label">
+                      {state.phase === 'downloading' && <span className="spinner" style={{ width: 11, height: 11 }} />}
+                      {phaseText(state.phase, state.percent)}
                     </div>
-                  )}
+                    {typeof state.percent === 'number' && state.phase === 'downloading' && (
+                      <div className="update-progress" aria-hidden="true">
+                        <i style={{ width: `${state.percent}%` }} />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            {info.installMethod === 'apk' && (
+              <>
+                <p className="update-result-desc">{t('settings.updateAndroidHint')}</p>
+                {state.kind === 'available' && (
+                  <div className="update-actions">
+                    {isAndroidNative ? (
+                      <button type="button" className="btn btn-primary" aria-disabled={busy} onClick={() => { if (!busy) void install(); }}>
+                        <Icon name="upload" size={14} /> {t('settings.updateInstall')}
+                      </button>
+                    ) : (
+                      <a className="btn btn-primary" href={info.downloadUrl} target="_blank" rel="noreferrer">
+                        <Icon name="upload" size={14} /> {t('settings.updateDownloadApk')}
+                      </a>
+                    )}
+                  </div>
+                )}
+                {state.kind === 'installing' && (
+                  <div className="update-progress-block" role="status">
+                    <div className="update-result-desc update-progress-label">
+                      {state.phase === 'downloading' && <span className="spinner" style={{ width: 11, height: 11 }} />}
+                      {phaseText(state.phase, state.percent)}
+                    </div>
+                    {typeof state.percent === 'number' && state.phase === 'downloading' && (
+                      <div className="update-progress" aria-hidden="true">
+                        <i style={{ width: `${state.percent}%` }} />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            {info.installMethod === 'npm' && (
+              <>
+                <p className="update-result-desc">{t('settings.updateNpmHint')}</p>
+                <div className="update-command">
+                  <code>{info.installCommand}</code>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void copyCommand(info.installCommand ?? '')}
+                  >
+                    <Icon name="copy" size={12} /> {t('settings.updateCopy')}
+                  </button>
                 </div>
-              )}
-            </>
-          )}
+              </>
+            )}
 
-          {info.installMethod === 'npm' && (
-            <>
-              <p className="update-result-desc">{t('settings.updateNpmHint')}</p>
-              <div className="update-command">
-                <code>{info.installCommand}</code>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => void copyCommand(info.installCommand ?? '')}
-                >
-                  <Icon name="copy" size={12} /> {t('settings.updateCopy')}
-                </button>
-              </div>
-            </>
-          )}
-
-          {info.installMethod === 'manual' && (
-            <>
-              <p className="update-result-desc">{t('settings.updateManualHint')}</p>
-              <div className="update-actions">
-                <a className="btn btn-primary" href={info.releaseUrl} target="_blank" rel="noreferrer">
-                  <Icon name="open-in-new" size={14} /> {t('settings.updateDownloadPage')}
-                </a>
-              </div>
-            </>
-          )}
+            {info.installMethod === 'manual' && (
+              <>
+                <p className="update-result-desc">{t('settings.updateManualHint')}</p>
+                <div className="update-actions">
+                  <a className="btn btn-primary" href={info.releaseUrl} target="_blank" rel="noreferrer">
+                    <Icon name="open-in-new" size={14} /> {t('settings.updateDownloadPage')}
+                  </a>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="about-card-body">
+        <div className="about-card-actions">
+          <button
+            type="button"
+            className="btn btn-sm settings-update-check"
+            aria-busy={checking}
+            aria-disabled={busy}
+            onClick={() => { if (!busy) void runCheck(); }}
+          >
+            <Icon name="refresh" size={14} />
+            {t('settings.updateCheck')}
+          </button>
         </div>
-      )}
+      </div>
     </div>
   );
 };
