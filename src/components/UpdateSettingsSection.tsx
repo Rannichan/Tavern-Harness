@@ -183,7 +183,7 @@ export const UpdateSettingsSection = () => {
                 {state.kind === 'available' && (
                   <div className="update-actions">
                     <button type="button" className="btn btn-primary" aria-disabled={busy} onClick={() => { if (!busy) void install(); }}>
-                      <Icon name="upload" size={14} /> {t('settings.updateInstall')}
+                      <Icon name="download" size={14} /> {t('settings.updateInstall')}
                     </button>
                   </div>
                 )}
@@ -210,11 +210,11 @@ export const UpdateSettingsSection = () => {
                   <div className="update-actions">
                     {isAndroidNative ? (
                       <button type="button" className="btn btn-primary" aria-disabled={busy} onClick={() => { if (!busy) void install(); }}>
-                        <Icon name="upload" size={14} /> {t('settings.updateInstall')}
+                        <Icon name="download" size={14} /> {t('settings.updateInstall')}
                       </button>
                     ) : (
                       <a className="btn btn-primary" href={info.downloadUrl} target="_blank" rel="noreferrer">
-                        <Icon name="upload" size={14} /> {t('settings.updateDownloadApk')}
+                        <Icon name="download" size={14} /> {t('settings.updateDownloadApk')}
                       </a>
                     )}
                   </div>
