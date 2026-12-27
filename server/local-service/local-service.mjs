@@ -14,6 +14,7 @@ import {
 } from './http-middlewares.mjs';
 import { createPersistenceProxy } from './persistence-proxy.mjs';
 import { createSandboxProxy } from './sandbox-proxy.mjs';
+import { createUpdateMiddleware } from './update-middleware.mjs';
 
 /**
  * @param {object} options
@@ -23,6 +24,7 @@ import { createSandboxProxy } from './sandbox-proxy.mjs';
  * @param {NodeJS.ProcessEnv} [options.env] 服务子进程的环境变量来源
  * @param {'child-process' | 'in-process'} [options.runtime] 服务运行方式，默认 child-process
  * @param {NodeJS.Platform} [options.platform] 运行平台（测试可模拟 android）
+ * @param {typeof fetch} [options.fetchImpl] 更新检查的上游请求实现（测试可注入）
  */
 export function createLocalService({
   projectRoot,
@@ -31,6 +33,7 @@ export function createLocalService({
   env = process.env,
   runtime = 'child-process',
   platform = process.platform,
+  fetchImpl = globalThis.fetch,
 }) {
   const persistence = createPersistenceProxy({ projectRoot, env, runtime, platform });
   const sandbox = createSandboxProxy({ projectRoot, env, runtime, platform });
@@ -39,6 +42,7 @@ export function createLocalService({
     createApiBoundary({ allowedHosts }),
     createLanAddressMiddleware(),
     createGithubOAuthProxyMiddleware(version),
+    createUpdateMiddleware({ version, platform, fetchImpl }),
     createCorsProxyMiddleware(),
     persistence.middleware,
     sandbox.middleware,

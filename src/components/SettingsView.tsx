@@ -12,6 +12,7 @@ import { APP_VERSION, useHasUnseenVersion } from '../core/version';
 import { IMAGE_MODELS, availableImageProviderKinds, imageProviderModels } from '../core/imageGeneration';
 import { VersionHistoryModal } from './VersionHistoryModal';
 import { requestWelcomeReplay } from '../core/welcome';
+import { UpdateSettingsSection } from './UpdateSettingsSection';
 
 const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
 
@@ -344,6 +345,8 @@ export const SettingsView = memo(function SettingsView() {
               </select>
             </label>
           </div>
+
+          <UpdateSettingsSection />
 
         <div className="set-section settings-about-section">
           <div>
@@ -1117,4 +1120,3 @@ function ProviderForm({ initial, onSave }: { initial: ApiProvider; onSave: (p: A
     </>
   );
 }
-

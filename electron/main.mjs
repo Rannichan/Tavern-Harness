@@ -2,6 +2,7 @@ import { app, BrowserWindow, shell } from 'electron';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { requestLocalNetworkPermission } from './local-network-permission.mjs';
+import { registerDesktopUpdater } from './updater.mjs';
 import { startLocalServer } from '../server/local-server.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,6 +62,7 @@ async function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: join(root, 'electron', 'preload.cjs'),
     },
   });
   mainWindow.webContents.setWindowOpenHandler(({ url: target }) => {
@@ -97,6 +99,7 @@ function hideWindowBeforeClose(window) {
 
 app.whenReady().then(() => {
   configureDirectories();
+  registerDesktopUpdater();
   requestLocalNetworkPermission();
   return createWindow();
 }).catch((error) => {

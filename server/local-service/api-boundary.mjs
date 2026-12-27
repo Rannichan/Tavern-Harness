@@ -112,10 +112,10 @@ export function evaluateBoundary(req, options) {
 export function previewCorsHeaders() {
   return { 'Access-Control-Allow-Origin': '*' };
 }
-/** 以 /api、/api/、/api-vN(/)、/api-github(/) 开头的路径（包括预览）都在边界之内。 */
+/** 以 /api、/api/、/api-vN(/)、/api-github(/) 与 /api-update(/) 开头的路径都在边界之内。 */
 export function isApiPath(pathname) {
   return pathname === '/api'
-    || /^\/api(?:\/|-v\d+(?:\/|$)|-github(?:\/|$))/.test(pathname);
+    || /^\/api(?:\/|-v\d+(?:\/|$)|-github(?:\/|$)|-update(?:\/|$))/.test(pathname);
 }
 export function createApiBoundary(options) {
   return (req, res, next) => {

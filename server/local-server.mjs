@@ -72,6 +72,7 @@ function listenOnce(server, port, host) {
  * @param {string} [options.version] 应用版本号，默认读 <root>/package.json
  * @param {'child-process' | 'in-process'} [options.runtime] 服务运行方式，默认 child-process
  * @param {NodeJS.Platform} [options.platform] 运行平台（测试可模拟 android）
+ * @param {typeof fetch} [options.fetchImpl] 更新检查的上游请求实现（测试可注入）
  */
 export async function startLocalServer({
   root = defaultProjectRoot,
@@ -82,6 +83,7 @@ export async function startLocalServer({
   version,
   runtime = 'child-process',
   platform = process.platform,
+  fetchImpl = globalThis.fetch,
 } = {}) {
   const projectRoot = resolve(root);
   process.env.TAVERN_HARNESS_PROJECT_DIR ||= process.cwd();
@@ -93,6 +95,7 @@ export async function startLocalServer({
     allowedHosts: parseAllowedHosts(process.env.TAVERN_ALLOWED_HOSTS),
     runtime,
     platform,
+    fetchImpl,
   });
   const stack = [...service.middlewares, createStaticMiddleware(serveDir)];
 

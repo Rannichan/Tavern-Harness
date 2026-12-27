@@ -63,6 +63,8 @@ tavern-harness
 npm update -g tavern-harness
 ```
 
+也可以启动后打开「**设置 → 通用 → 应用更新**」检查新版本。桌面版和 Android 版支持在应用内下载并安装更新；通过 npm / 浏览器运行时，界面会给出对应的更新命令。
+
 卸载：
 
 ```bash

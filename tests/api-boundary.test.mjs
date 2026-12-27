@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   createApiBoundary,
   evaluateBoundary,
+  isApiPath,
   parseAllowedHosts,
   previewCorsHeaders,
 } from '../server/local-service/api-boundary.mjs';
@@ -153,6 +154,12 @@ test('无 Origin 的写请求无论 Content-Type 均拒绝', async () => {
 
 test('预览使用通配符 CORS 以支持 sandbox HTML 相对 fetch', () => {
   assert.deepEqual(previewCorsHeaders(), { 'Access-Control-Allow-Origin': '*' });
+});
+
+test('更新检查路径属于本地 API 边界', () => {
+  assert.equal(isApiPath('/api-update/check'), true);
+  assert.equal(isApiPath('/api-update'), true);
+  assert.equal(isApiPath('/api-updater/check'), false);
 });
 
 test('预览：保留跨源 GET/HEAD，支持 sandbox HTML 相对 fetch', async () => {

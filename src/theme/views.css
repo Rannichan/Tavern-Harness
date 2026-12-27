@@ -2888,6 +2888,142 @@
   box-shadow: var(--shadow-lg);
 }
 
+/* ---------- 应用更新（设置 → 通用） ---------- */
+.settings-update-section {
+  gap: 14px;
+}
+.settings-update-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.settings-update-head > div {
+  min-width: 0;
+  flex: 1 1 360px;
+}
+.settings-update-check {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.update-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+.update-result[data-tone='ok'] {
+  border-color: color-mix(in srgb, var(--success) 30%, var(--border));
+}
+.update-result[data-tone='error'] {
+  border-color: color-mix(in srgb, var(--danger) 32%, var(--border));
+  background: var(--danger-soft);
+}
+.update-result[data-tone='available'] {
+  border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+}
+.update-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.update-result-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.update-result[data-tone='error'] .update-result-title {
+  color: var(--text-danger);
+}
+.update-available-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 7px var(--glow);
+}
+.update-release-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+.update-release-link:hover {
+  text-decoration: underline;
+}
+.update-result-desc {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-sm);
+  line-height: 1.55;
+}
+.update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.update-command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.update-command code {
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.update-progress-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.update-progress-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.update-progress {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.update-progress > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--grad-from);
+  transition: width 0.2s ease;
+}
+
 /* ---------- 版本记录（设置 → 关于） ---------- */
 .settings-about-section {
   flex-direction: row;

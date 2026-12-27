@@ -122,6 +122,8 @@ Pushing a `vX.Y.Z` tag starts the **Desktop Release** GitHub Actions workflow. I
 
 After every build succeeds, the workflow creates a **draft** GitHub Release for the existing tag, uploads the installers, blockmaps/update metadata, the Android APK, and `SHA256SUMS.txt`, and uses `changelog/vX.Y.Z.md` as its release notes. Review the draft and its assets before publishing it. The workflow can also be started manually with an existing tag from **Actions → Desktop Release → Run workflow**.
 
+In-app updates download the current platform's DMG/EXE or Android APK from that Release and use `SHA256SUMS.txt` for desktop integrity checks. Keep those assets and the installer naming convention in `server/local-service/update-info.mjs` in sync when changing `electron-builder`'s `artifactName` settings. GitHub replaces spaces in uploaded asset names with dots; the updater accounts for that when building download URLs.
+
 The current workflow intentionally disables code-signing certificate discovery. macOS Gatekeeper and Windows SmartScreen may therefore warn users about an unidentified publisher. Do not publish the draft as a signed build unless signing and macOS notarization have been configured and verified separately.
 
 If a release has to be aborted before the commit, restore `package.json` and delete the draft file; nothing is published until the final step.
