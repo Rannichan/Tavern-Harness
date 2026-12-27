@@ -17,11 +17,14 @@ export function Modal({
   onClose,
   size = 'standard',
   className,
+  showOverlay = true,
   children,
 }: {
   onClose: () => void;
   size?: ModalSize;
   className?: string;
+  /** 已嵌套在其他弹窗内时，可以关闭这一层遮罩，避免背景被重复变暗。 */
+  showOverlay?: boolean;
   children: React.ReactNode;
 }) {
   const onCloseRef = useRef(onClose);
@@ -33,7 +36,7 @@ export function Modal({
 
   return createPortal(
     <>
-      <div className="overlay" />
+      {showOverlay && <div className="overlay" />}
       <div className="modal-root" onClick={(e) => e.stopPropagation()}>
         <div className={`modal modal-size-${size} card fade-up ${className ?? ''}`.trim()}>
           {children}

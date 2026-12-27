@@ -161,6 +161,15 @@
   align-items: center;
   justify-content: center;
 }
+.character-book-entry-editor.is-flush {
+  padding: 0;
+  /* 给悬浮滚动条留出卡片外侧的空白；借用编辑器面板的 padding，卡片仍保持原宽。 */
+  margin-right: -12px;
+  padding-right: 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
 .kb-empty {
   display: flex;
   flex-direction: column;
@@ -201,19 +210,12 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px 14px;
+  flex-shrink: 0;
 }
-.kb-toolbar-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.kb-toolbar-desc {
+  flex: 1 1 300px;
   min-width: 0;
-}
-.kb-count {
-  font-size: var(--font-size-body-sm);
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-secondary);
-}
-.kb-hint {
+  margin: 0;
   font-size: var(--font-size-body-sm);
   line-height: 1.4;
   color: var(--text-muted);
@@ -325,10 +327,6 @@
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-}
-.kb-entry-chevron:hover {
-  background: var(--surface-3);
-  color: var(--text-primary);
 }
 .kb-entry-number {
   flex-shrink: 0;
@@ -446,10 +444,6 @@
 }
 .kb-entry-advanced > summary::marker {
   content: '';
-}
-.kb-entry-advanced-summary:hover .kb-entry-advanced-chevron {
-  background: var(--surface-3);
-  color: var(--text-primary);
 }
 .kb-entry-advanced-body {
   display: flex;

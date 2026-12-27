@@ -13,17 +13,19 @@ export function DeleteConfirmDialog({
   onCancel,
   onConfirm,
   dangerText,
+  showOverlay = true,
 }: {
   title: string;
   itemName: string;
   onCancel: () => void;
   onConfirm: () => void | Promise<void>;
   dangerText?: string;
+  showOverlay?: boolean;
 }) {
   const t = useT();
   const danger = dangerText ?? t('common.delete');
   return (
-    <Modal onClose={onCancel} size="compact">
+    <Modal onClose={onCancel} size="compact" showOverlay={showOverlay}>
       <div className="modal-head">
         <span className="typo-dialog-title">{title}</span>
         <button className="icon-btn" onClick={onCancel}><Icon name="x" /></button>

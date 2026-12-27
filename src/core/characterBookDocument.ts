@@ -211,14 +211,14 @@ export function setCharacterBookEntriesEnabled(value: string, enabled: boolean):
   return writeEntries(document.book, entries);
 }
 
-/** 追加一条新条目（默认启用）；解析失败时返回 null。 */
-export function appendCharacterBookEntry(value: string): string | null {
+/** 在最前插入一条新条目（默认启用）；解析失败时返回 null。 */
+export function prependCharacterBookEntry(value: string): string | null {
   const document = parseCharacterBookDocument(value);
   if (document.status === 'invalid' || document.status === 'unsupported') return null;
   if (document.status === 'empty') {
     return JSON.stringify({ entries: [createCharacterBookEntry([])] }, null, 2);
   }
-  return writeEntries(document.book, [...document.entries, createCharacterBookEntry(document.entries)]);
+  return writeEntries(document.book, [createCharacterBookEntry(document.entries), ...document.entries]);
 }
 
 /** 删除指定下标条目；保留其余条目与顶层参数。 */

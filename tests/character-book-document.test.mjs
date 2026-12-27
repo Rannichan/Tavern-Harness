@@ -13,7 +13,6 @@ const vite = await createServer({
 after(() => vite.close());
 
 const {
-  appendCharacterBookEntry,
   characterBookEntryEnabled,
   characterBookEntryKeywords,
   characterBookEntryOrder,
@@ -23,6 +22,7 @@ const {
   createCharacterBookEntry,
   parseCharacterBookDocument,
   patchCharacterBookEntry,
+  prependCharacterBookEntry,
   removeCharacterBookEntry,
   setCharacterBookEntriesEnabled,
   splitKeywordText,
@@ -127,8 +127,8 @@ test('bulk enable/disable only touches valid entries and updates stats', () => {
   assert.equal(JSON.parse(enabled).entries[1], null);
 });
 
-test('appends a default entry without losing the existing book', () => {
-  const fresh = appendCharacterBookEntry('');
+test('prepends a default entry without losing the existing book', () => {
+  const fresh = prependCharacterBookEntry('');
   assert.ok(fresh);
   const freshBook = JSON.parse(fresh);
   assert.equal(freshBook.entries.length, 1);
@@ -143,14 +143,15 @@ test('appends a default entry without losing the existing book', () => {
       { name: 'B', keys: ['b'], content: 'two' },
     ],
   });
-  const appended = appendCharacterBookEntry(source);
-  const book = JSON.parse(appended);
+  const prepended = prependCharacterBookEntry(source);
+  const book = JSON.parse(prepended);
   assert.equal(book.scan_depth, 3);
   assert.equal(book.entries.length, 3);
-  assert.equal(book.entries[2].enabled, true);
-  assert.equal(book.entries[2].insertion_order, 11);
-  assert.equal(book.entries[2].id, 5);
-  assert.equal(appendCharacterBookEntry('{bad'), null);
+  assert.equal(book.entries[0].enabled, true);
+  assert.equal(book.entries[0].insertion_order, 11);
+  assert.equal(book.entries[0].id, 5);
+  assert.deepEqual(book.entries.slice(1).map((entry) => entry.name), ['A', 'B']);
+  assert.equal(prependCharacterBookEntry('{bad'), null);
 
   const created = createCharacterBookEntry([]);
   assert.equal(created.insertion_order, 0);

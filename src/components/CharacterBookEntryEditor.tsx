@@ -5,7 +5,6 @@ import { useT } from '../core/i18n';
 import { characterBookEntryStats } from '../core/characterBook';
 import { textPreview } from '../core/textPreview';
 import {
-  appendCharacterBookEntry,
   characterBookEntryCaseSensitive,
   characterBookEntryConstant,
   characterBookEntryEnabled,
@@ -23,6 +22,7 @@ import {
   isCharacterBookRecord,
   parseCharacterBookDocument,
   patchCharacterBookEntry,
+  prependCharacterBookEntry,
   removeCharacterBookEntry,
   setCharacterBookEntriesEnabled,
   splitKeywordText,
@@ -68,6 +68,11 @@ export default function CharacterBookEntryEditor({
   const validEntries = useMemo(() => entries
     .map((entry, index) => ({ entry, index }))
     .filter((item): item is { entry: CharacterBookRecord; index: number } => isCharacterBookRecord(item.entry)), [entries]);
+  const description = (
+    <p className="kb-toolbar-desc">
+      {t('workshop.wbKnowledgeMeta', { enabled: stats.enabled, total: stats.total })}
+    </p>
+  );
 
   useEffect(() => {
     setExpanded((previous) => {
@@ -78,11 +83,18 @@ export default function CharacterBookEntryEditor({
 
   const handleAdd = () => {
     if (!writable) return;
-    const next = appendCharacterBookEntry(value);
+    const next = prependCharacterBookEntry(value);
     if (next == null) return;
-    const newIndex = parsed.status === 'ok' ? parsed.entries.length : 0;
     onChange?.(next);
-    setExpanded((previous) => new Set(previous).add(newIndex));
+    // 新条目插在最前面，原有条目的下标整体后移一位。
+    setExpanded((previous) => {
+      const next = new Set<number>();
+      for (const index of previous) next.add(index + 1);
+      next.add(0);
+      return next;
+    });
+    setRevision((current) => current + 1);
+    scrollRef.current?.scrollTo({ top: 0 });
   };
 
   const handlePatch = useCallback((index: number, patch: CharacterBookRecord) => {
@@ -126,25 +138,28 @@ export default function CharacterBookEntryEditor({
 
   if (parsed.status === 'empty') {
     return (
-      <div className="character-book-entry-editor is-empty">
-        <div className="kb-empty">
-          <div className="kb-empty-icon" aria-hidden="true">📚</div>
-          <div className="kb-empty-title">{t('workshop.knowledgeFriendlyEmptyTitle')}</div>
-          <p className="kb-empty-hint">{t('workshop.knowledgeFriendlyEmptyHint')}</p>
-          <div className="kb-empty-actions">
-            {writable && (
-              <button type="button" className="btn btn-primary btn-sm" onClick={handleAdd}>
-                <Icon name="plus" size={12} /> {t('workshop.knowledgeAddEntry')}
-              </button>
-            )}
-            {onSwitchToPro && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={onSwitchToPro}>
-                {t('workshop.knowledgeSwitchToPro')}
-              </button>
-            )}
+      <>
+        <div className="kb-toolbar">{description}</div>
+        <div className="character-book-entry-editor is-empty">
+          <div className="kb-empty">
+            <div className="kb-empty-icon" aria-hidden="true">📚</div>
+            <div className="kb-empty-title">{t('workshop.knowledgeFriendlyEmptyTitle')}</div>
+            <p className="kb-empty-hint">{t('workshop.knowledgeFriendlyEmptyHint')}</p>
+            <div className="kb-empty-actions">
+              {writable && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={handleAdd}>
+                  <Icon name="plus" size={12} /> {t('workshop.knowledgeAddEntry')}
+                </button>
+              )}
+              {onSwitchToPro && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={onSwitchToPro}>
+                  {t('workshop.knowledgeSwitchToPro')}
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      </>
     );
   }
 
@@ -183,12 +198,9 @@ export default function CharacterBookEntryEditor({
   const invalidEntryCount = entries.length - validEntries.length;
 
   return (
-    <div className="character-book-entry-editor" ref={scrollRef}>
+    <>
       <div className="kb-toolbar">
-        <div className="kb-toolbar-info">
-          <span className="kb-count">{t('workshop.wbKnowledgeMeta', { enabled: stats.enabled, total: stats.total })}</span>
-          <span className="kb-hint">{t('workshop.knowledgeFriendlyHint')}</span>
-        </div>
+        {description}
         <div className="kb-toolbar-actions">
           {writable && (
             <button type="button" className="session-new-btn" onClick={handleAdd}>
@@ -208,57 +220,60 @@ export default function CharacterBookEntryEditor({
         </div>
       </div>
 
-      {invalidEntryCount > 0 && (
-        <div className="kb-notice kb-notice-warning">
-          <span>{t('workshop.knowledgeInvalidEntries', { n: invalidEntryCount })}</span>
-          {onSwitchToPro && (
-            <button type="button" className="btn btn-sm btn-ghost" onClick={onSwitchToPro}>
-              {t('workshop.knowledgeSwitchToPro')}
-            </button>
-          )}
-        </div>
-      )}
-
-      {validEntries.length === 0 ? (
-        <div className="kb-empty kb-empty-inline">
-          <div className="kb-empty-title">{t('workshop.knowledgeFriendlyEmptyTitle')}</div>
-          <p className="kb-empty-hint">{t('workshop.knowledgeFriendlyEmptyHint')}</p>
-          {writable && (
-            <div className="kb-empty-actions">
-              <button type="button" className="btn btn-primary btn-sm" onClick={handleAdd}>
-                <Icon name="plus" size={12} /> {t('workshop.knowledgeAddEntry')}
+      <div className="character-book-entry-editor is-flush" ref={scrollRef}>
+        {invalidEntryCount > 0 && (
+          <div className="kb-notice kb-notice-warning">
+            <span>{t('workshop.knowledgeInvalidEntries', { n: invalidEntryCount })}</span>
+            {onSwitchToPro && (
+              <button type="button" className="btn btn-sm btn-ghost" onClick={onSwitchToPro}>
+                {t('workshop.knowledgeSwitchToPro')}
               </button>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="kb-entry-list">
-          {validEntries.map(({ entry, index }, ordinal) => (
-            <EntryRow
-              key={`${revision}-${index}`}
-              index={index}
-              entry={entry}
-              ordinal={ordinal + 1}
-              expanded={expanded.has(index)}
-              writable={writable}
-              scrollRef={scrollRef}
-              onToggle={toggleEntry}
-              onPatch={handlePatch}
-              onDelete={requestDelete}
-            />
-          ))}
-        </div>
-      )}
+            )}
+          </div>
+        )}
 
-      {pendingDelete && (
-        <DeleteConfirmDialog
-          title={t('workshop.knowledgeDeleteEntry')}
-          itemName={pendingDelete.title}
-          onCancel={() => setPendingDelete(null)}
-          onConfirm={() => handleDelete(pendingDelete.index)}
-        />
-      )}
-    </div>
+        {validEntries.length === 0 ? (
+          <div className="kb-empty kb-empty-inline">
+            <div className="kb-empty-title">{t('workshop.knowledgeFriendlyEmptyTitle')}</div>
+            <p className="kb-empty-hint">{t('workshop.knowledgeFriendlyEmptyHint')}</p>
+            {writable && (
+              <div className="kb-empty-actions">
+                <button type="button" className="btn btn-primary btn-sm" onClick={handleAdd}>
+                  <Icon name="plus" size={12} /> {t('workshop.knowledgeAddEntry')}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="kb-entry-list">
+            {validEntries.map(({ entry, index }, ordinal) => (
+              <EntryRow
+                key={`${revision}-${index}`}
+                index={index}
+                entry={entry}
+                ordinal={ordinal + 1}
+                expanded={expanded.has(index)}
+                writable={writable}
+                scrollRef={scrollRef}
+                onToggle={toggleEntry}
+                onPatch={handlePatch}
+                onDelete={requestDelete}
+              />
+            ))}
+          </div>
+        )}
+
+        {pendingDelete && (
+          <DeleteConfirmDialog
+            title={t('workshop.knowledgeDeleteEntry')}
+            itemName={pendingDelete.title}
+            showOverlay={false}
+            onCancel={() => setPendingDelete(null)}
+            onConfirm={() => handleDelete(pendingDelete.index)}
+          />
+        )}
+      </div>
+    </>
   );
 }
 
