@@ -1174,7 +1174,8 @@
 /* 与模型服务供应商卡片的删除按钮保持同一尺寸。 */
 .char-card .cactions .btn,
 .skill-actions .btn,
-.tool-item-actions .btn {
+.tool-item-actions .btn,
+.kb-entry-delete {
   min-height: 25px;
 }
 
