@@ -3,6 +3,42 @@
 > 本文件由 `scripts/changelog.mjs` 从 `changelog/v*.md` 生成，请勿手动编辑。
 > 版本对比链接见文末；源文件位于仓库 `changelog/` 目录。
 
+## [1.1.3] - 2026-12-27
+
+### 中文
+
+#### 改进
+
+- 会话顶部的操作按钮在宽屏下也会按可用空间自动收起，为标题留出更多空间
+- 新手引导会先把目标滚动到可视区域再聚焦，在移动端避开顶栏与安全区，并在动画结束后同步刷新高亮
+- 角色、世界书、Skill 与工具卡片的底部操作按钮统一为紧凑尺寸，知识库条目的删除按钮也与卡片操作按钮对齐
+
+#### 修复
+
+- 修复带工具调用的消息完成后正文被折叠的问题：正文现在同时保留在独立气泡和执行轨迹中
+- 修复消息气泡的操作栏会跟随整轮生成状态显隐的问题，现在仅跟随该条消息自身的生成状态
+
+#### 内部
+
+- 为执行消息的独立气泡分组逻辑补充自动化测试
+
+### English
+
+#### Changed
+
+- Session header actions now collapse automatically on wide screens too when space is tight, leaving more room for the title
+- The setup guide now scrolls its target into view before focusing it, avoids the mobile top bar and safe area, and refreshes the highlight after animations finish
+- Character, world book, Skill, and tool card footer buttons now share a compact size, and knowledge entry delete buttons align with the other card actions
+
+#### Fixed
+
+- Fixed tool-call message body text being folded away after completion; the text now stays visible in both its own bubble and the execution trace
+- Fixed message action rows showing or hiding based on the whole turn's streaming state; each bubble now follows only its own message's streaming state
+
+#### Internal
+
+- Added automated tests for the bubble grouping logic of execution messages
+
 ## [1.1.2] - 2026-12-27
 
 ### 中文
@@ -1525,6 +1561,7 @@
 - Vite + React + Zustand + Dexie stack with browser-side local persistence
 
 <!-- 链接定义 -->
+[1.1.3]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Rannichan/Tavern-Harness/compare/v1.0.1...v1.1.0
