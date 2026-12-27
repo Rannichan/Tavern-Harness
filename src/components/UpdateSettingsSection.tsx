@@ -16,7 +16,6 @@ import { Icon } from './shared';
 
 type UpdateUiState =
   | { kind: 'idle' }
-  | { kind: 'checking' }
   | { kind: 'latest'; info: UpdateCheckResult }
   | { kind: 'available'; info: UpdateCheckResult }
   | {
@@ -25,7 +24,7 @@ type UpdateUiState =
       phase: UpdaterProgress['phase'] | 'waiting';
       percent?: number;
     }
-  | { kind: 'error'; message: string; info?: UpdateCheckResult };
+  | { kind: 'error'; message: string; info: UpdateCheckResult };
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -36,25 +35,32 @@ function errorCode(error: unknown): string | undefined {
 }
 
 /**
- * 设置 → 通用 → 应用更新。
+ * 设置 → 关于 → 应用更新。
  *
- * 进入设置时自动检查一次；自动检查失败保持安静，仍可手动重试。
+ * 进入设置时自动检查一次；自动检查失败保持安静。手动检查失败用 toast 提示。
  */
 export const UpdateSettingsSection = () => {
   const t = useT();
   const addToast = useStore((state) => state.addToast);
   const [state, setState] = useState<UpdateUiState>({ kind: 'idle' });
+  const [checking, setChecking] = useState(false);
   const autoCheckStarted = useRef(false);
+  const checkInFlight = useRef(false);
 
   const runCheck = useCallback(async (silent = false) => {
-    setState({ kind: 'checking' });
+    if (checkInFlight.current) return;
+    checkInFlight.current = true;
+    setChecking(true);
     try {
       const info = await checkForUpdates();
       setState(info.hasUpdate ? { kind: 'available', info } : { kind: 'latest', info });
     } catch (error) {
-      setState(silent ? { kind: 'idle' } : { kind: 'error', message: errorMessage(error) });
+      if (!silent) addToast(t('settings.updateFailed', { message: errorMessage(error) }), 'error');
+    } finally {
+      checkInFlight.current = false;
+      setChecking(false);
     }
-  }, []);
+  }, [addToast, t]);
 
   useEffect(() => {
     if (autoCheckStarted.current) return;
@@ -82,7 +88,7 @@ export const UpdateSettingsSection = () => {
   };
 
   const install = async () => {
-    if (state.kind !== 'available') return;
+    if (checking || state.kind !== 'available') return;
     const info = state.info;
     if (info.installMethod === 'desktop') {
       setState({ kind: 'installing', info, phase: 'downloading', percent: 0 });
@@ -111,7 +117,7 @@ export const UpdateSettingsSection = () => {
     }
   };
 
-  const busy = state.kind === 'checking'
+  const busy = checking
     || (state.kind === 'installing' && state.phase !== 'waiting');
   const info = state.kind === 'available' || state.kind === 'installing' || state.kind === 'latest' || state.kind === 'error'
     ? state.info
@@ -139,13 +145,12 @@ export const UpdateSettingsSection = () => {
         <button
           type="button"
           className="btn settings-update-check"
-          disabled={busy}
-          onClick={() => void runCheck()}
+          aria-busy={checking}
+          aria-disabled={busy}
+          onClick={() => { if (!busy) void runCheck(); }}
         >
-          {state.kind === 'checking'
-            ? <span className="spinner" style={{ width: 12, height: 12 }} />
-            : <Icon name="refresh" size={14} />}
-          {state.kind === 'checking' ? t('settings.updateChecking') : t('settings.updateCheck')}
+          <Icon name="refresh" size={14} />
+          {t('settings.updateCheck')}
         </button>
       </div>
 
@@ -162,7 +167,7 @@ export const UpdateSettingsSection = () => {
         <div className="update-result" data-tone="error" role="alert">
           <div className="update-result-title">
             <Icon name="x" size={14} />
-            {t(state.info ? 'settings.updateInstallFailed' : 'settings.updateFailed', { message: state.message })}
+            {t('settings.updateInstallFailed', { message: state.message })}
           </div>
         </div>
       )}
@@ -190,7 +195,7 @@ export const UpdateSettingsSection = () => {
               <p className="update-result-desc">{t('settings.updateDesktopHint')}</p>
               {state.kind === 'available' && (
                 <div className="update-actions">
-                  <button type="button" className="btn btn-primary" onClick={() => void install()}>
+                  <button type="button" className="btn btn-primary" aria-disabled={busy} onClick={() => { if (!busy) void install(); }}>
                     <Icon name="upload" size={14} /> {t('settings.updateInstall')}
                   </button>
                 </div>
@@ -217,7 +222,7 @@ export const UpdateSettingsSection = () => {
               {state.kind === 'available' && (
                 <div className="update-actions">
                   {isAndroidNative ? (
-                    <button type="button" className="btn btn-primary" onClick={() => void install()}>
+                    <button type="button" className="btn btn-primary" aria-disabled={busy} onClick={() => { if (!busy) void install(); }}>
                       <Icon name="upload" size={14} /> {t('settings.updateInstall')}
                     </button>
                   ) : (

@@ -2888,7 +2888,7 @@
   box-shadow: var(--shadow-lg);
 }
 
-/* ---------- 应用更新（设置 → 通用） ---------- */
+/* ---------- 应用更新（设置 → 关于） ---------- */
 .settings-update-section {
   gap: 14px;
 }
@@ -2906,6 +2906,12 @@
 .settings-update-check {
   flex-shrink: 0;
   margin-top: 2px;
+}
+.settings-update-check[aria-busy='true'] svg {
+  animation: spin 0.7s linear infinite;
+}
+.settings-update-section .btn[aria-disabled='true'] {
+  cursor: progress;
 }
 .update-result {
   display: flex;

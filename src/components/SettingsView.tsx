@@ -20,7 +20,7 @@ const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
 // 设置视图（模型服务 / 超参数 / 主题）
 // ============================================================
 
-type SettingsTab = 'api' | 'model' | 'general';
+type SettingsTab = 'api' | 'model' | 'general' | 'about';
 
 export const SettingsView = memo(function SettingsView() {
   const settings = useStore((s) => s.settings);
@@ -133,6 +133,9 @@ export const SettingsView = memo(function SettingsView() {
           </button>
           <button type="button" role="tab" aria-selected={tab === 'general'} className={`nav-chip ${tab === 'general' ? 'active' : ''}`} onClick={() => setTab('general')}>
             {t('settings.tabGeneral')}
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'about'} className={`nav-chip ${tab === 'about' ? 'active' : ''}`} onClick={() => setTab('about')}>
+            {t('settings.tabAbout')}
             {hasUnseenVersion && <span className="unseen-dot" title={t('changelog.unseen')} />}
           </button>
         </div>
@@ -346,42 +349,45 @@ export const SettingsView = memo(function SettingsView() {
             </label>
           </div>
 
+        </div>
+
+        <div className="settings-tab-panel" data-active={tab === 'about' ? 'true' : 'false'} role="tabpanel">
+          <div className="set-section settings-about-section">
+            <div>
+              <h3>{t('settings.aboutTitle')}</h3>
+              <p className="settings-reset-desc">{t('settings.aboutDesc', { version: APP_VERSION })}</p>
+              <p className="settings-reset-desc">
+                {t('settings.licenseDesc')}{' '}
+                <a href="https://github.com/Rannichan/Tavern-Harness/blob/main/LICENSE" target="_blank" rel="noreferrer">
+                  {t('settings.licenseAgpl')}
+                </a>
+              </p>
+            </div>
+            <div className="settings-about-actions">
+              <button
+                className="btn settings-about-button"
+                onClick={() => setShowVersionHistory(true)}
+              >
+                <Icon name="book" size={14} /> {t('settings.viewChangelog')}
+                {hasUnseenVersion && <span className="unseen-dot" title={t('changelog.unseen')} />}
+              </button>
+              <button className="btn settings-about-button" onClick={() => requestWelcomeReplay()}>
+                <Icon name="star" size={14} /> {t('settings.welcomeReplayBtn')}
+              </button>
+            </div>
+          </div>
+
           <UpdateSettingsSection />
 
-        <div className="set-section settings-about-section">
-          <div>
-            <h3>{t('settings.aboutTitle')}</h3>
-            <p className="settings-reset-desc">{t('settings.aboutDesc', { version: APP_VERSION })}</p>
-            <p className="settings-reset-desc">
-              {t('settings.licenseDesc')}{' '}
-              <a href="https://github.com/Rannichan/Tavern-Harness/blob/main/LICENSE" target="_blank" rel="noreferrer">
-                {t('settings.licenseAgpl')}
-              </a>
-            </p>
-          </div>
-          <div className="settings-about-actions">
-            <button
-              className="btn settings-about-button"
-              onClick={() => setShowVersionHistory(true)}
-            >
-              <Icon name="book" size={14} /> {t('settings.viewChangelog')}
-              {hasUnseenVersion && <span className="unseen-dot" title={t('changelog.unseen')} />}
-            </button>
-            <button className="btn settings-about-button" onClick={() => requestWelcomeReplay()}>
-              <Icon name="star" size={14} /> {t('settings.welcomeReplayBtn')}
+          <div className="set-section settings-reset-section">
+            <div>
+              <h3>{t('settings.resetTitle')}</h3>
+              <p className="settings-reset-desc">{t('settings.resetDesc')}</p>
+            </div>
+            <button className="btn btn-danger settings-reset-button" onClick={() => setShowResetConfirm(true)}>
+              <Icon name="refresh" size={14} /> {t('settings.resetBtn')}
             </button>
           </div>
-        </div>
-
-        <div className="set-section settings-reset-section">
-          <div>
-            <h3>{t('settings.resetTitle')}</h3>
-            <p className="settings-reset-desc">{t('settings.resetDesc')}</p>
-          </div>
-          <button className="btn btn-danger settings-reset-button" onClick={() => setShowResetConfirm(true)}>
-            <Icon name="refresh" size={14} /> {t('settings.resetBtn')}
-          </button>
-        </div>
         </div>
       </div>
 

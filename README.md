@@ -63,7 +63,7 @@ To update it:
 npm update -g tavern-harness
 ```
 
-You can also check for updates in **Settings → General → App updates** after launch. The desktop and Android apps can download and install updates from inside the app; npm / browser installs show the matching update command.
+You can also check for updates in **Settings → About → App updates** after launch. The desktop and Android apps can download and install updates from inside the app; npm / browser installs show the matching update command.
 
 To uninstall it:
 
