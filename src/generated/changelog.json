@@ -1,7 +1,73 @@
 {
-  "latest": "1.1.3",
+  "latest": "1.1.4",
   "repo": "https://github.com/Rannichan/Tavern-Harness",
   "entries": [
+    {
+      "version": "1.1.4",
+      "date": "2026-12-27",
+      "breaking": false,
+      "compare": "v1.1.3...v1.1.4",
+      "groups": {
+        "zh-CN": [
+          {
+            "kind": "added",
+            "items": [
+              "设置新增「现代蓝调」配色：以中性黑白灰为底，仅用苹果蓝作为强调色，支持浅色与深色模式",
+              "设置新增「氛围特效」，可独立于主题配色开启全屏飘雪（默认关闭），并遵循系统的减少动态效果设置",
+              "设置新增会话气泡正文字体，可选黑体（默认）、宋体、楷体或仿宋"
+            ]
+          },
+          {
+            "kind": "changed",
+            "items": [
+              "知识库条目编辑模式把说明与操作按钮移出条目卡片，新增条目会插到最前并保留原有展开状态；滚动条不再压住条目卡片，高级选项切换也不再高亮",
+              "知识库删除条目的确认弹窗不再重复叠加遮罩，说明文字也更精简"
+            ]
+          },
+          {
+            "kind": "fixed",
+            "items": [
+              "应用更新中的下载与安装按钮改用向下箭头的下载图标，不再显示上传图标"
+            ]
+          },
+          {
+            "kind": "internal",
+            "items": [
+              "补充主题配色、氛围特效与会话气泡字体偏好的自动化测试"
+            ]
+          }
+        ],
+        "en": [
+          {
+            "kind": "added",
+            "items": [
+              "Added a Modern Blue palette in Settings: a neutral black, white, and gray base with Apple blue as the only accent, in both light and dark modes",
+              "Added an Atmosphere effect setting that enables full-screen snowfall independently of the selected palette (off by default) and respects the system's reduced-motion setting",
+              "Added chat bubble font choices in Settings: Heiti (default), Songti, Kaiti, and Fangsong"
+            ]
+          },
+          {
+            "kind": "changed",
+            "items": [
+              "In the knowledge entry editor, the description and action buttons now sit outside the entry cards; new entries are inserted at the top with existing expanded states preserved, the scrollbar no longer overlaps the cards, and the advanced-options toggle no longer highlights",
+              "The knowledge entry delete confirmation no longer adds a second dimming overlay and its description text is more concise"
+            ]
+          },
+          {
+            "kind": "fixed",
+            "items": [
+              "The download and install buttons for app updates now use a downward-arrow download icon instead of an upload icon"
+            ]
+          },
+          {
+            "kind": "internal",
+            "items": [
+              "Added automated tests for theme palettes, atmosphere effects, and chat bubble font preferences"
+            ]
+          }
+        ]
+      }
+    },
     {
       "version": "1.1.3",
       "date": "2026-12-27",

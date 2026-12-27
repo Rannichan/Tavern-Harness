@@ -3,6 +3,50 @@
 > 本文件由 `scripts/changelog.mjs` 从 `changelog/v*.md` 生成，请勿手动编辑。
 > 版本对比链接见文末；源文件位于仓库 `changelog/` 目录。
 
+## [1.1.4] - 2026-12-27
+
+### 中文
+
+#### 新增
+
+- 设置新增「现代蓝调」配色：以中性黑白灰为底，仅用苹果蓝作为强调色，支持浅色与深色模式
+- 设置新增「氛围特效」，可独立于主题配色开启全屏飘雪（默认关闭），并遵循系统的减少动态效果设置
+- 设置新增会话气泡正文字体，可选黑体（默认）、宋体、楷体或仿宋
+
+#### 改进
+
+- 知识库条目编辑模式把说明与操作按钮移出条目卡片，新增条目会插到最前并保留原有展开状态；滚动条不再压住条目卡片，高级选项切换也不再高亮
+- 知识库删除条目的确认弹窗不再重复叠加遮罩，说明文字也更精简
+
+#### 修复
+
+- 应用更新中的下载与安装按钮改用向下箭头的下载图标，不再显示上传图标
+
+#### 内部
+
+- 补充主题配色、氛围特效与会话气泡字体偏好的自动化测试
+
+### English
+
+#### Added
+
+- Added a Modern Blue palette in Settings: a neutral black, white, and gray base with Apple blue as the only accent, in both light and dark modes
+- Added an Atmosphere effect setting that enables full-screen snowfall independently of the selected palette (off by default) and respects the system's reduced-motion setting
+- Added chat bubble font choices in Settings: Heiti (default), Songti, Kaiti, and Fangsong
+
+#### Changed
+
+- In the knowledge entry editor, the description and action buttons now sit outside the entry cards; new entries are inserted at the top with existing expanded states preserved, the scrollbar no longer overlaps the cards, and the advanced-options toggle no longer highlights
+- The knowledge entry delete confirmation no longer adds a second dimming overlay and its description text is more concise
+
+#### Fixed
+
+- The download and install buttons for app updates now use a downward-arrow download icon instead of an upload icon
+
+#### Internal
+
+- Added automated tests for theme palettes, atmosphere effects, and chat bubble font preferences
+
 ## [1.1.3] - 2026-12-27
 
 ### 中文
@@ -1561,6 +1605,7 @@
 - Vite + React + Zustand + Dexie stack with browser-side local persistence
 
 <!-- 链接定义 -->
+[1.1.4]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.0...v1.1.1
