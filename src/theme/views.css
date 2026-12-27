@@ -1171,6 +1171,12 @@
 .list-item.sortable-tool .tool-item-actions {
   margin-left: auto;
 }
+/* 与模型服务供应商卡片的删除按钮保持同一尺寸。 */
+.char-card .cactions .btn,
+.skill-actions .btn,
+.tool-item-actions .btn {
+  min-height: 25px;
+}
 
 /* ---------- 工具详情弹窗 ---------- */
 .tool-detail-tag {

@@ -106,22 +106,46 @@ function getVisibleTarget(attribute: GuideTargetAttribute, step: string) {
     .find((candidate) => candidate.getClientRects().length > 0) ?? null;
 }
 
+/** 滚动到位后再聚焦目标；不可聚焦的元素临时补上 tabindex=-1。 */
+function focusGuideTarget(element: HTMLElement) {
+  if (!element.hasAttribute('tabindex') && element.tabIndex < 0) element.setAttribute('tabindex', '-1');
+  element.focus({ preventScroll: true });
+  return document.activeElement === element;
+}
+
+function focusVisibleTarget(attribute: GuideTargetAttribute, step: string) {
+  const target = getVisibleTarget(attribute, step);
+  if (!target || target.hasAttribute('disabled')) return;
+  target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  focusGuideTarget(target);
+}
+
 function clickVisibleTarget(attribute: GuideTargetAttribute, step: string) {
   const target = getVisibleTarget(attribute, step);
   if (!target || target.hasAttribute('disabled')) return;
+  target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   target.click();
-  target.focus();
+  focusGuideTarget(target);
 }
 
-function useGuideInteractionGuard(attribute: GuideTargetAttribute, step: string | null, interactive: boolean) {
+function useGuideInteractionGuard(
+  attribute: GuideTargetAttribute,
+  step: string | null,
+  interactive: boolean,
+  allowTargetFocus = false,
+) {
   useLayoutEffect(() => {
     if (!step) return;
     const previousFocus = document.activeElement;
-    const focusCard = () => document.querySelector<HTMLElement>('.opening-guide-card button:not(:disabled)')?.focus();
+    const focusCard = () => document.querySelector<HTMLElement>('.opening-guide-card button:not(:disabled)')?.focus({ preventScroll: true });
+    const isTarget = (node: EventTarget | null) => node instanceof Element
+      && Boolean(getVisibleTarget(attribute, step)?.contains(node));
     const allowed = (node: EventTarget | null) => node instanceof Element && (
       Boolean(node.closest('.opening-guide-card'))
-      || (interactive && Boolean(getVisibleTarget(attribute, step)?.contains(node)))
+      || (interactive && isTarget(node))
     );
+    // 引导仅允许聚焦当前步骤目标，但点击 / 输入仍只对交互步骤放行。
+    const allowedFocus = (node: EventTarget | null) => allowed(node) || (allowTargetFocus && isTarget(node));
     const blockOutsideTarget = (event: Event) => {
       if (allowed(event.target)) return false;
       event.preventDefault();
@@ -152,7 +176,7 @@ function useGuideInteractionGuard(attribute: GuideTargetAttribute, step: string 
       }
     };
     const onFocus = (event: FocusEvent) => {
-      if (!allowed(event.target)) {
+      if (!allowedFocus(event.target)) {
         event.stopImmediatePropagation();
         focusCard();
         if (document.activeElement === event.target && event.target instanceof HTMLElement) event.target.blur();
@@ -169,9 +193,9 @@ function useGuideInteractionGuard(attribute: GuideTargetAttribute, step: string 
       window.removeEventListener('keydown', blockKeyboard, true);
       window.removeEventListener('keyup', blockOutsideTarget, true);
       window.removeEventListener('focusin', onFocus, true);
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
     };
-  }, [attribute, interactive, step]);
+  }, [allowTargetFocus, attribute, interactive, step]);
 }
 
 function getGuideHole(rect: DOMRect | null) {
@@ -218,10 +242,11 @@ export function OpeningGuide() {
   const t = useT();
   const [step, setStep] = useState<OpeningStep | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const focusedStep = useRef<OpeningStep | null>(null);
   const [savedProviderId, setSavedProviderId] = useState<number | null>(null);
   const question = t('opening.question');
   useMarkChapterCompletedOnClose('one', step);
-  useGuideInteractionGuard('data-opening-target', step, true);
+  useGuideInteractionGuard('data-opening-target', step, true, true);
   useBackHandler(step ? () => {
     setStep(null);
     return true;
@@ -290,7 +315,10 @@ export function OpeningGuide() {
   }, [step, question]);
 
   useLayoutEffect(() => {
-    if (!step) return;
+    if (!step) {
+      focusedStep.current = null;
+      return;
+    }
     let frame = 0;
     const update = () => {
       cancelAnimationFrame(frame);
@@ -300,6 +328,7 @@ export function OpeningGuide() {
         if (element) {
           element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
           setRect(element.getBoundingClientRect());
+          if (focusedStep.current !== step && focusGuideTarget(element)) focusedStep.current = step;
         } else {
           setRect(null);
         }
@@ -310,11 +339,13 @@ export function OpeningGuide() {
     observer.observe(document.body, { childList: true, subtree: true, attributes: true });
     window.addEventListener('resize', update);
     window.addEventListener('scroll', update, true);
+    window.addEventListener('animationend', update, true);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update, true);
+      window.removeEventListener('animationend', update, true);
     };
   }, [step]);
 
@@ -332,9 +363,7 @@ export function OpeningGuide() {
   function next() {
     if (!step) return;
     if (step === 'provider-name' || step === 'provider-base-url' || step === 'provider-api-key') {
-      const target = [...document.querySelectorAll<HTMLElement>(`[data-opening-target="${step}"]`)]
-        .find((candidate) => candidate.getClientRects().length > 0);
-      target?.focus();
+      focusVisibleTarget('data-opening-target', step);
       return;
     }
     clickVisibleTarget('data-opening-target', step);
@@ -377,9 +406,10 @@ export function ManualChapterThreeGuide() {
   const t = useT();
   const [step, setStep] = useState<ChapterThreeStep | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const focusedStep = useRef<ChapterThreeStep | null>(null);
   const interactive = step === 'workshop' || step === 'tools-tab';
   useMarkChapterCompletedOnClose('three', step);
-  useGuideInteractionGuard('data-manual-three-target', step, interactive);
+  useGuideInteractionGuard('data-manual-three-target', step, interactive, true);
   useBackHandler(step ? () => {
     setStep(null);
     return true;
@@ -404,7 +434,10 @@ export function ManualChapterThreeGuide() {
   }, [interactive, step]);
 
   useLayoutEffect(() => {
-    if (!step) return;
+    if (!step) {
+      focusedStep.current = null;
+      return;
+    }
     let frame = 0;
     const update = () => {
       cancelAnimationFrame(frame);
@@ -421,6 +454,7 @@ export function ManualChapterThreeGuide() {
             }
           }
           setRect(element.getBoundingClientRect());
+          if (focusedStep.current !== step && focusGuideTarget(element)) focusedStep.current = step;
         } else {
           setRect(null);
         }
@@ -431,11 +465,13 @@ export function ManualChapterThreeGuide() {
     observer.observe(document.body, { childList: true, subtree: true, attributes: true });
     window.addEventListener('resize', update);
     window.addEventListener('scroll', update, true);
+    window.addEventListener('animationend', update, true);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update, true);
+      window.removeEventListener('animationend', update, true);
     };
   }, [step]);
 
@@ -509,8 +545,9 @@ export function ManualChapterFourGuide() {
   const t = useT();
   const [step, setStep] = useState<ChapterFourStep | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const focusedStep = useRef<ChapterFourStep | null>(null);
   useMarkChapterCompletedOnClose('four', step);
-  useGuideInteractionGuard('data-manual-four-target', step, step !== 'guidance');
+  useGuideInteractionGuard('data-manual-four-target', step, step !== 'guidance', true);
   useBackHandler(step ? () => {
     setStep(null);
     return true;
@@ -596,7 +633,10 @@ export function ManualChapterFourGuide() {
   }, [step]);
 
   useLayoutEffect(() => {
-    if (!step) return;
+    if (!step) {
+      focusedStep.current = null;
+      return;
+    }
     let frame = 0;
     const update = () => {
       cancelAnimationFrame(frame);
@@ -606,6 +646,7 @@ export function ManualChapterFourGuide() {
         if (element) {
           element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
           setRect(element.getBoundingClientRect());
+          if (focusedStep.current !== step && focusGuideTarget(element)) focusedStep.current = step;
         } else {
           setRect(null);
         }
@@ -617,12 +658,14 @@ export function ManualChapterFourGuide() {
     window.addEventListener('resize', update);
     window.addEventListener('scroll', update, true);
     window.addEventListener('transitionend', update, true);
+    window.addEventListener('animationend', update, true);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('transitionend', update, true);
+      window.removeEventListener('animationend', update, true);
     };
   }, [step]);
 
@@ -678,10 +721,11 @@ export function ManualChapterTwoGuide() {
   const t = useT();
   const [step, setStep] = useState<ChapterTwoStep | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const focusedStep = useRef<ChapterTwoStep | null>(null);
   const infoNext = step ? CHAPTER_TWO_INFO_NEXT[step] : undefined;
   const introductionOnly = step !== null && Object.hasOwn(CHAPTER_TWO_INFO_NEXT, step);
   useMarkChapterCompletedOnClose('two', step);
-  useGuideInteractionGuard('data-manual-two-target', step, !introductionOnly);
+  useGuideInteractionGuard('data-manual-two-target', step, !introductionOnly, true);
   useBackHandler(step ? () => {
     setStep(null);
     return true;
@@ -707,7 +751,10 @@ export function ManualChapterTwoGuide() {
   }, [step]);
 
   useLayoutEffect(() => {
-    if (!step) return;
+    if (!step) {
+      focusedStep.current = null;
+      return;
+    }
     let frame = 0;
     const update = () => {
       cancelAnimationFrame(frame);
@@ -717,6 +764,7 @@ export function ManualChapterTwoGuide() {
         if (element) {
           element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
           setRect(element.getBoundingClientRect());
+          if (focusedStep.current !== step && focusGuideTarget(element)) focusedStep.current = step;
         } else {
           setRect(null);
         }
@@ -727,11 +775,13 @@ export function ManualChapterTwoGuide() {
     observer.observe(document.body, { childList: true, subtree: true, attributes: true });
     window.addEventListener('resize', update);
     window.addEventListener('scroll', update, true);
+    window.addEventListener('animationend', update, true);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update, true);
+      window.removeEventListener('animationend', update, true);
     };
   }, [step]);
 

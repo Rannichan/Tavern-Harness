@@ -212,6 +212,18 @@ body {
   outline-offset: 2px;
 }
 
+/* 引导目标：窄屏滚动时避开移动端顶栏与安全区，目标完整露出后再聚焦。 */
+@media (max-width: 680px) {
+  [data-opening-target],
+  [data-manual-two-target],
+  [data-manual-three-target],
+  [data-manual-four-target] {
+    scroll-margin-top: calc(var(--mobile-topbar-h) + env(safe-area-inset-top) + 12px);
+    scroll-margin-bottom: 12px;
+    scroll-margin-inline: 12px;
+  }
+}
+
 /* ---------- 文字语义工具类 ---------- */
 .typo-body {
   font-family: var(--typography-body-font);
