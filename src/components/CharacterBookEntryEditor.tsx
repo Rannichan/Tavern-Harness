@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Icon } from './shared';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import { useT } from '../core/i18n';
@@ -37,6 +37,11 @@ interface CharacterBookEntryEditorProps {
   onSwitchToPro?: () => void;
 }
 
+/** 首屏同步渲染的条目数；其余条目在接近视口时再挂载。 */
+const INITIAL_VISIBLE_ENTRIES = 6;
+/** 条目卡片提前挂载的缓冲距离（px）。 */
+const ENTRY_HYDRATION_MARGIN = '600px 0px';
+
 /**
  * 知识库「普通模式」：把 Character Book 的 entries 逐条解析成卡片，
  * 支持修改标题 / 关键词 / 内容 / 常驻，以及单独启用或停用任意条目。
@@ -56,6 +61,8 @@ export default function CharacterBookEntryEditor({
   // 删除条目后递增，强制重建卡片（清掉关键词 / 数字输入框的本地草稿）
   const [revision, setRevision] = useState(0);
   const [pendingDelete, setPendingDelete] = useState<{ index: number; title: string } | null>(null);
+  // 虚拟化的条目列表以这个元素作为滚动视口
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const entries = parsed.status === 'ok' ? parsed.entries : [];
   const validEntries = useMemo(() => entries
@@ -69,10 +76,6 @@ export default function CharacterBookEntryEditor({
     });
   }, [entries]);
 
-  const apply = (next: string | null) => {
-    if (next != null) onChange?.(next);
-  };
-
   const handleAdd = () => {
     if (!writable) return;
     const next = appendCharacterBookEntry(value);
@@ -82,10 +85,11 @@ export default function CharacterBookEntryEditor({
     setExpanded((previous) => new Set(previous).add(newIndex));
   };
 
-  const handlePatch = (index: number, patch: CharacterBookRecord) => {
+  const handlePatch = useCallback((index: number, patch: CharacterBookRecord) => {
     if (!writable) return;
-    apply(patchCharacterBookEntry(value, index, patch));
-  };
+    const next = patchCharacterBookEntry(value, index, patch);
+    if (next != null) onChange?.(next);
+  }, [writable, value, onChange]);
 
   const handleDelete = (index: number) => {
     if (!writable) return;
@@ -98,17 +102,27 @@ export default function CharacterBookEntryEditor({
 
   const handleBulkEnabled = (enabled: boolean) => {
     if (!writable) return;
-    apply(setCharacterBookEntriesEnabled(value, enabled));
+    const next = setCharacterBookEntriesEnabled(value, enabled);
+    if (next != null) onChange?.(next);
   };
 
-  const toggleEntry = (index: number) => {
+  const toggleEntry = useCallback((index: number) => {
     setExpanded((previous) => {
       const next = new Set(previous);
       if (next.has(index)) next.delete(index);
       else next.add(index);
       return next;
     });
-  };
+  }, []);
+
+  const requestDelete = useCallback((index: number, ordinal: number) => {
+    const entry = entries[index];
+    if (!isCharacterBookRecord(entry)) return;
+    setPendingDelete({
+      index,
+      title: characterBookEntryTitle(entry, t('workshop.knowledgeEntryFallbackTitle', { n: ordinal })),
+    });
+  }, [entries, t]);
 
   if (parsed.status === 'empty') {
     return (
@@ -169,7 +183,7 @@ export default function CharacterBookEntryEditor({
   const invalidEntryCount = entries.length - validEntries.length;
 
   return (
-    <div className="character-book-entry-editor">
+    <div className="character-book-entry-editor" ref={scrollRef}>
       <div className="kb-toolbar">
         <div className="kb-toolbar-info">
           <span className="kb-count">{t('workshop.wbKnowledgeMeta', { enabled: stats.enabled, total: stats.total })}</span>
@@ -220,18 +234,17 @@ export default function CharacterBookEntryEditor({
       ) : (
         <div className="kb-entry-list">
           {validEntries.map(({ entry, index }, ordinal) => (
-            <EntryCard
+            <EntryRow
               key={`${revision}-${index}`}
+              index={index}
               entry={entry}
               ordinal={ordinal + 1}
               expanded={expanded.has(index)}
               writable={writable}
-              onToggle={() => toggleEntry(index)}
-              onPatch={(patch) => handlePatch(index, patch)}
-              onDelete={() => setPendingDelete({
-                index,
-                title: characterBookEntryTitle(entry, t('workshop.knowledgeEntryFallbackTitle', { n: ordinal + 1 })),
-              })}
+              scrollRef={scrollRef}
+              onToggle={toggleEntry}
+              onPatch={handlePatch}
+              onDelete={requestDelete}
             />
           ))}
         </div>
@@ -249,7 +262,73 @@ export default function CharacterBookEntryEditor({
   );
 }
 
-function EntryCard({
+/**
+ * 先渲染占位块，条目滚到视口附近后再挂载真正的卡片。
+ * 大知识库首次打开 / 首次切到知识库标签时，避免一次创建几百张卡片造成卡顿。
+ */
+const EntryRow = memo(function EntryRow({
+  index,
+  entry,
+  ordinal,
+  expanded,
+  writable,
+  scrollRef,
+  onToggle,
+  onPatch,
+  onDelete,
+}: {
+  index: number;
+  entry: CharacterBookRecord;
+  ordinal: number;
+  expanded: boolean;
+  writable: boolean;
+  scrollRef: RefObject<HTMLDivElement>;
+  onToggle: (index: number) => void;
+  onPatch: (index: number, patch: CharacterBookRecord) => void;
+  onDelete: (index: number, ordinal: number) => void;
+}) {
+  const [shown, setShown] = useState(index < INITIAL_VISIBLE_ENTRIES);
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (shown) return;
+    const row = rowRef.current;
+    if (!row) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setShown(true);
+      return;
+    }
+    const observer = new IntersectionObserver((observed) => {
+      if (!observed.some((item) => item.isIntersecting)) return;
+      setShown(true);
+      observer.disconnect();
+    }, { root: scrollRef.current, rootMargin: ENTRY_HYDRATION_MARGIN });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [shown, scrollRef]);
+
+  return (
+    <div ref={rowRef} className="kb-entry-row" data-entry-index={index}>
+      {shown ? (
+        <EntryCard
+          index={index}
+          entry={entry}
+          ordinal={ordinal}
+          expanded={expanded}
+          writable={writable}
+          onToggle={onToggle}
+          onPatch={onPatch}
+          onDelete={onDelete}
+        />
+      ) : (
+        <div className="kb-entry-placeholder" aria-hidden="true" />
+      )}
+    </div>
+  );
+});
+
+const EntryCard = memo(function EntryCard({
+  index,
   entry,
   ordinal,
   expanded,
@@ -258,13 +337,14 @@ function EntryCard({
   onPatch,
   onDelete,
 }: {
+  index: number;
   entry: CharacterBookRecord;
   ordinal: number;
   expanded: boolean;
   writable: boolean;
-  onToggle: () => void;
-  onPatch: (patch: CharacterBookRecord) => void;
-  onDelete: () => void;
+  onToggle: (index: number) => void;
+  onPatch: (index: number, patch: CharacterBookRecord) => void;
+  onDelete: (index: number, ordinal: number) => void;
 }) {
   const t = useT();
   const enabled = characterBookEntryEnabled(entry);
@@ -292,7 +372,7 @@ function EntryCard({
           className="kb-entry-toggle"
           aria-expanded={expanded}
           title={expanded ? t('workshop.knowledgeCollapseEntry') : t('workshop.knowledgeExpandEntry')}
-          onClick={onToggle}
+          onClick={() => onToggle(index)}
         >
           <span className="kb-entry-number">#{ordinal}</span>
           <span className="kb-entry-title">{title}</span>
@@ -311,7 +391,7 @@ function EntryCard({
               type="checkbox"
               checked={enabled}
               disabled={!writable}
-              onChange={(event) => onPatch({ enabled: event.target.checked })}
+              onChange={(event) => onPatch(index, { enabled: event.target.checked })}
               aria-label={`${enabled ? t('workshop.knowledgeDisableEntry') : t('workshop.knowledgeEnableEntry')}: ${title}`}
             />
             <span className="switch-slider" />
@@ -349,7 +429,7 @@ function EntryCard({
               value={titleValue}
               readOnly={!writable}
               placeholder={t('workshop.knowledgeEntryTitlePh')}
-              onChange={(event) => onPatch({ [titleField]: event.target.value })}
+              onChange={(event) => onPatch(index, { [titleField]: event.target.value })}
             />
           </div>
 
@@ -360,7 +440,7 @@ function EntryCard({
               readOnly={!writable}
               ariaLabel={t('workshop.knowledgeEntryKeywords')}
               placeholder={t('workshop.knowledgeEntryKeywordsPh')}
-              onCommit={(text) => onPatch({ [keywordField]: splitKeywordText(text) })}
+              onCommit={(text) => onPatch(index, { [keywordField]: splitKeywordText(text) })}
             />
             <div className="field-hint">{t('workshop.knowledgeEntryKeywordsHint')}</div>
           </div>
@@ -373,7 +453,7 @@ function EntryCard({
               value={content}
               readOnly={!writable}
               placeholder={t('workshop.knowledgeEntryContentPh')}
-              onChange={(event) => onPatch({ content: event.target.value })}
+              onChange={(event) => onPatch(index, { content: event.target.value })}
             />
           </div>
 
@@ -383,7 +463,7 @@ function EntryCard({
                 type="checkbox"
                 checked={constant}
                 disabled={!writable}
-                onChange={(event) => onPatch({ constant: event.target.checked })}
+                onChange={(event) => onPatch(index, { constant: event.target.checked })}
               />
               <span>{t('workshop.knowledgeEntryConstant')}</span>
             </label>
@@ -405,7 +485,7 @@ function EntryCard({
                   readOnly={!writable}
                   ariaLabel={t('workshop.knowledgeEntrySecondaryKeywords')}
                   placeholder={t('workshop.knowledgeEntrySecondaryKeywordsPh')}
-                  onCommit={(text) => onPatch({ [secondaryField]: splitKeywordText(text) })}
+                  onCommit={(text) => onPatch(index, { [secondaryField]: splitKeywordText(text) })}
                 />
               </div>
 
@@ -414,7 +494,7 @@ function EntryCard({
                   type="checkbox"
                   checked={selective}
                   disabled={!writable}
-                  onChange={(event) => onPatch({ selective: event.target.checked })}
+                  onChange={(event) => onPatch(index, { selective: event.target.checked })}
                 />
                 <span>{t('workshop.knowledgeEntrySelective')}</span>
               </label>
@@ -426,7 +506,7 @@ function EntryCard({
                   aria-label={t('workshop.knowledgeEntrySelectiveLogic')}
                   value={selectiveLogic}
                   disabled={!writable || !selective}
-                  onChange={(event) => onPatch({ [selectiveLogicField]: Number(event.target.value) })}
+                  onChange={(event) => onPatch(index, { [selectiveLogicField]: Number(event.target.value) })}
                 >
                   <option value={0}>{t('workshop.knowledgeLogicAny')}</option>
                   <option value={1}>{t('workshop.knowledgeLogicNotAll')}</option>
@@ -440,7 +520,7 @@ function EntryCard({
                   type="checkbox"
                   checked={caseSensitive}
                   disabled={!writable}
-                  onChange={(event) => onPatch({ case_sensitive: event.target.checked })}
+                  onChange={(event) => onPatch(index, { case_sensitive: event.target.checked })}
                 />
                 <span>{t('workshop.knowledgeEntryCaseSensitive')}</span>
               </label>
@@ -456,7 +536,7 @@ function EntryCard({
                     if (text.trim() === '') return;
                     const numeric = Number(text);
                     if (!Number.isFinite(numeric)) return;
-                    onPatch({ [orderField]: numeric });
+                    onPatch(index, { [orderField]: numeric });
                   }}
                 />
                 <div className="field-hint">{t('workshop.knowledgeEntryOrderHint')}</div>
@@ -475,7 +555,7 @@ function EntryCard({
             <button
               type="button"
               className="btn btn-sm btn-danger kb-entry-delete"
-              onClick={onDelete}
+              onClick={() => onDelete(index, ordinal)}
               title={t('workshop.knowledgeDeleteEntry')}
               aria-label={t('workshop.knowledgeDeleteEntry')}
             >
@@ -486,7 +566,7 @@ function EntryCard({
       </div>
     </article>
   );
-}
+});
 
 /**
  * 带本地草稿的输入框：用于关键词 / 数字这类「正在输入、还没来得及形成合法值」的字段。

@@ -267,12 +267,26 @@
   flex-direction: column;
   gap: 10px;
 }
+/* 条目容器：滚动到视口附近前只放占位块，避免一次性挂载几百张卡片。 */
+.kb-entry-row {
+  min-width: 0;
+}
+.kb-entry-placeholder {
+  min-height: 240px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+}
 .kb-entry-card {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 11px;
   background: var(--surface);
   transition: border-color 0.32s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  /* 大知识库有几百个条目时，只布局/绘制滚动可见的卡片，
+     切到知识库标签不用把整列条目一次算完。 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
 }
 .kb-entry-card:hover {
   position: relative;

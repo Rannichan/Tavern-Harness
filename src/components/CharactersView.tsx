@@ -890,6 +890,12 @@ function WorldBookForm({
   const [renderMarkdown, setRenderMarkdown] = useState(isBuiltin);
   // 知识库默认使用条目化的普通模式；开启后才是原始 JSON 编辑。
   const [knowledgeProMode, setKnowledgeProMode] = useState(false);
+  // 知识库标签打开过就保持挂载（切走时仅隐藏）：再次切回不必重建整列条目卡片。
+  const [knowledgeVisited, setKnowledgeVisited] = useState(tab === 'knowledge');
+  const changeTab = (next: 'worldbook' | 'knowledge') => {
+    if (next === 'knowledge') setKnowledgeVisited(true);
+    onTabChange(next);
+  };
   const knowledge = useMemo(() => characterBookEntryStats(characterBook), [characterBook]);
   const isEditing = 'id' in initial && initial.id != null;
 
@@ -905,10 +911,10 @@ function WorldBookForm({
           {isEditing ? t('workshop.editWbTitle') : t('workshop.newWbTitle')}
         </span>
         <div className="raw-tabs">
-          <button className={`raw-tab ${tab === 'worldbook' ? 'active' : ''}`} onClick={() => onTabChange('worldbook')}>
+          <button className={`raw-tab ${tab === 'worldbook' ? 'active' : ''}`} onClick={() => changeTab('worldbook')}>
             {t('workshop.worldBookTab')}
           </button>
-          <button className={`raw-tab ${tab === 'knowledge' ? 'active' : ''}`} onClick={() => onTabChange('knowledge')}>
+          <button className={`raw-tab ${tab === 'knowledge' ? 'active' : ''}`} onClick={() => changeTab('knowledge')}>
             {t('workshop.knowledgeTab')}
           </button>
         </div>
@@ -969,8 +975,11 @@ function WorldBookForm({
             )}
           </div>
         </>}
-        {tab === 'knowledge' && (
-          <div className="field prompt-field character-book-field">
+        {knowledgeVisited && (
+          <div
+            className="field prompt-field character-book-field"
+            style={tab === 'knowledge' ? undefined : { display: 'none' }}
+          >
             <label>{t('workshop.wbKnowledgeLabel')}</label>
             {knowledgeProMode && knowledge.total > 0 && !isBuiltin && (
               <div className="knowledge-bulk-actions">
