@@ -26,7 +26,7 @@ import { createTavernHarnessWorldBookFile, parseWorldBookFile } from '../core/si
 import { createTavernHarnessToolRecordFile, parseToolRecordFile } from '../core/toolArchive';
 import { saveJsonFile } from '../core/fileDownload';
 import { characterBookEntryStats } from '../core/characterBook';
-import { jsonErrorLine, setCharacterBookEntriesEnabled } from '../core/characterBookDocument';
+import { jsonErrorLine } from '../core/characterBookDocument';
 import { textPreview } from '../core/textPreview';
 import { AVATAR_STORAGE_SIZE, shrinkAvatarDataUrl } from '../core/avatarThumbnail';
 import { ALL_BUILTIN_TOOL_NAMES, SKILL_MANAGEMENT_TOOL_NAMES } from '../core/toolDefinitions';
@@ -896,14 +896,7 @@ function WorldBookForm({
     if (next === 'knowledge') setKnowledgeVisited(true);
     onTabChange(next);
   };
-  const knowledge = useMemo(() => characterBookEntryStats(characterBook), [characterBook]);
   const isEditing = 'id' in initial && initial.id != null;
-
-  /** 批量启用/停用知识库条目（SillyTavern 导入的条目可能默认停用）。 */
-  const setAllEntriesEnabled = (enabled: boolean) => {
-    const next = setCharacterBookEntriesEnabled(characterBook, enabled);
-    if (next != null) setCharacterBook(next);
-  };
   return (
     <>
       <div className="modal-head">
@@ -981,17 +974,6 @@ function WorldBookForm({
             style={tab === 'knowledge' ? undefined : { display: 'none' }}
           >
             <label>{t('workshop.wbKnowledgeLabel')}</label>
-            {knowledgeProMode && knowledge.total > 0 && !isBuiltin && (
-              <div className="knowledge-bulk-actions">
-                <span>{t('workshop.wbKnowledgeMeta', { enabled: knowledge.enabled, total: knowledge.total })}</span>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAllEntriesEnabled(true)}>
-                  {t('workshop.knowledgeEnableAll')}
-                </button>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAllEntriesEnabled(false)}>
-                  {t('workshop.knowledgeDisableAll')}
-                </button>
-              </div>
-            )}
             <Suspense fallback={<div className="character-book-editor-loading" />}>
               {knowledgeProMode ? (
                 <CharacterBookEditor

@@ -143,19 +143,6 @@
   min-height: 0;
   height: auto;
 }
-/* 知识库：条目启用统计与批量启停 */
-.knowledge-bulk-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: var(--font-size-body-sm);
-  color: var(--text-muted);
-}
-.knowledge-bulk-actions .btn {
-  padding: 2px 8px;
-  font-size: var(--font-size-sm);
-}
 /* ---------- 知识库：普通模式（条目卡片） ---------- */
 .character-book-entry-editor {
   flex: 1;
@@ -235,7 +222,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 2px;
+  margin-left: auto;
 }
 .kb-notice {
   display: flex;
