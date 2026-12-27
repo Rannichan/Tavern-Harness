@@ -363,6 +363,10 @@
 .execution-trace .tool-card-result-line {
   border: 0;
 }
+.execution-trace .tool-card {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
 .execution-trace-thinking {
   min-width: 0;
 }
@@ -442,25 +446,31 @@
 .tool-card.has-error {
   border-color: color-mix(in srgb, var(--danger) 24%, var(--border-soft));
 }
-.tool-card-head {
+.execution-trace-tool-title {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 11px;
+  padding: 0;
   border: none;
   background: none;
   color: var(--text-muted);
-  font-size: var(--font-size-body-sm);
-  font-weight: var(--font-weight-medium);
+  font-size: inherit;
+  font-weight: inherit;
   text-align: left;
   cursor: pointer;
 }
-.tool-card-head:hover {
-  color: var(--text-secondary);
-  background: color-mix(in srgb, var(--text) 3%, transparent);
+.execution-trace-tool-title > .execution-trace-section-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.tool-card.executing .tool-card-icon {
+.execution-trace-tool-title:hover > .execution-trace-section-title {
+  color: var(--text-secondary);
+}
+.tool-call.executing .tool-card-icon {
   color: var(--text-accent);
 }
 .tool-card-icon {
@@ -469,24 +479,13 @@
   display: inline-flex;
   align-items: center;
 }
-.tool-card-name {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--font-family-mono);
-  font-size: var(--font-size-body-sm);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.1px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .tool-args {
   margin: 0;
   padding: 8px 12px;
-  font-family: var(--font-family-mono);
+  font-family: inherit;
   font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.45;
+  font-weight: var(--font-weight-regular);
+  line-height: 1.6;
   color: var(--text-secondary);
   /* 与标题同一个底色：直接用卡片底，展开后不再出现一块深米色 */
   background: transparent;
@@ -514,9 +513,10 @@
   gap: 6px;
   padding: 5px 11px 6px;
   border-top: 1px solid color-mix(in srgb, var(--border-soft) 60%, transparent);
-  font-family: var(--font-family-mono);
+  font-family: inherit;
   font-size: var(--font-size-md);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
+  line-height: 1.6;
   color: var(--text-success);
   background: transparent;
   word-break: break-all;
@@ -537,9 +537,10 @@
   display: flex;
   align-items: flex-start;
   gap: 7px;
-  font-family: var(--font-family-mono);
+  font-family: inherit;
   font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-regular);
+  line-height: 1.6;
   color: var(--text-success);
   background: var(--success-soft);
   border: 1px solid color-mix(in srgb, var(--success) 25%, transparent);
@@ -549,11 +550,12 @@
   word-break: break-all;
 }
 /* 展开态工具结果：保留换行与缩进 */
-.tool-result .mono {
+.tool-result-text {
   white-space: pre-wrap;
+  min-width: 0;
 }
 /* 折叠态摘要行：强制单行省略 */
-.tool-card-result-line .mono {
+.tool-card-result-text {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1646,14 +1648,6 @@
 
   .bubble {
     padding: 10px 12px;
-  }
-
-  .tool-card-head,
-  .tool-card-name,
-  .tool-args,
-  .tool-card-result-line,
-  .tool-result {
-    font-weight: var(--font-weight-bold);
   }
 
   .composer {

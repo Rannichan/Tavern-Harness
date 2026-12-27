@@ -1179,9 +1179,10 @@ function ToolCallCard({
       return r.content;
     })
     .join('\n');
+  const statusClass = executing ? 'executing' : hasResult ? (isError ? 'has-error' : 'has-result') : '';
   return (
     <div
-      className={`tool-card ${executing ? 'executing' : ''} ${hasResult ? (isError ? 'has-error' : 'has-result') : ''}`}
+      className={`tool-call ${statusClass}`}
       {...longPressProps}
       onPointerDown={(event) => {
         longPressProps.onPointerDown(event);
@@ -1204,31 +1205,38 @@ function ToolCallCard({
         event.stopPropagation();
       }}
     >
-      <button className="tool-card-head" onClick={() => setOpen(!open)}>
+      <button
+        className="execution-trace-tool-title"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+      >
         {!hasResult && (
           <span className="tool-card-icon">
             {executing ? <span className="spinner" style={{ width: 12, height: 12 }} /> : '🔧'}
           </span>
         )}
-        <span className="tool-card-name">{t('chat.toolCall', { name: tc.name })}</span>
-        <span className="collp-arrow" style={{ transform: open ? 'rotate(180deg)' : undefined }}>▾</span>
+        <span className="execution-trace-section-title">{t('chat.toolCall', { name: tc.name })}</span>
       </button>
-      {/* 未展开时展示工具调用结果摘要行（单行折叠，便于扫读） */}
-      {hasResult && !open && (
-        <div className={`tool-card-result-line ${isError ? 'err' : ''}`}>
-          <Icon name={isError ? 'cancel' : 'check'} size={12} />
-          <span className="mono">{resultText.trim().split('\n').filter(Boolean).slice(0, 2).join(' · ') || resultText.replace(/\s+/g, ' ').slice(0, 160)}{resultText.length > 160 ? '…' : ''}</span>
-          {displayRef && <FileDisplayViewButton displayRef={displayRef} />}
-        </div>
-      )}
-      {open && (
-        <div className="tool-card-body">
-          <pre className="tool-args mono">{formattedArgs}</pre>
-          {hasResult && (
-            <div className={`tool-result ${isError ? 'err' : ''}`}>
-              <Icon name={isError ? 'cancel' : 'check'} size={13} />
-              <span className="mono">{resultText.length > 2000 ? resultText.slice(0, 2000) + '…' : resultText}</span>
+      {(hasResult || open) && (
+        <div className={`tool-card ${statusClass}`}>
+          {/* 未展开时展示工具调用结果摘要行（单行折叠，便于扫读） */}
+          {hasResult && !open && (
+            <div className={`tool-card-result-line ${isError ? 'err' : ''}`}>
+              <Icon name={isError ? 'cancel' : 'check'} size={12} />
+              <span className="tool-card-result-text">{resultText.trim().split('\n').filter(Boolean).slice(0, 2).join(' · ') || resultText.replace(/\s+/g, ' ').slice(0, 160)}{resultText.length > 160 ? '…' : ''}</span>
               {displayRef && <FileDisplayViewButton displayRef={displayRef} />}
+            </div>
+          )}
+          {open && (
+            <div className="tool-card-body">
+              <pre className="tool-args">{formattedArgs}</pre>
+              {hasResult && (
+                <div className={`tool-result ${isError ? 'err' : ''}`}>
+                  <Icon name={isError ? 'cancel' : 'check'} size={13} />
+                  <span className="tool-result-text">{resultText.length > 2000 ? resultText.slice(0, 2000) + '…' : resultText}</span>
+                  {displayRef && <FileDisplayViewButton displayRef={displayRef} />}
+                </div>
+              )}
             </div>
           )}
         </div>
