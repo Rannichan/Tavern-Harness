@@ -3,6 +3,19 @@ import type { ThemePaletteId } from '../types/models';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type { ThemePaletteId } from '../types/models';
 
+/** 可供设置页与持久化校验共用的配色方案顺序。 */
+export const THEME_PALETTES: readonly ThemePaletteId[] = [
+  'amber',
+  'jade',
+  'rose',
+  'indigo',
+  'modern',
+];
+
+export function isThemePaletteId(value: unknown): value is ThemePaletteId {
+  return typeof value === 'string' && (THEME_PALETTES as readonly string[]).includes(value);
+}
+
 interface ThemePalette {
   primary: string;
   primaryLight: string;
@@ -47,6 +60,14 @@ const PALETTES: Record<ThemePaletteId, ThemePalette> = {
     gradientFrom: '#899CF0', gradientTo: '#B39DEB', glow: 'rgba(123,145,255,0.32)',
     lightBg: '#F0F1F8', lightBgDeep: '#DCDFF0', lightSurface: '#FDFDFF', lightSurface2: '#E7E9F5', lightSurface3: '#CDD1E5',
     darkBg: '#111522', darkBgDeep: '#090B13', darkSurface: '#191E2D', darkSurface2: '#22283B', darkSurface3: '#2D354D',
+  },
+  // 现代：纯中性黑白灰底，仅保留苹果蓝作为唯一的设计强调色。
+  // 浅色使用 #0066CC（苹果官网链接蓝，白底对比度 > 5:1），深色使用 #2997FF。
+  modern: {
+    primary: '#2997FF', primaryLight: '#0066CC', primaryDim: '#64B5FF', accentSoft: 'rgba(41,151,255,0.16)',
+    gradientFrom: '#0066CC', gradientTo: '#64B5FF', glow: 'rgba(41,151,255,0.30)',
+    lightBg: '#F5F5F7', lightBgDeep: '#E8E8ED', lightSurface: '#FFFFFF', lightSurface2: '#F2F2F4', lightSurface3: '#E3E3E8',
+    darkBg: '#000000', darkBgDeep: '#000000', darkSurface: '#1C1C1E', darkSurface2: '#2C2C2E', darkSurface3: '#3A3A3C',
   },
 };
 
@@ -97,7 +118,7 @@ function cachedThemeMode(): ThemeMode | null {
 function cachedThemePalette(): ThemePaletteId {
   try {
     const v = localStorage.getItem(THEME_PALETTE_CACHE_KEY);
-    return v === 'jade' || v === 'rose' || v === 'indigo' ? v : 'amber';
+    return isThemePaletteId(v) ? v : 'amber';
   } catch {
     return 'amber';
   }
@@ -108,17 +129,47 @@ export function applyTheme(mode: ThemeMode, palette: ThemePaletteId = 'amber'): 
   const p = PALETTES[palette];
   const root = document.documentElement;
   const is = (light: string, darkV: string) => (dark ? darkV : light);
-  const lightText = palette === 'amber' ? '#30251C' : palette === 'jade' ? '#26312D' : palette === 'rose' ? '#38262C' : '#252A3D';
-  const lightTextDim = palette === 'amber' ? '#66574A' : palette === 'jade' ? '#5B6661' : palette === 'rose' ? '#705761' : '#5B6178';
+  const isModern = palette === 'modern';
+  const lightText = palette === 'amber'
+    ? '#30251C'
+    : palette === 'jade'
+      ? '#26312D'
+      : palette === 'rose'
+        ? '#38262C'
+        : isModern ? '#1D1D1F' : '#252A3D';
+  const lightTextDim = palette === 'amber'
+    ? '#66574A'
+    : palette === 'jade'
+      ? '#5B6661'
+      : palette === 'rose'
+        ? '#705761'
+        : isModern ? '#6E6E73' : '#5B6178';
+  const darkText = isModern ? '#F5F5F7' : '#F1F0EC';
+  const darkTextDim = isModern ? '#A1A1A6' : '#AAA8A2';
+  const darkTextFaint = isModern ? '#7C7C82' : '#74736F';
+  const border = is(
+    isModern ? 'rgba(0,0,0,0.12)' : 'rgba(60,40,10,0.14)',
+    isModern ? 'rgba(255,255,255,0.12)' : 'rgba(255,214,160,0.13)',
+  );
+  const borderSoft = is(
+    isModern ? 'rgba(0,0,0,0.06)' : 'rgba(60,40,10,0.08)',
+    isModern ? 'rgba(255,255,255,0.07)' : 'rgba(255,214,160,0.07)',
+  );
   const bubbleUser = palette === 'jade'
     ? is('color-mix(in srgb, var(--primary) 10%, #D8DDDA)', 'color-mix(in srgb, var(--primary) 12%, #3A403D)')
-    : 'color-mix(in srgb, var(--primary) 20%, transparent)';
+    : isModern
+      ? is('color-mix(in srgb, var(--primary) 9%, #FFFFFF)', 'color-mix(in srgb, var(--primary) 15%, var(--surface))')
+      : 'color-mix(in srgb, var(--primary) 20%, transparent)';
   const bubbleNpc = palette === 'jade'
     ? is('#FFFFFF', '#202624')
-    : is('color-mix(in srgb, var(--primary) 4%, var(--surface))', 'color-mix(in srgb, var(--primary) 7%, var(--surface))');
+    : isModern
+      ? is('#FFFFFF', '#1C1C1E')
+      : is('color-mix(in srgb, var(--primary) 4%, var(--surface))', 'color-mix(in srgb, var(--primary) 7%, var(--surface))');
   const bubbleBorder = palette === 'jade'
     ? is('color-mix(in srgb, var(--primary) 10%, #B8C0BC)', 'color-mix(in srgb, var(--primary) 13%, #59615D)')
-    : is('color-mix(in srgb, var(--primary) 14%, var(--border))', 'color-mix(in srgb, var(--primary) 18%, var(--border))');
+    : isModern
+      ? is('rgba(0,0,0,0.10)', 'rgba(255,255,255,0.10)')
+      : is('color-mix(in srgb, var(--primary) 14%, var(--border))', 'color-mix(in srgb, var(--primary) 18%, var(--border))');
 
   root.dataset.theme = dark ? 'dark' : 'light';
   root.dataset.palette = palette;
@@ -130,7 +181,7 @@ export function applyTheme(mode: ThemeMode, palette: ThemePaletteId = 'amber'): 
   );
 
   const vars: Record<string, string> = {
-    // 主色：浅色模式用深色变体（羊皮纸底上对比足够），深色模式用烛光浅亮色
+    // 主色：浅色模式用加深变体保证对比，深色模式用提亮色。
     '--primary': is(p.primaryLight, p.primary),
     '--primary-dim': is(p.primaryLight, p.primaryDim),
     '--primary-soft': dark ? p.accentSoft : 'color-mix(in srgb, var(--primary) 12%, transparent)',
@@ -143,15 +194,14 @@ export function applyTheme(mode: ThemeMode, palette: ThemePaletteId = 'amber'): 
     '--surface': is(p.lightSurface, p.darkSurface),
     '--surface-2': is(p.lightSurface2, p.darkSurface2),
     '--surface-3': is(p.lightSurface3, p.darkSurface3),
-    '--border': is('rgba(60,40,10,0.14)', 'rgba(255,214,160,0.13)'),
-    '--border-soft': is('rgba(60,40,10,0.08)', 'rgba(255,214,160,0.07)'),
+    '--border': border,
+    '--border-soft': borderSoft,
 
-    '--text': is(lightText, '#F1F0EC'),
-    '--text-dim': is(lightTextDim, '#AAA8A2'),
-    '--text-faint': is(`color-mix(in srgb, ${lightTextDim} 76%, transparent)`, '#74736F'),
+    '--text': is(lightText, darkText),
+    '--text-dim': is(lightTextDim, darkTextDim),
+    '--text-faint': is(`color-mix(in srgb, ${lightTextDim} 76%, transparent)`, darkTextFaint),
 
-    // 翡翠配色中，普通消息使用白/灰中性色，绿色仅保留为强调色，
-    // 避免与成功状态的功能绿混淆。
+    // 翡翠与现代主题中，普通消息使用中性气泡，强调色只留给用户气泡与交互元素。
     '--bubble-user': bubbleUser,
     '--bubble-border-user': palette === 'jade'
       ? is('color-mix(in srgb, var(--primary) 18%, #A9B1AD)', 'color-mix(in srgb, var(--primary) 20%, #68706C)')
@@ -159,10 +209,12 @@ export function applyTheme(mode: ThemeMode, palette: ThemePaletteId = 'amber'): 
     '--bubble-npc': bubbleNpc,
     '--bubble-border': bubbleBorder,
 
-    // 思考过程：暖紫。借头像色板里的 #A98DB5，浅色模式下压深以保证
-    // 12.5px 小字可读，深色模式下提亮。紫色是唯一没被语义占用的色相
-    //（琥珀=用户 / 绿=成功 / 红=失败），和用户气泡区分度最大。
-    '--think': is('#7A5E8C', '#C6A9D6'),
+    // 思考过程：常规主题用暖紫（唯一没被语义占用的色相，和用户气泡区分度最大），
+    // 现代主题改为中性灰，保持单色底的克制。
+    '--think': is(
+      isModern ? '#5B5B60' : '#7A5E8C',
+      isModern ? '#98989D' : '#C6A9D6',
+    ),
 
     '--code-bg': is(
       'color-mix(in srgb, var(--primary) 5%, var(--surface-2))',
@@ -177,7 +229,10 @@ export function applyTheme(mode: ThemeMode, palette: ThemePaletteId = 'amber'): 
     '--code-number': 'color-mix(in srgb, var(--primary) 62%, var(--think))',
     '--code-type': 'color-mix(in srgb, var(--primary) 48%, var(--text))',
     '--tag-bg': is('color-mix(in srgb, var(--primary) 11%, transparent)', 'color-mix(in srgb, var(--primary) 13%, transparent)'),
-    '--tag-text': is('var(--primary)', 'color-mix(in srgb, var(--primary) 78%, #e8cfa0)'),
+    '--tag-text': is(
+      'var(--primary)',
+      isModern ? 'color-mix(in srgb, var(--primary) 82%, #FFFFFF)' : 'color-mix(in srgb, var(--primary) 78%, #e8cfa0)',
+    ),
 
     '--danger': is('#a3382c', '#ff9b8f'),
     '--danger-soft': is('rgba(163,56,44,0.09)', 'rgba(255,155,143,0.12)'),
@@ -186,9 +241,24 @@ export function applyTheme(mode: ThemeMode, palette: ThemePaletteId = 'amber'): 
     '--warn': is('#9a6416', '#ffc46b'),
     '--warn-soft': is('rgba(154,100,22,0.10)', 'rgba(255,196,107,0.12)'),
 
-    '--shadow': is('0 1px 2px rgba(60,40,10,0.05), 0 4px 16px rgba(60,40,10,0.10)', '0 2px 10px rgba(0,0,0,0.35), 0 8px 30px rgba(0,0,0,0.45)'),
-    '--shadow-lg': is('0 2px 4px rgba(60,40,10,0.06), 0 16px 44px rgba(60,40,10,0.16)', '0 8px 24px rgba(0,0,0,0.5), 0 24px 70px rgba(0,0,0,0.65)'),
-    '--shadow-shell': is('0 1px 3px rgba(60,40,10,0.10), 0 3px 7px -2px rgba(60,40,10,0.14)', '0 1px 3px rgba(0,0,0,0.38), 0 3px 7px -2px rgba(0,0,0,0.48)'),
+    '--shadow': is(
+      isModern
+        ? '0 1px 2px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.08)'
+        : '0 1px 2px rgba(60,40,10,0.05), 0 4px 16px rgba(60,40,10,0.10)',
+      '0 2px 10px rgba(0,0,0,0.35), 0 8px 30px rgba(0,0,0,0.45)',
+    ),
+    '--shadow-lg': is(
+      isModern
+        ? '0 2px 4px rgba(0,0,0,0.05), 0 16px 44px rgba(0,0,0,0.14)'
+        : '0 2px 4px rgba(60,40,10,0.06), 0 16px 44px rgba(60,40,10,0.16)',
+      '0 8px 24px rgba(0,0,0,0.5), 0 24px 70px rgba(0,0,0,0.65)',
+    ),
+    '--shadow-shell': is(
+      isModern
+        ? '0 1px 3px rgba(0,0,0,0.08), 0 3px 7px -2px rgba(0,0,0,0.12)'
+        : '0 1px 3px rgba(60,40,10,0.10), 0 3px 7px -2px rgba(60,40,10,0.14)',
+      '0 1px 3px rgba(0,0,0,0.38), 0 3px 7px -2px rgba(0,0,0,0.48)',
+    ),
   };
 
   Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));

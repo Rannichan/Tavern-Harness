@@ -1,4 +1,12 @@
-import type { AppLanguage, ThemeModeId, ThemePaletteId } from '../types/models';
+import type {
+  AppLanguage,
+  AtmosphereEffectId,
+  ChatFontId,
+  ThemeModeId,
+  ThemePaletteId,
+} from '../types/models';
+import { isChatFontId } from '../theme/chatFont.ts';
+import { isThemePaletteId } from '../theme/theme.ts';
 
 const BROWSER_UI_PREFERENCES_KEY = 'th-browser-ui-preferences';
 
@@ -6,12 +14,16 @@ export interface BrowserUiPreferences {
   language: AppLanguage;
   themeMode: ThemeModeId;
   themePalette: ThemePaletteId;
+  atmosphereEffect: AtmosphereEffectId;
+  chatFont: ChatFontId;
 }
 
 export const DEFAULT_BROWSER_UI_PREFERENCES: BrowserUiPreferences = {
   language: null,
   themeMode: 'system',
   themePalette: 'amber',
+  atmosphereEffect: 'off',
+  chatFont: 'default',
 };
 
 export function hasBrowserUiPreferences(): boolean {
@@ -31,9 +43,9 @@ export function parseBrowserUiPreferences(value: string | null | undefined): Bro
     return {
       language: preferences.language === 'zh-CN' || preferences.language === 'zh-TW' || preferences.language === 'en' ? preferences.language : null,
       themeMode: preferences.themeMode === 'light' || preferences.themeMode === 'dark' || preferences.themeMode === 'system' ? preferences.themeMode : 'system',
-      themePalette: preferences.themePalette === 'jade' || preferences.themePalette === 'rose' || preferences.themePalette === 'indigo'
-        ? preferences.themePalette
-        : 'amber',
+      themePalette: isThemePaletteId(preferences.themePalette) ? preferences.themePalette : 'amber',
+      atmosphereEffect: preferences.atmosphereEffect === 'snow' ? 'snow' : 'off',
+      chatFont: isChatFontId(preferences.chatFont) ? preferences.chatFont : 'default',
     };
   } catch {
     return null;

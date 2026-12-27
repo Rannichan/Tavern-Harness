@@ -14,8 +14,19 @@
           const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
           const dark = mode === 'dark' || (mode !== 'light' && systemDark);
           const root = document.documentElement;
-          const background = dark ? '#20160E' : '#F7F0E4';
+          // 与 src/theme/theme.ts 的浅/深色底同步，只用于首帧避免换主题时闪回琥珀色。
+          const backgrounds = {
+            amber: { light: '#F7F0E4', dark: '#20160E' },
+            jade: { light: '#F2F4F3', dark: '#151918' },
+            rose: { light: '#F8EFF1', dark: '#201216' },
+            indigo: { light: '#F0F1F8', dark: '#111522' },
+            modern: { light: '#F5F5F7', dark: '#000000' },
+          };
+          const cachedPalette = localStorage.getItem('tav-theme-palette');
+          const palette = cachedPalette && Object.prototype.hasOwnProperty.call(backgrounds, cachedPalette) ? cachedPalette : 'amber';
+          const background = backgrounds[palette][dark ? 'dark' : 'light'];
           root.dataset.theme = dark ? 'dark' : 'light';
+          root.dataset.palette = palette;
           root.style.colorScheme = dark ? 'dark' : 'light';
           root.style.backgroundColor = background;
           root.style.setProperty('--bg', background);

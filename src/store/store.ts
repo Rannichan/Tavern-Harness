@@ -77,7 +77,8 @@ import {
 } from '../core/skills';
 import { CHARACTER_BOOK_TOOL, hasUsableCharacterBook, injectCharacterBookToolContext, mergeCharacterBooks } from '../core/characterBook';
 import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir, mountSkillWorkspace, unmountSkillWorkspaceEverywhere } from '../core/tools/generatedToolExecutor';
-import { applyTheme as applyThemeManual, cacheTheme, watchSystemTheme } from '../theme/theme';
+import { applyChatFont } from '../theme/chatFont';
+import { applyTheme as applyThemeManual, cacheTheme, isThemePaletteId, watchSystemTheme } from '../theme/theme';
 import { setLanguage, translate } from '../core/i18n';
 import { DEFAULT_BROWSER_UI_PREFERENCES, hasBrowserUiPreferences, parseBrowserUiPreferences, readBrowserUiPreferences, saveBrowserUiPreferences } from '../core/browserPreferences';
 import { SHARED_UI_STATE_KEYS, readSharedUiState, writeSharedUiState } from '../core/sharedUiState';
@@ -405,7 +406,7 @@ export const useStore = create<AppState>((set, get) => ({
         const legacyBrowserPreferences = hasBrowserUiPreferences() ? readBrowserUiPreferences() : null;
         const browserPreferences = sharedBrowserPreferences
           ?? legacyBrowserPreferences
-          ?? { ...DEFAULT_BROWSER_UI_PREFERENCES, language: serverSettings.language, themeMode: serverSettings.themeMode, themePalette: serverSettings.themePalette ?? 'amber' };
+          ?? { ...DEFAULT_BROWSER_UI_PREFERENCES, language: serverSettings.language, themeMode: serverSettings.themeMode, themePalette: isThemePaletteId(serverSettings.themePalette) ? serverSettings.themePalette : 'amber' };
         saveBrowserUiPreferences(browserPreferences);
         if (!readOnly && !sharedBrowserPreferences) {
           writeSharedUiState(SHARED_UI_STATE_KEYS.browserUiPreferences, JSON.stringify(browserPreferences));
@@ -445,6 +446,7 @@ export const useStore = create<AppState>((set, get) => ({
         coreLoaded = true;
         cacheTheme(settings.themeMode, settings.themePalette);
         applyThemeManual(settings.themeMode, settings.themePalette);
+        applyChatFont(settings.chatFont);
         // 跟随系统模式下，系统切换深浅色时自动重新应用主题
         watchSystemTheme(() => {
           const s = useStore.getState().settings;
@@ -488,17 +490,19 @@ export const useStore = create<AppState>((set, get) => ({
     if (!current) return;
     if (current.autoVoiceEnabled && partial.autoVoiceEnabled === false) stopVoicePlayback();
     const next = { ...current, ...partial };
-    const { language, themeMode, themePalette, ...sharedChanges } = partial;
-    if (language !== undefined || themeMode !== undefined || themePalette !== undefined) {
+    const { language, themeMode, themePalette, atmosphereEffect, chatFont, ...sharedChanges } = partial;
+    if (language !== undefined || themeMode !== undefined || themePalette !== undefined || atmosphereEffect !== undefined || chatFont !== undefined) {
       const browserPreferences = saveBrowserUiPreferences({
         language: language !== undefined ? language : current.language,
         themeMode: themeMode ?? current.themeMode,
         themePalette: themePalette ?? current.themePalette,
+        atmosphereEffect: atmosphereEffect ?? current.atmosphereEffect,
+        chatFont: chatFont ?? current.chatFont,
       });
       writeSharedUiState(SHARED_UI_STATE_KEYS.browserUiPreferences, JSON.stringify(browserPreferences));
     }
     if (Object.keys(sharedChanges).length > 0) {
-      await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'amber' });
+      await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'amber', atmosphereEffect: 'off', chatFont: 'default' });
     }
     set({ settings: next });
     const pending = get().pendingConfirmation;
@@ -517,6 +521,7 @@ export const useStore = create<AppState>((set, get) => ({
     }
     cacheTheme(next.themeMode, next.themePalette);
     applyThemeManual(next.themeMode, next.themePalette);
+    applyChatFont(next.chatFont);
   },
 
   resetTavern: async () => {
@@ -669,7 +674,7 @@ export const useStore = create<AppState>((set, get) => ({
     const provider = await db.providers.get(option.providerId);
     if (!provider || !isEnabledProviderModel(provider, option.modelId)) return;
     const next = { ...current, defaultModel: option.modelId, defaultProviderId: option.providerId };
-    await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'amber' });
+    await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'amber', atmosphereEffect: 'off', chatFont: 'default' });
     set({ settings: next });
   },
 

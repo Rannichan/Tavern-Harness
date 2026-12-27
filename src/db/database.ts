@@ -864,6 +864,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultProviderId: null,
   themeMode: 'system',
   themePalette: 'amber',
+  atmosphereEffect: 'off',
+  chatFont: 'default',
   language: null,
   ...DEFAULT_GENERATION_SETTINGS,
   seed: -1,
@@ -934,6 +936,12 @@ export async function initDatabase(): Promise<void> {
     }
     if (settings && settings.defaultImageModel === undefined) {
       await db.settings.update(1, { defaultImageModel: 'qwen-image-3.0-pro' });
+    }
+    if (settings && settings.atmosphereEffect === undefined) {
+      await db.settings.update(1, { atmosphereEffect: 'off' });
+    }
+    if (settings && settings.chatFont === undefined) {
+      await db.settings.update(1, { chatFont: 'default' });
     }
     if (settings && (settings.language !== null || settings.themeMode !== 'system')) {
       await db.settings.update(1, { language: null, themeMode: 'system' });

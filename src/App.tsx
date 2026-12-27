@@ -13,6 +13,7 @@ import { ConfirmationDialog } from './components/ConfirmationDialog';
 import { FileDisplayModal } from './components/FileDisplayModal';
 import { WorkspaceFileManagerModal } from './components/WorkspaceFileManagerModal';
 import { Toasts } from './components/Toasts';
+import { Snowfall } from './components/Snowfall';
 import { AchievementModal, showAchievementUnlock } from './components/AchievementModal';
 import { WelcomeGuide } from './components/WelcomeGuide';
 import { StarUnlockDialog } from './components/StarUnlockDialog';
@@ -183,9 +184,12 @@ export default function App() {
 
   if (initStatus === 'loading') {
     return (
-      <div className="startup-loading" role="status" aria-label={t('init.loading')} aria-busy="true">
-        <span className="spinner" aria-hidden="true" />
-      </div>
+      <>
+        <Snowfall />
+        <div className="startup-loading" role="status" aria-label={t('init.loading')} aria-busy="true">
+          <span className="spinner" aria-hidden="true" />
+        </div>
+      </>
     );
   }
 
@@ -193,6 +197,7 @@ export default function App() {
     return (
       <>
         <div className="tav-bg" />
+        <Snowfall />
         <div className="init-error" role="alertdialog" aria-modal="true" aria-labelledby="init-error-title">
           <div className="init-error-inner">
             <h1 id="init-error-title">{t('init.failed')}</h1>
@@ -211,6 +216,7 @@ export default function App() {
   return (
     <>
       <div className="tav-bg" />
+      <Snowfall />
       {readOnly && (
         <div
           role="dialog"

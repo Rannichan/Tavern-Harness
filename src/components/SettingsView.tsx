@@ -1,8 +1,9 @@
 import { lazy, memo, Suspense, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useStore } from '../store/store';
 import { db, DEFAULT_GENERATION_SETTINGS } from '../db/database';
-import { type ThemeMode, type ThemePaletteId } from '../theme/theme';
-import { type ApiProvider, type AppLanguage, type ImageProvider, type ImageProviderKind, type ReasoningEffort, type VoiceProvider, type VoiceProviderKind, type VoiceId, enabledModelIds, modelAliases } from '../types/models';
+import { CHAT_FONTS } from '../theme/chatFont';
+import { THEME_PALETTES, type ThemeMode } from '../theme/theme';
+import { type ApiProvider, type AppLanguage, type AtmosphereEffectId, type ChatFontId, type ImageProvider, type ImageProviderKind, type ReasoningEffort, type VoiceProvider, type VoiceProviderKind, type VoiceId, enabledModelIds, modelAliases } from '../types/models';
 import { VOICE_PROVIDER_OPTIONS, availableVoiceProviderKinds, previewVoice } from '../core/voice';
 import { Icon, Modal } from './shared';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
@@ -318,7 +319,7 @@ export const SettingsView = memo(function SettingsView() {
           <div className="set-section">
             <h3>{t('settings.theme')}</h3>
             <div className="theme-palette-grid" role="radiogroup" aria-label={t('settings.colorPalette')}>
-              {(['amber', 'jade', 'rose', 'indigo'] as ThemePaletteId[]).map((palette) => (
+              {THEME_PALETTES.map((palette) => (
                 <button
                   type="button"
                   role="radio"
@@ -346,6 +347,32 @@ export const SettingsView = memo(function SettingsView() {
                 <option value="light">{t('settings.light')}</option>
                 <option value="dark">{t('settings.dark')}</option>
               </select>
+            </label>
+            <label className="theme-mode-row">
+              <span>{t('settings.atmosphereEffect')}</span>
+              <select
+                className="select"
+                aria-label={t('settings.atmosphereEffect')}
+                value={settings.atmosphereEffect}
+                onChange={(e) => setSettings({ atmosphereEffect: e.target.value as AtmosphereEffectId })}
+              >
+                <option value="off">{t('settings.atmosphereEffect.off')}</option>
+                <option value="snow">{t('settings.atmosphereEffect.snow')}</option>
+              </select>
+            </label>
+            <label className="theme-mode-row">
+              <span>{t('settings.chatFont')}</span>
+              <select
+                className="select"
+                aria-label={t('settings.chatFont')}
+                value={settings.chatFont}
+                onChange={(e) => setSettings({ chatFont: e.target.value as ChatFontId })}
+              >
+                {CHAT_FONTS.map((font) => (
+                  <option key={font} value={font}>{t(`settings.chatFont.${font}`)}</option>
+                ))}
+              </select>
+              <span className="theme-mode-hint">{t('settings.chatFontHint')}</span>
             </label>
           </div>
 

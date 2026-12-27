@@ -323,6 +323,55 @@ body {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.03 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
+/* ---------- 氛围特效：全屏简洁飘雪，可搭配任意主题配色 ---------- */
+.snowfall {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  user-select: none;
+}
+.snowfall-flake {
+  position: absolute;
+  top: var(--snow-y);
+  left: var(--snow-x);
+  width: var(--snow-size);
+  height: var(--snow-size);
+  border-radius: 50%;
+  color: #fff;
+  opacity: var(--snow-opacity);
+  background:
+    radial-gradient(circle at center, currentColor 0 17%, transparent 19%),
+    linear-gradient(0deg, transparent 42%, currentColor 42%, currentColor 58%, transparent 58%),
+    linear-gradient(60deg, transparent 42%, currentColor 42%, currentColor 58%, transparent 58%),
+    linear-gradient(120deg, transparent 42%, currentColor 42%, currentColor 58%, transparent 58%);
+  filter: drop-shadow(0 0 1.5px rgba(18, 34, 45, 0.44));
+  animation: snowfall-fall var(--snow-duration) linear var(--snow-delay) infinite;
+  will-change: transform;
+}
+:root[data-theme='light'] .snowfall-flake {
+  opacity: calc(var(--snow-opacity) + 0.08);
+  filter: drop-shadow(0 0 1px rgba(18, 34, 45, 0.8)) drop-shadow(0 0 2px rgba(18, 34, 45, 0.32));
+}
+@keyframes snowfall-fall {
+  from {
+    transform: translate3d(0, -115vh, 0) rotate(0deg);
+  }
+  to {
+    transform: translate3d(var(--snow-drift), 115vh, 0) rotate(var(--snow-rotate));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snowfall-flake {
+    animation: none;
+    transform: none;
+    will-change: auto;
+  }
+}
+
 /* 原生滚动条完全隐藏：改用 autoHideScrollbars.ts 绘制的悬浮细条，
    既不占布局宽度，也能在静止后自动淡出。 */
 * {
@@ -1748,6 +1797,14 @@ body.resizing {
 .avatar-hue-3 { background: #6F9FB8; } /* 烛光湖蓝 */
 .avatar-hue-4 { background: #A98DB5; } /* 暖紫藤 */
 .avatar-hue-5 { background: #7BA89F; } /* 雾青 */
+
+/* 现代主题：首字母头像也收进灰阶与苹果蓝色系，避免破坏单色底。 */
+:root[data-palette='modern'] .avatar-hue-0 { background: #1D1D1F; }
+:root[data-palette='modern'] .avatar-hue-1 { background: #063E7D; }
+:root[data-palette='modern'] .avatar-hue-2 { background: #0066CC; }
+:root[data-palette='modern'] .avatar-hue-3 { background: #2997FF; }
+:root[data-palette='modern'] .avatar-hue-4 { background: #636366; }
+:root[data-palette='modern'] .avatar-hue-5 { background: #8E8E93; }
 
 /* ---------- 空状态 ---------- */
 .empty-state {
