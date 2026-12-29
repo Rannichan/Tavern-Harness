@@ -1229,6 +1229,7 @@
 .char-card .cactions .btn,
 .skill-actions .btn,
 .provider-actions .btn,
+.about-card-actions .btn,
 .tool-item-actions .btn,
 .kb-entry-delete {
   min-height: 25px;
