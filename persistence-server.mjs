@@ -246,6 +246,42 @@ export async function startPersistenceServer(options = {}) {
 `);
   const deleteStoredRawLog = database.prepare('DELETE FROM message_raw_logs WHERE message_key = ?');
   const clearStoredRawLogs = database.prepare('DELETE FROM message_raw_logs');
+  const clearLegacyRawLogFields = database.prepare(`
+  UPDATE app_records
+  SET value_json = json_remove(value_json, '$.rawRequestBody', '$.rawResponseBody', '$.rawLogAvailable')
+  WHERE collection = 'messages'
+    AND (
+      json_extract(value_json, '$.rawRequestBody') IS NOT NULL
+      OR json_extract(value_json, '$.rawResponseBody') IS NOT NULL
+      OR json_extract(value_json, '$.rawLogAvailable') = 1
+    )
+`);
+  const countStoredRawLogs = database.prepare(`
+  SELECT COUNT(*) AS n
+  FROM message_raw_logs
+  WHERE request_body IS NOT NULL OR response_body IS NOT NULL
+`);
+  const countLegacyRawLogs = database.prepare(`
+  SELECT COUNT(*) AS n
+  FROM app_records
+  WHERE collection = 'messages'
+    AND (json_extract(value_json, '$.rawRequestBody') IS NOT NULL OR json_extract(value_json, '$.rawResponseBody') IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM message_raw_logs WHERE message_key = record_key)
+`);
+  const sumStoredRawLogBlobBytes = database.prepare(`
+  SELECT COALESCE(SUM(COALESCE(LENGTH(request_body), 0) + COALESCE(LENGTH(response_body), 0)), 0) AS bytes
+  FROM message_raw_logs
+`);
+  const sumLegacyRawLogBytes = database.prepare(`
+  SELECT COALESCE(SUM(
+    COALESCE(LENGTH(CAST(json_extract(value_json, '$.rawRequestBody') AS BLOB)), 0)
+    + COALESCE(LENGTH(CAST(json_extract(value_json, '$.rawResponseBody') AS BLOB)), 0)
+  ), 0) AS bytes
+  FROM app_records
+  WHERE collection = 'messages'
+    AND (json_extract(value_json, '$.rawRequestBody') IS NOT NULL OR json_extract(value_json, '$.rawResponseBody') IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM message_raw_logs WHERE message_key = record_key)
+`);
 
   function extractMessageRawFields(value) {
     return {
@@ -478,6 +514,60 @@ export async function startPersistenceServer(options = {}) {
       }
     };
     rawLogMigrationTimer = setTimeout(run, 0);
+  }
+
+  function readStorageUsage() {
+    const pageSize = Number(database.prepare('PRAGMA page_size').get()?.page_size) || 0;
+    const pageCount = Number(database.prepare('PRAGMA page_count').get()?.page_count) || 0;
+    const freePageCount = Number(database.prepare('PRAGMA freelist_count').get()?.freelist_count) || 0;
+    const totalBytes = Math.max(0, pageCount - freePageCount) * pageSize;
+    const storedRawLogCount = Number(countStoredRawLogs.get()?.n) || 0;
+    const legacyRawLogCount = Number(countLegacyRawLogs.get()?.n) || 0;
+    let storedRawLogBytes = 0;
+    try {
+      const row = database.prepare("SELECT COALESCE(SUM(pgsize), 0) AS bytes FROM dbstat WHERE name = 'message_raw_logs'").get();
+      storedRawLogBytes = Number(row?.bytes) || 0;
+    } catch {
+      // 极少数 SQLite 构建未启用 dbstat；退回压缩后的日志正文大小。
+      storedRawLogBytes = Number(sumStoredRawLogBlobBytes.get()?.bytes) || 0;
+    }
+    const legacyRawLogBytes = Number(sumLegacyRawLogBytes.get()?.bytes) || 0;
+    const rawLogBytes = storedRawLogCount + legacyRawLogCount > 0
+      ? Math.min(totalBytes, (storedRawLogCount > 0 ? storedRawLogBytes : 0) + legacyRawLogBytes)
+      : 0;
+    return {
+      totalBytes,
+      rawLogBytes,
+      otherBytes: Math.max(0, totalBytes - rawLogBytes),
+      rawLogCount: storedRawLogCount + legacyRawLogCount,
+    };
+  }
+
+  function clearRawLogsAndReclaimSpace() {
+    const before = readStorageUsage();
+    if (before.rawLogCount === 0) {
+      return { clearedLogs: 0, freedBytes: 0, usage: before };
+    }
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      clearStoredRawLogs.run();
+      clearLegacyRawLogFields.run();
+      // 清掉旧版内联日志后停止迁移，否则后台迁移会把刚删除的日志重新写回压缩表。
+      saveRawLogMigrationState({ done: true, lastKey: '' });
+      database.exec('COMMIT');
+    } catch (error) {
+      database.exec('ROLLBACK');
+      throw error;
+    }
+    // VACUUM 才会把已释放的页面归还给文件系统；WAL 截断确保磁盘上的主库同步缩小。
+    database.exec('VACUUM');
+    database.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    const after = readStorageUsage();
+    return {
+      clearedLogs: before.rawLogCount,
+      freedBytes: Math.max(0, before.totalBytes - after.totalBytes),
+      usage: after,
+    };
   }
 
   function normalizeSkillRecord(record) {
@@ -925,6 +1015,15 @@ export async function startPersistenceServer(options = {}) {
         json(res, 200, { ok: true, lock: lockState(clientId), collections });
         return;
       }
+      if (pathname === '/storage/usage') {
+        json(res, 200, { ok: true, usage: readStorageUsage() });
+        return;
+      }
+      if (pathname === '/storage/clear-raw-logs') {
+        requireWriter(clientId);
+        json(res, 200, { ok: true, ...clearRawLogsAndReclaimSpace() });
+        return;
+      }
       if (pathname === '/image/generate') {
         const providerId = Number(body.providerId);
         const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
@@ -1111,12 +1210,13 @@ export async function startPersistenceServer(options = {}) {
         }
         // 兼容尚未完成后台迁移的旧数据：原文仍在 messages 行内。
         const record = getMessageRawLog.get(body.key);
+        const rawRequestBody = record?.raw_request_body ?? null;
+        const rawResponseBody = record?.raw_response_body ?? null;
         json(res, 200, {
           ok: true,
-          rawLog: record ? {
-            rawRequestBody: record.raw_request_body ?? null,
-            rawResponseBody: record.raw_response_body ?? null,
-          } : null,
+          rawLog: rawRequestBody != null || rawResponseBody != null
+            ? { rawRequestBody, rawResponseBody }
+            : null,
         });
         return;
       }

@@ -3053,6 +3053,106 @@
   margin-top: 10px;
   max-width: 100%;
 }
+.storage-usage-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-sm);
+}
+.storage-usage-summary strong {
+  color: var(--text-primary);
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-title-md);
+  font-variant-numeric: tabular-nums;
+}
+.storage-usage-bar {
+  display: flex;
+  height: 10px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.storage-usage-bar > span {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  transition: width 0.25s ease;
+}
+.storage-usage-raw {
+  background: var(--grad-from);
+}
+.storage-usage-other {
+  background: color-mix(in srgb, var(--primary) 26%, var(--surface-2));
+}
+.storage-usage-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-sm);
+}
+.storage-usage-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.storage-usage-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.storage-usage-dot.raw {
+  background: var(--primary);
+}
+.storage-usage-dot.other {
+  background: color-mix(in srgb, var(--primary) 26%, var(--surface-2));
+}
+.storage-usage-legend-count {
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+}
+.storage-usage-legend-value {
+  margin-left: auto;
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.storage-usage-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-sm);
+}
+.storage-usage-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--text-danger);
+  font-size: var(--font-size-body-sm);
+  line-height: 1.5;
+}
+.storage-usage-note {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
 .unseen-dot {
   /* 与品牌 Logo 上的未读光点同尺寸，所有未读提示视觉一致 */
   width: 9px;

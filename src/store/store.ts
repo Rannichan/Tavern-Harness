@@ -244,6 +244,8 @@ interface AppState {
   speakMessage: (text: string) => Promise<void>;
   refreshAchievements: () => Promise<void>;
   loadMessages: (sessionId: number) => Promise<void>;
+  /** 原始日志被清理后，同步当前内存中消息的可查看状态。 */
+  clearLoadedRawLogs: () => void;
   /** 重新加载当前活动会话的参与者（语言切换后刷新内置角色显示名） */
   refreshParticipants: () => Promise<void>;
 
@@ -714,6 +716,26 @@ export const useStore = create<AppState>((set, get) => ({
         contextCompressions: { ...s.contextCompressions, [sessionId]: compressions },
         participants: { ...s.participants, [sessionId]: participants },
       };
+    });
+  },
+
+  clearLoadedRawLogs: () => {
+    set((state) => {
+      let changed = false;
+      const messages: Record<number, ChatMessage[]> = {};
+      for (const [sessionId, list] of Object.entries(state.messages)) {
+        if (!list.some((message) => message.rawRequestBody || message.rawResponseBody || message.rawLogAvailable)) {
+          messages[Number(sessionId)] = list;
+          continue;
+        }
+        changed = true;
+        messages[Number(sessionId)] = list.map((message) => (
+          message.rawRequestBody || message.rawResponseBody || message.rawLogAvailable
+            ? { ...message, rawRequestBody: null, rawResponseBody: null, rawLogAvailable: false }
+            : message
+        ));
+      }
+      return changed ? { messages } : state;
     });
   },
 

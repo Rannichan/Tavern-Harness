@@ -14,6 +14,7 @@ import { IMAGE_MODELS, availableImageProviderKinds, imageProviderModels } from '
 import { VersionHistoryModal } from './VersionHistoryModal';
 import { requestWelcomeReplay } from '../core/welcome';
 import { UpdateSettingsSection } from './UpdateSettingsSection';
+import { StorageUsageCard } from './StorageUsageCard';
 
 const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
 
@@ -403,6 +404,8 @@ export const SettingsView = memo(function SettingsView() {
           </div>
 
           <UpdateSettingsSection />
+
+          {tab === 'about' && <StorageUsageCard />}
 
           <div className="list-item about-card settings-reset-section">
             <h3>{t('settings.resetTitle')}</h3>

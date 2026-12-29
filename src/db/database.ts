@@ -331,15 +331,18 @@ const PERSISTENCE_REQUEST_TIMEOUT_MS = 8_000;
 const PERSISTENCE_RETRY_DELAY_MS = 250;
 const DEFAULT_PERSISTENCE_ATTEMPTS = 2;
 const STARTUP_PERSISTENCE_ATTEMPTS = 4;
+const STORAGE_USAGE_TIMEOUT_MS = 30_000;
+const STORAGE_CLEANUP_TIMEOUT_MS = 5 * 60_000;
 
 export async function persistenceRequest<T>(
   path: string,
   body: Record<string, unknown> = {},
   maxAttempts = DEFAULT_PERSISTENCE_ATTEMPTS,
+  timeoutMs = PERSISTENCE_REQUEST_TIMEOUT_MS,
 ): Promise<T> {
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const controller = new AbortController();
-    const timeout = globalThis.setTimeout(() => controller.abort(), PERSISTENCE_REQUEST_TIMEOUT_MS);
+    const timeout = globalThis.setTimeout(() => controller.abort(), timeoutMs);
     let response: Response;
     try {
       response = await fetch(`/api-v3${path}`, {
@@ -417,6 +420,39 @@ type StartupSnapshot = {
     achievementUnlocks: Array<{ value: AchievementUnlock }>;
   };
 };
+
+export interface StorageUsage {
+  totalBytes: number;
+  rawLogBytes: number;
+  otherBytes: number;
+  rawLogCount: number;
+}
+
+export interface ClearRawLogsResult {
+  clearedLogs: number;
+  freedBytes: number;
+  usage: StorageUsage;
+}
+
+export async function getStorageUsage(): Promise<StorageUsage> {
+  const result = await persistenceRequest<{ usage: StorageUsage }>(
+    '/storage/usage',
+    {},
+    1,
+    STORAGE_USAGE_TIMEOUT_MS,
+  );
+  return result.usage;
+}
+
+export async function clearRawLogs(): Promise<ClearRawLogsResult> {
+  await requireWriteLock();
+  return persistenceRequest<ClearRawLogsResult>(
+    '/storage/clear-raw-logs',
+    {},
+    1,
+    STORAGE_CLEANUP_TIMEOUT_MS,
+  );
+}
 
 /** 一次请求取得首屏所需的轻量数据，避免逐表读取产生的串行 HTTP 往返。 */
 export async function loadStartupSnapshot(): Promise<StartupSnapshot> {
