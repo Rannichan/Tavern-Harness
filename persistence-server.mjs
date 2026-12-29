@@ -4,7 +4,7 @@
 
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
+import { brotliCompressSync, constants as zlibConstants, gunzipSync, gzipSync } from 'node:zlib';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -72,6 +72,26 @@ export async function startPersistenceServer(options = {}) {
     state_key TEXT PRIMARY KEY,
     value_json TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS message_raw_logs (
+    message_key TEXT PRIMARY KEY,
+    request_body BLOB,
+    response_body BLOB,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_messages_session_timestamp ON app_records (
+    collection,
+    json_extract(value_json, '$.sessionId'),
+    json_extract(value_json, '$.timestamp') DESC,
+    CAST(record_key AS INTEGER) DESC
+  ) WHERE collection = 'messages';
+  CREATE INDEX IF NOT EXISTS idx_context_compressions_session ON app_records (
+    collection,
+    json_extract(value_json, '$.sessionId')
+  ) WHERE collection = 'contextCompressions';
+  CREATE INDEX IF NOT EXISTS idx_participants_session ON app_records (
+    collection,
+    json_extract(value_json, '$.sessionId')
+  ) WHERE collection = 'participants';
 `);
 
   const getServiceState = database.prepare('SELECT value_json FROM service_state WHERE state_key = ?');
@@ -201,14 +221,96 @@ export async function startPersistenceServer(options = {}) {
     }
   }
 
+  const RAW_LOG_GZIP_LEVEL = 4;
+  function encodeRawLogText(value) {
+    if (typeof value !== 'string' || value.length === 0) return null;
+    return gzipSync(Buffer.from(value, 'utf8'), { level: RAW_LOG_GZIP_LEVEL });
+  }
+  function decodeRawLogText(value) {
+    if (value == null) return null;
+    try {
+      return gunzipSync(value).toString('utf8');
+    } catch {
+      return null;
+    }
+  }
+  const getStoredRawLog = database.prepare('SELECT request_body, response_body FROM message_raw_logs WHERE message_key = ?');
+  const hasStoredRawLog = database.prepare('SELECT 1 AS present FROM message_raw_logs WHERE message_key = ?');
+  const saveStoredRawLog = database.prepare(`
+  INSERT INTO message_raw_logs (message_key, request_body, response_body, updated_at)
+  VALUES (?, ?, ?, ?)
+  ON CONFLICT(message_key) DO UPDATE SET
+    request_body = COALESCE(excluded.request_body, message_raw_logs.request_body),
+    response_body = COALESCE(excluded.response_body, message_raw_logs.response_body),
+    updated_at = excluded.updated_at
+`);
+  const deleteStoredRawLog = database.prepare('DELETE FROM message_raw_logs WHERE message_key = ?');
+  const clearStoredRawLogs = database.prepare('DELETE FROM message_raw_logs');
+
+  function extractMessageRawFields(value) {
+    return {
+      rawRequestBody: typeof value?.rawRequestBody === 'string' && value.rawRequestBody.length > 0 ? value.rawRequestBody : null,
+      rawResponseBody: typeof value?.rawResponseBody === 'string' && value.rawResponseBody.length > 0 ? value.rawResponseBody : null,
+    };
+  }
+
+  /** 消息主表只保留可枚举字段；原始请求/响应放进独立的压缩表。 */
+  function stripMessageRawFields(value) {
+    delete value.rawLogAvailable;
+    value.rawRequestBody = null;
+    value.rawResponseBody = null;
+    return value;
+  }
+
+  function clientMessageValue(key, value) {
+    if (!value || typeof value !== 'object') return value;
+    const inlineAvailable = Boolean(value.rawRequestBody || value.rawResponseBody);
+    value.rawLogAvailable = inlineAvailable || Boolean(hasStoredRawLog.get(key));
+    value.rawRequestBody = null;
+    value.rawResponseBody = null;
+    return value;
+  }
+
   function saveRecord(collection, key, value) {
+    let recordValue = value;
+    if (collection === 'messages' && value && typeof value === 'object') {
+      const incomingRaw = extractMessageRawFields(value);
+      if (incomingRaw.rawRequestBody || incomingRaw.rawResponseBody) {
+        saveStoredRawLog.run(
+          key,
+          encodeRawLogText(incomingRaw.rawRequestBody),
+          encodeRawLogText(incomingRaw.rawResponseBody),
+          Date.now(),
+        );
+      } else {
+        // 兼容后台迁移完成前的旧行：读取接口只下发 raw 字段为 null 的消息，
+        // 后续编辑/流式更新不能把尚未迁走的原文覆盖丢。
+        const existing = getRecord.get('messages', key);
+        if (existing) {
+          try {
+            const legacyRaw = extractMessageRawFields(JSON.parse(existing.value_json));
+            if ((legacyRaw.rawRequestBody || legacyRaw.rawResponseBody) && !hasStoredRawLog.get(key)) {
+              saveStoredRawLog.run(
+                key,
+                encodeRawLogText(legacyRaw.rawRequestBody),
+                encodeRawLogText(legacyRaw.rawResponseBody),
+                Date.now(),
+              );
+            }
+          } catch {
+            /* malformed legacy row: the normal write below replaces it */
+          }
+        }
+      }
+      recordValue = stripMessageRawFields({ ...value });
+    }
     database.prepare(`
     INSERT INTO app_records (collection, record_key, value_json, updated_at)
     VALUES (?, ?, ?, ?)
     ON CONFLICT(collection, record_key) DO UPDATE SET
       value_json = excluded.value_json,
       updated_at = excluded.updated_at
-  `).run(collection, key, JSON.stringify(value), Date.now());
+  `).run(collection, key, JSON.stringify(recordValue), Date.now());
   }
 
   const getRecord = database.prepare('SELECT value_json, updated_at FROM app_records WHERE collection = ? AND record_key = ?');
@@ -219,12 +321,39 @@ export async function startPersistenceServer(options = {}) {
   FROM app_records
   WHERE collection = 'messages' AND record_key = ?
 `);
-  const listRecordsByJsonField = database.prepare(`
-  SELECT record_key, value_json, updated_at
-  FROM app_records
-  WHERE collection = ? AND json_extract(value_json, ?) = ?
-  ORDER BY record_key
-`);
+  const listByJsonFieldStatements = new Map();
+  function compareRecordKey(a, b) {
+    return a.record_key < b.record_key ? -1 : a.record_key > b.record_key ? 1 : 0;
+  }
+  /**
+   * JSON 字段路径必须写成字面量，SQLite 才能匹配表达式索引（见 schema 中的
+   * idx_messages_session_timestamp）。路径为绑定参数时会退化为扫描整个集合。
+   * 查询不再依赖 SQL 排序；取回后在 JS 中按 record_key 排序以保持原接口顺序。
+   */
+  const listRecordsByJsonField = {
+    all(collection, fieldOrPath, value) {
+      const field = String(fieldOrPath).replace(/^\$\./, '');
+      if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(field)) {
+        const error = new Error('Invalid record field');
+        error.status = 400;
+        throw error;
+      }
+      const cacheKey = `${collection}\u0000${field}`;
+      let statement = listByJsonFieldStatements.get(cacheKey);
+      if (!statement) {
+        statement = database.prepare(`
+        SELECT record_key, value_json, updated_at
+        FROM app_records
+        WHERE collection = ? AND json_extract(value_json, '$.${field}') = ?
+        `);
+        listByJsonFieldStatements.set(cacheKey, statement);
+      }
+      return statement.all(collection, value).sort(compareRecordKey);
+    },
+    get(collection, fieldOrPath, value) {
+      return this.all(collection, fieldOrPath, value)[0];
+    },
+  };
   const listStartupRecords = database.prepare(`
   SELECT collection, record_key, value_json, updated_at
   FROM app_records
@@ -246,6 +375,109 @@ export async function startPersistenceServer(options = {}) {
       database.exec('ROLLBACK');
       throw error;
     }
+  }
+
+  const RAW_LOG_MIGRATION_STATE_KEY = 'message_raw_log_migration_v1';
+  const RAW_LOG_MIGRATION_BATCH_SIZE = 25;
+  const listLegacyMessageBatch = database.prepare(`
+  SELECT record_key, value_json
+  FROM app_records
+  WHERE collection = 'messages' AND record_key > ?
+  ORDER BY record_key
+  LIMIT ?
+`);
+  const updateMessageValueJson = database.prepare(`
+  UPDATE app_records SET value_json = ?
+  WHERE collection = 'messages' AND record_key = ?
+`);
+  let rawLogMigrationTimer = null;
+  let rawLogMigrationStopped = false;
+
+  function readRawLogMigrationState() {
+    const row = getServiceState.get(RAW_LOG_MIGRATION_STATE_KEY);
+    if (!row) return { done: false, lastKey: '' };
+    try {
+      const state = JSON.parse(row.value_json);
+      return {
+        done: state?.done === true,
+        lastKey: typeof state?.lastKey === 'string' ? state.lastKey : '',
+      };
+    } catch {
+      return { done: false, lastKey: '' };
+    }
+  }
+
+  function saveRawLogMigrationState(state) {
+    saveServiceState.run(RAW_LOG_MIGRATION_STATE_KEY, JSON.stringify(state));
+  }
+
+  /** 把存量消息行里的 raw 日志搬到独立压缩表，并清空主表字段。分批在事件循环空闲时执行。 */
+  function migrateLegacyMessageRawLogBatch() {
+    const state = readRawLogMigrationState();
+    if (state.done) return { done: true, migrated: 0, scanned: 0 };
+    const rows = listLegacyMessageBatch.all(state.lastKey, RAW_LOG_MIGRATION_BATCH_SIZE);
+    if (rows.length === 0) {
+      saveRawLogMigrationState({ done: true, lastKey: '' });
+      return { done: true, migrated: 0, scanned: 0 };
+    }
+    let migrated = 0;
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      for (const row of rows) {
+        let value;
+        try {
+          value = JSON.parse(row.value_json);
+        } catch {
+          continue;
+        }
+        const legacyRaw = extractMessageRawFields(value);
+        if (!legacyRaw.rawRequestBody && !legacyRaw.rawResponseBody) continue;
+        if (!hasStoredRawLog.get(row.record_key)) {
+          saveStoredRawLog.run(
+            row.record_key,
+            encodeRawLogText(legacyRaw.rawRequestBody),
+            encodeRawLogText(legacyRaw.rawResponseBody),
+            Date.now(),
+          );
+        }
+        stripMessageRawFields(value);
+        updateMessageValueJson.run(JSON.stringify(value), row.record_key);
+        migrated++;
+      }
+      saveRawLogMigrationState({ done: false, lastKey: rows[rows.length - 1].record_key });
+      database.exec('COMMIT');
+    } catch (error) {
+      database.exec('ROLLBACK');
+      throw error;
+    }
+    return { done: false, migrated, scanned: rows.length };
+  }
+
+  function scheduleRawLogMigration() {
+    if (rawLogMigrationStopped || rawLogMigrationTimer != null) return;
+    const run = () => {
+      rawLogMigrationTimer = null;
+      if (rawLogMigrationStopped) return;
+      try {
+        const result = migrateLegacyMessageRawLogBatch();
+        if (result.done) {
+          console.log('[persistence-service] legacy raw log migration complete');
+          try {
+            database.exec('PRAGMA wal_checkpoint(PASSIVE)');
+          } catch {
+            /* 迁移已完成；checkpoint 失败不应影响服务继续运行 */
+          }
+          return;
+        }
+        rawLogMigrationTimer = setTimeout(run, 0);
+      } catch (error) {
+        console.error(
+          `[persistence-service] legacy raw log migration failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        rawLogMigrationTimer = setTimeout(run, 5_000);
+      }
+    };
+    rawLogMigrationTimer = setTimeout(run, 0);
   }
 
   function normalizeSkillRecord(record) {
@@ -868,6 +1100,16 @@ export async function startPersistenceServer(options = {}) {
           json(res, 400, { ok: false, message: 'A valid message key is required' });
           return;
         }
+        const stored = getStoredRawLog.get(body.key);
+        if (stored) {
+          const rawRequestBody = decodeRawLogText(stored.request_body);
+          const rawResponseBody = decodeRawLogText(stored.response_body);
+          if (rawRequestBody != null || rawResponseBody != null) {
+            json(res, 200, { ok: true, rawLog: { rawRequestBody, rawResponseBody } });
+            return;
+          }
+        }
+        // 兼容尚未完成后台迁移的旧数据：原文仍在 messages 行内。
         const record = getMessageRawLog.get(body.key);
         json(res, 200, {
           ok: true,
@@ -897,11 +1139,7 @@ export async function startPersistenceServer(options = {}) {
         const records = rows.map((row) => {
           const value = JSON.parse(row.value_json);
           // 原始请求与响应只在用户显式打开日志时按消息 id 获取，避免长会话重复传输大字段。
-          if (collection === 'messages') {
-            value.rawLogAvailable = Boolean(value.rawRequestBody || value.rawResponseBody);
-            value.rawRequestBody = null;
-            value.rawResponseBody = null;
-          }
+          if (collection === 'messages') clientMessageValue(row.record_key, value);
           return { key: row.record_key, value, updatedAt: row.updated_at };
         });
         json(res, 200, { ok: true, records });
@@ -913,9 +1151,11 @@ export async function startPersistenceServer(options = {}) {
           return;
         }
         const record = getRecord.get(collection, body.key);
+        const value = record ? JSON.parse(record.value_json) : null;
+        if (collection === 'messages' && value) clientMessageValue(body.key, value);
         json(res, 200, {
           ok: true,
-          record: record ? { key: body.key, value: JSON.parse(record.value_json), updatedAt: record.updated_at } : null,
+          record: record ? { key: body.key, value, updatedAt: record.updated_at } : null,
         });
         return;
       }
@@ -951,12 +1191,14 @@ export async function startPersistenceServer(options = {}) {
         }
         requireWriter(clientId);
         deleteRecord.run(collection, body.key);
+        if (collection === 'messages') deleteStoredRawLog.run(body.key);
         json(res, 200, { ok: true });
         return;
       }
       if (pathname === '/records/clear') {
         requireWriter(clientId);
         clearCollection.run(collection);
+        if (collection === 'messages') clearStoredRawLogs.run();
         json(res, 200, { ok: true });
         return;
       }
@@ -987,11 +1229,17 @@ export async function startPersistenceServer(options = {}) {
     const address = server.address();
     const actualPort = address && typeof address === 'object' ? address.port : PORT;
     console.log(`[persistence-service] listening on 127.0.0.1:${actualPort}; data: ${databasePath}`);
+    if (!readRawLogMigrationState().done) scheduleRawLogMigration();
 
     let closePromise = null;
     function shutdown() {
       if (closePromise) return closePromise;
       closePromise = (async () => {
+        rawLogMigrationStopped = true;
+        if (rawLogMigrationTimer != null) {
+          clearTimeout(rawLogMigrationTimer);
+          rawLogMigrationTimer = null;
+        }
         // 写锁只用于协调当前服务进程连接的浏览器；服务退出后原 clientId 不会再心跳，
         // 必须清除，否则下次启动（尤其随机端口桌面端）会永久落入只读模式。
         try {

@@ -687,9 +687,11 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   loadMessages: async (sessionId) => {
-    const messages = await db.messages.where('sessionId').equals(sessionId).sortBy('timestamp');
-    const compressions = await db.contextCompressions.where('sessionId').equals(sessionId).sortBy('createdAt');
-    const participants = await db.participants.where('sessionId').equals(sessionId).toArray();
+    const [messages, compressions, participants] = await Promise.all([
+      db.messages.where('sessionId').equals(sessionId).sortBy('timestamp'),
+      db.contextCompressions.where('sessionId').equals(sessionId).sortBy('createdAt'),
+      db.participants.where('sessionId').equals(sessionId).toArray(),
+    ]);
     set((s) => {
       // 流式过程中 publishDraft 已把最新内容写入内存与 DB；重新加载时以 DB 记录为基准、
       // 叠加内存中的流式字段（content / thinkingContent / toolCallsJson），避免文本回跳。
