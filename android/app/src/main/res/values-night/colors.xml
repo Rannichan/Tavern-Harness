@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 系统深色模式下的原生启动图背景。 -->
+    <color name="splash_background">#101418</color>
+</resources>

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { toProxyUrl } from '../src/core/proxy.ts';
 
@@ -39,6 +39,85 @@ test('Android permits cleartext only for the app-internal loopback service', () 
   assert.match(securityConfig, />127\.0\.0\.1<\/domain>/);
   assert.match(securityConfig, />localhost<\/domain>/);
   assert.doesNotMatch(securityConfig, /capacitor:cleartext/, 'cap sync must not rewrite the restricted policy');
+});
+
+test('Android cold start waits behind the native splash for the embedded service', () => {
+  const activity = read('android/app/src/main/java/com/rannichan/tavernharness/MainActivity.java');
+  assert.match(activity, /SplashScreen\.installSplashScreen\(this\)/);
+  assert.match(activity, /setKeepOnScreenCondition/);
+  assert.match(activity, /isLocalServiceReady\(\)/);
+  assert.match(activity, /webView\.stopLoading\(\)/);
+  assert.match(activity, /loadUrl\(APP_URL\)/);
+  assert.doesNotMatch(activity, /getErrorUrl\(\)/, 'startup must not navigate to the error page');
+
+  const styles = read('android/app/src/main/res/values/styles.xml');
+  assert.match(styles, /windowSplashScreenBackground/);
+  assert.match(styles, /windowSplashScreenAnimatedIcon/);
+  assert.match(styles, /postSplashScreenTheme/);
+  assert.doesNotMatch(styles, /@drawable\/splash\b/, 'the launch theme must not use the static full-screen image');
+
+  const light = read('android/app/src/main/res/values/colors.xml');
+  const dark = read('android/app/src/main/res/values-night/colors.xml');
+  const background = (xml) => xml.match(/name="splash_background">([^<]+)</)?.[1];
+  assert.equal(background(light), '#FFFFFF');
+  assert.equal(background(dark), '#101418');
+  assert.notEqual(background(light), background(dark), 'the splash background must follow the system night mode');
+});
+
+test('Android splash uses a dedicated high-resolution logo for every density', () => {
+  const styles = read('android/app/src/main/res/values/styles.xml');
+  assert.match(styles, /windowSplashScreenAnimatedIcon">@drawable\/splash_logo</);
+  for (const [density, size] of [
+    ['mdpi', 288],
+    ['hdpi', 432],
+    ['xhdpi', 576],
+    ['xxhdpi', 864],
+    ['xxxhdpi', 1152],
+  ]) {
+    const path = `android/app/src/main/res/drawable-${density}/splash_logo.png`;
+    assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `${path} must exist`);
+    const png = readFileSync(new URL(`../${path}`, import.meta.url));
+    assert.equal(png.readUInt32BE(16), size, `${path} width`);
+    assert.equal(png.readUInt32BE(20), size, `${path} height`);
+  }
+  assert.ok(
+    readFileSync(new URL('../android/app/src/main/res/drawable-xxxhdpi/splash_logo.png', import.meta.url)).length > 150_000,
+    'the xxxhdpi splash logo must keep enough detail for a 288dp icon',
+  );
+});
+
+test('Android opts into edge-to-edge system bars while keeping safe-area padding', () => {
+  const html = read('index.html');
+  assert.match(html, /name="viewport"[^>]*viewport-fit=cover/);
+
+  const capacitorConfig = read('capacitor.config.ts');
+  assert.match(
+    capacitorConfig,
+    /SystemBars:\s*\{[\s\S]*?insetsHandling:\s*'disable'/,
+    'safe-area insets are handled by MainActivity so WebView < 140 stays edge-to-edge',
+  );
+
+  const theme = read('src/theme/theme.ts');
+  assert.match(theme, /SystemBars[\s\S]*?setStyle\(\{\s*style:\s*dark\s*\?\s*SystemBarsStyle\.Dark/);
+
+  const activity = read('android/app/src/main/java/com/rannichan/tavernharness/MainActivity.java');
+  assert.match(activity, /setOnApplyWindowInsetsListener/);
+  assert.match(activity, /--safe-area-inset-top/);
+  assert.match(activity, /onPageCommitVisible/);
+  assert.match(activity, /mandatorySystemGestures/, 'gesture handles hidden from navigationBars must stay clear');
+
+  const globalCss = read('src/theme/global.css');
+  assert.match(globalCss, /var\(--safe-area-inset-bottom,\s*env\(safe-area-inset-bottom\)\)/);
+  assert.match(globalCss, /var\(--safe-area-inset-top,\s*env\(safe-area-inset-top\)\)/);
+});
+
+test('Android no longer depends on the legacy bootstrap error page', () => {
+  assert.doesNotMatch(read('capacitor.config.ts'), /errorPath/);
+  assert.equal(
+    existsSync(new URL('../public/android-bootstrap.html', import.meta.url)),
+    false,
+    'the native splash and MainActivity health check own startup now',
+  );
 });
 
 test('Android Build workflow builds debug APKs and delegates signed release builds', () => {

@@ -27,6 +27,9 @@ import { hasBackHandler, resolveAndroidBackAction, runBackHandlers } from './cor
 import './theme/chat.css';
 import './theme/views.css';
 
+/** 与 global.css 中的 startupRevealOut 动画时长保持一致。 */
+const STARTUP_REVEAL_MS = 360;
+
 function formatContextTokens(tokens: number): string {
   return `${(tokens / 1_000).toFixed(1)}K`;
 }
@@ -56,6 +59,15 @@ export default function App() {
   const [takingControl, setTakingControl] = useState(false);
   const initStatus = useStore((s) => s.initStatus);
   const initError = useStore((s) => s.initError);
+  const [startupReveal, setStartupReveal] = useState(false);
+  const [previousInitStatus, setPreviousInitStatus] = useState(initStatus);
+  if (previousInitStatus !== initStatus) {
+    const wasLoading = previousInitStatus === 'loading';
+    setPreviousInitStatus(initStatus);
+    // 在渲染阶段记录这次“loading → ready”的切换，让首帧就带上退出遮罩，
+    // 避免先提交一帧主界面再出现遮罩造成闪烁。
+    if (wasLoading && initStatus === 'ready') setStartupReveal(true);
+  }
   const addToast = useStore((s) => s.addToast);
   const readOnly = useStore((s) => s.readOnly);
   const init = useStore((s) => s.init);
@@ -87,6 +99,12 @@ export default function App() {
   useEffect(() => {
     init();
   }, [init]);
+
+  useEffect(() => {
+    if (!startupReveal) return;
+    const timer = window.setTimeout(() => setStartupReveal(false), STARTUP_REVEAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [startupReveal]);
 
   // Android 硬件 / 手势返回：逐层关闭浮动 UI，再退出子页面。
   // 只有回到主页面（chat 视图且未打开会话）时才真正退出应用。
@@ -217,6 +235,11 @@ export default function App() {
     <>
       <div className="tav-bg" />
       <Snowfall />
+      {startupReveal && (
+        <div className="startup-loading is-leaving" aria-hidden="true">
+          <span className="spinner" aria-hidden="true" />
+        </div>
+      )}
       {readOnly && (
         <div
           role="dialog"

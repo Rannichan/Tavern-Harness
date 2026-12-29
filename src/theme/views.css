@@ -2054,9 +2054,9 @@
 
   .modal-root {
     padding:
-      max(12px, env(safe-area-inset-top))
+      max(12px, var(--safe-top))
       12px
-      max(12px, env(safe-area-inset-bottom));
+      max(12px, var(--safe-bottom));
   }
 
   .modal {
@@ -2111,7 +2111,7 @@
   }
 
   .view-page {
-    padding: 16px 12px;
+    padding: 16px 12px calc(16px + var(--safe-bottom));
   }
 
   /* 窄屏下隐藏各视图的副标题，给标题和标签栏留出更多空间。 */
@@ -3198,7 +3198,11 @@
   inset: 0;
   z-index: 30000;
   display: flex;
-  padding: 24px;
+  padding:
+    max(24px, var(--safe-top))
+    max(24px, var(--safe-right))
+    max(24px, var(--safe-bottom))
+    max(24px, var(--safe-left));
   overflow-y: auto;
   overscroll-behavior: contain;
   background:

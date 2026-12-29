@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 原生启动图背景：浅色模式由 values-night/colors.xml 覆盖。 -->
+    <color name="splash_background">#FFFFFF</color>
+</resources>

@@ -6,9 +6,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * Capacitor Android 壳配置。
  *
  * `npm run android:sync` 先用 vite build + 组装 dist/nodejs，插件以 auto 启动
- * Node；WebView 初始加载 server.url，失败时显示 errorPath（本地 origin 的
- * android-bootstrap.html），等 Node 的 /health 就绪后跳转到 Node 提供的同一份
- * dist 与 /api*。
+ * Node；正常启动由 MainActivity 的原生启动图等到 Node 的 /health 就绪后直接
+ * 加载 server.url。
  */
 const config: CapacitorConfig = {
   appId: 'com.rannichan.tavernharness',
@@ -20,12 +19,16 @@ const config: CapacitorConfig = {
     cleartext: false,
     allowNavigation: ['127.0.0.1'],
     url: 'http://127.0.0.1:8765',
-    errorPath: 'android-bootstrap.html',
   },
   plugins: {
     Nodejs: {
       nodeDir: 'nodejs',
       startMode: 'auto',
+    },
+    SystemBars: {
+      // 安全区统一由 MainActivity 处理，兼容 WebView < 140（旧版 WebView
+      // 的 env(safe-area-inset-*) 始终为 0）；这里只使用插件同步系统栏图标样式。
+      insetsHandling: 'disable',
     },
   },
 };

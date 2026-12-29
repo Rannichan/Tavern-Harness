@@ -6,6 +6,12 @@
 :root {
   background: #F7F0E4;
   color-scheme: light;
+  /* Android 旧版 WebView 拿不到 env(safe-area-inset-*)，MainActivity 会注入
+     --safe-area-inset-* 变量；没有注入时（桌面/浏览器）回退到 env()。 */
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top));
+  --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom));
+  --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left));
   --radius: 14px;
   --radius-lg: 18px;
   --radius-sm: 9px;
@@ -218,7 +224,7 @@ body {
   [data-manual-two-target],
   [data-manual-three-target],
   [data-manual-four-target] {
-    scroll-margin-top: calc(var(--mobile-topbar-h) + env(safe-area-inset-top) + 12px);
+    scroll-margin-top: calc(var(--mobile-topbar-h) + var(--safe-top) + 12px);
     scroll-margin-bottom: 12px;
     scroll-margin-inline: 12px;
   }
@@ -518,6 +524,27 @@ html.wechat-android .model-option-name {
   width: 24px;
   height: 24px;
 }
+.startup-loading.is-leaving {
+  /* 盖住主界面和首启欢迎页，等这次交叉淡出结束后再由 React 卸载。 */
+  z-index: 40000;
+  pointer-events: none;
+  /* 时长与 App.tsx 的 STARTUP_REVEAL_MS 保持一致。 */
+  animation: startupRevealOut 0.36s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+@keyframes startupRevealOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .startup-loading.is-leaving {
+    animation: none;
+    opacity: 0;
+  }
+}
 .init-error {
   position: fixed;
   inset: 0;
@@ -562,7 +589,11 @@ html.wechat-android .model-option-name {
   grid-template-columns: var(--sidebar-w, 356px) minmax(0, 1fr);
   gap: 14px;
   height: 100dvh;
-  padding: 14px;
+  padding:
+    calc(14px + var(--safe-top))
+    calc(14px + var(--safe-right))
+    calc(14px + var(--safe-bottom))
+    calc(14px + var(--safe-left));
 }
 
 /* ---------- 侧边栏 ---------- */
@@ -2108,9 +2139,9 @@ hr.sep {
 
   .main-area {
     width: 100%;
-    height: calc(100% - env(safe-area-inset-top));
+    height: calc(100% - var(--safe-top));
     min-height: 0;
-    margin-top: env(safe-area-inset-top);
+    margin-top: var(--safe-top);
     border: 0;
     border-radius: 0;
     box-shadow: none;
@@ -2139,8 +2170,8 @@ hr.sep {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: calc(var(--mobile-topbar-h) + env(safe-area-inset-top));
-    padding: env(safe-area-inset-top) 8px 0;
+    height: calc(var(--mobile-topbar-h) + var(--safe-top));
+    padding: var(--safe-top) 8px 0;
     border-bottom: 1px solid var(--border);
     /* 与侧边栏 / 主区域统一为实色底，不再叠磨砂。 */
     background: var(--surface);
@@ -2257,18 +2288,19 @@ hr.sep {
 
   .sidebar {
     position: fixed;
-    top: calc(var(--mobile-topbar-h) + env(safe-area-inset-top));
+    top: calc(var(--mobile-topbar-h) + var(--safe-top));
     bottom: auto;
     left: 0;
     z-index: 100;
     width: min(88vw, 356px);
     /* 跟随壳层高度，避免键盘收起时序导致侧边栏底部多出/少掉一截 */
-    height: calc(var(--app-height, 100%) - var(--mobile-topbar-h) - env(safe-area-inset-top));
+    height: calc(var(--app-height, 100%) - var(--mobile-topbar-h) - var(--safe-top));
     transform: translateX(-105%);
     transition: transform 0.2s ease;
     border-left: 0;
     border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
     box-shadow: var(--shadow-lg);
+    padding-bottom: var(--safe-bottom);
   }
 
   .sidebar.mobile-open {
@@ -2346,7 +2378,7 @@ hr.sep {
   }
 
   .dash-scroll {
-    padding: calc(16px + var(--mobile-topbar-h)) 12px 16px;
+    padding: calc(16px + var(--mobile-topbar-h)) 12px calc(16px + var(--safe-bottom));
   }
 
   .dash-hero {
@@ -2364,7 +2396,7 @@ hr.sep {
   }
 
   .toast-wrap {
-    bottom: max(16px, env(safe-area-inset-bottom));
+    bottom: max(16px, var(--safe-bottom));
   }
 
   .toast {

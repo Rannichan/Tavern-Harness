@@ -1,4 +1,5 @@
 import type { ThemePaletteId } from '../types/models';
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type { ThemePaletteId } from '../types/models';
@@ -179,6 +180,14 @@ export function applyTheme(mode: ThemeMode, palette: ThemePaletteId = 'amber'): 
     'content',
     dark ? p.darkBg : p.lightBg,
   );
+  // 状态栏 / 手势条图标跟随应用主题，而不是只看系统深浅色。
+  if (Capacitor.getPlatform() === 'android') {
+    void SystemBars
+      .setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light })
+      .catch(() => {
+        // 原生插件尚未就绪时忽略，下一次主题应用会再次同步。
+      });
+  }
 
   const vars: Record<string, string> = {
     // 主色：浅色模式用加深变体保证对比，深色模式用提亮色。

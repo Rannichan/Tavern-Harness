@@ -47,7 +47,7 @@ async function main() {
     version: pkg.version,
   });
   console.log(`[tavern-android] local service ready at ${started.url}`);
-  // 引导页（android-bootstrap.html）也会轮询 /health；这里发个事件便于调试。
+  // 原生启动图通过 /health 探活；这里发个事件便于调试。
   try {
     channel.post('tavern:ready', { url: started.url });
   } catch {
