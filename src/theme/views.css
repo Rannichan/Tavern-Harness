@@ -3131,6 +3131,7 @@
   align-items: center;
   gap: 8px;
   margin-top: 12px;
+  min-height: 104px;
   color: var(--text-secondary);
   font-size: var(--font-size-body-sm);
 }

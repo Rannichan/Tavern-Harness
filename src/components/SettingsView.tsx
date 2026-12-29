@@ -405,7 +405,7 @@ export const SettingsView = memo(function SettingsView() {
 
           <UpdateSettingsSection />
 
-          {tab === 'about' && <StorageUsageCard />}
+          <StorageUsageCard />
 
           <div className="list-item about-card settings-reset-section">
             <h3>{t('settings.resetTitle')}</h3>
