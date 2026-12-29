@@ -109,6 +109,11 @@ test('Android opts into edge-to-edge system bars while keeping safe-area padding
   const globalCss = read('src/theme/global.css');
   assert.match(globalCss, /var\(--safe-area-inset-bottom,\s*env\(safe-area-inset-bottom\)\)/);
   assert.match(globalCss, /var\(--safe-area-inset-top,\s*env\(safe-area-inset-top\)\)/);
+  assert.match(
+    globalCss,
+    /\.app-shell::before\s*\{[^}]*height:\s*var\(--safe-top\);[^}]*background:\s*var\(--surface\);/,
+    'the collapsed mobile topbar must not expose the page background in the status bar area',
+  );
 });
 
 test('Android startup overlay keeps a crossfade when the system reduces motion', () => {

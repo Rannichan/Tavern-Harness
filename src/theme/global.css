@@ -2179,6 +2179,21 @@ hr.sep {
     height: var(--app-height, 100%);
   }
 
+  /* 沉浸式状态栏底色：主区域从安全区下方开始、顶栏收起后又会整体移出，
+     两者之间会露出 tav-bg（--bg）。这里固定铺一层与顶栏/主区域一致的
+     实色，且不随顶栏位移，保证 topbar 显隐过渡期间状态栏区域始终连续。 */
+  .app-shell::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: var(--safe-top);
+    z-index: 110;
+    background: var(--surface);
+    pointer-events: none;
+  }
+
   .main-area {
     width: 100%;
     height: calc(100% - var(--safe-top));
