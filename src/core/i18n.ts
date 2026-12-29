@@ -34,6 +34,7 @@ const MESSAGES: Record<LangKey, Record<string, string>> = {
     'common.confirmDelete': '确定删除「{name}」？该操作不可恢复。',
     'common.removeAttachment': '移除附件',
     'common.attachment': '附件',
+    'common.image': '图片',
 
     // ---- 控制权 ----
     'control.dialogLabel': 'Tavern Harness 控制权在其他浏览器中处于活动状态',
@@ -942,6 +943,7 @@ const MESSAGES: Record<LangKey, Record<string, string>> = {
     'common.confirmDelete': '確定刪除「{name}」？此操作無法復原。',
     'common.removeAttachment': '移除附件',
     'common.attachment': '附件',
+    'common.image': '圖片',
 
     'control.dialogLabel': 'Tavern Harness 控制權正在其他瀏覽器中使用',
     'control.activeElsewhere': '正在其他位置使用',
@@ -1833,6 +1835,7 @@ const MESSAGES: Record<LangKey, Record<string, string>> = {
     'common.confirmDelete': 'Delete "{name}"? This cannot be undone.',
     'common.removeAttachment': 'Remove attachment',
     'common.attachment': 'Attachment',
+    'common.image': 'Image',
 
     'control.dialogLabel': 'Tavern Harness control is active in another browser',
     'control.activeElsewhere': 'In use elsewhere',

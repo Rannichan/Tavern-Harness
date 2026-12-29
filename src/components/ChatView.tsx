@@ -735,7 +735,7 @@ function MessageBubble({
               {bubble.attachments.length > 0 && (
                 <div className="attachments">
                   {bubble.attachments.map((attachment, i) => (
-                    <AttachCard key={i} src={attachment.src} name={attachment.name} />
+                    <AttachCard key={i} src={attachment.src} name={attachment.name} thumbnail />
                   ))}
                 </div>
               )}
@@ -952,7 +952,7 @@ function UserBubble({ msg, session, userPersonaName, loopIndex, skillCommands }:
           {msg.attachments.length > 0 && (
             <div className="attachments">
               {msg.attachments.map((a, i) => (
-                <AttachCard key={i} src={a} name={msg.attachmentInfos?.[i]?.displayName || attachmentName(a)} />
+                <AttachCard key={i} src={a} name={msg.attachmentInfos?.[i]?.displayName || attachmentName(a)} thumbnail />
               ))}
             </div>
           )}

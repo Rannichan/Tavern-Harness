@@ -286,6 +286,30 @@
 .attach-card-image .attach-card-name {
   padding: 0 3px 2px;
 }
+.attach-card.attach-card-message-image {
+  --message-attachment-size: clamp(88px, 26vw, 112px);
+  display: block;
+  flex: 0 0 auto;
+  width: var(--message-attachment-size);
+  height: var(--message-attachment-size);
+  max-width: none;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface-2);
+  overflow: hidden;
+  line-height: 0;
+}
+.attach-card-message-image .attach-thumb-button,
+.attach-card-message-image .attach-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.attach-card-message-image .attach-thumb {
+  object-fit: cover;
+}
 .image-preview-modal {
   max-width: min(92vw, 1100px);
 }

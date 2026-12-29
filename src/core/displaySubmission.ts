@@ -8,6 +8,8 @@ export interface DisplaySubmitRequest {
   type: typeof DISPLAY_SUBMIT_MESSAGE_TYPE;
   requestId?: string;
   message: string;
+  /** 用户消息附带图片；仅在旧接口之外的对象形式提交中出现。 */
+  images?: Blob[];
 }
 
 export function createDisplayInstanceId(): string {
@@ -82,10 +84,30 @@ export function parseDisplaySubmitRequest(value: unknown): DisplaySubmitRequest 
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const request = value as Record<string, unknown>;
   if (request.type !== DISPLAY_SUBMIT_MESSAGE_TYPE || typeof request.message !== 'string') return null;
+  let images: Blob[] | undefined;
+  if (request.images !== undefined) {
+    if (
+      !Array.isArray(request.images)
+      || request.images.some((image) => typeof Blob === 'undefined' || !(image instanceof Blob))
+    ) return null;
+    images = request.images as Blob[];
+  }
   const message = request.message.trim();
-  const requestId = typeof request.requestId === 'string' && request.requestId ? request.requestId : undefined;
-  if (!message) return null;
-  return requestId
+  if (!message && (!images || images.length === 0)) return null;
+  const requestId = getDisplaySubmitRequestId(request);
+  const base: DisplaySubmitRequest = requestId
     ? { type: DISPLAY_SUBMIT_MESSAGE_TYPE, requestId, message }
     : { type: DISPLAY_SUBMIT_MESSAGE_TYPE, message };
+  return images && images.length > 0 ? { ...base, images } : base;
+}
+
+/** 对已识别类型的畸形请求也应尽快回复，而不是让 iframe 等到超时。 */
+export function getDisplaySubmitRequestId(value: unknown): string | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const request = value as Record<string, unknown>;
+  return request.type === DISPLAY_SUBMIT_MESSAGE_TYPE
+    && typeof request.requestId === 'string'
+    && request.requestId
+    ? request.requestId
+    : undefined;
 }

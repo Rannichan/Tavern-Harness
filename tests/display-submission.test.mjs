@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   DISPLAY_SUBMIT_MESSAGE_TYPE,
+  getDisplaySubmitRequestId,
   normalizeDisplaySubmissionAccess,
   normalizeDisplaySubmissionOptions,
   normalizePostSubmitBehavior,
@@ -79,12 +80,33 @@ test('HTML previews reload when re-displayed with a new instanceId', () => {
   assert.equal(shouldReloadHtmlPreview('image', 'inst-1', 'inst-2'), false);
 });
 
-test('display submission accepts one non-empty user message shape', () => {
+test('display submission accepts text-only and image-bearing user message shapes', () => {
+  const image = new Blob(['image'], { type: 'image/png' });
   assert.deepEqual(
     parseDisplaySubmitRequest({ type: DISPLAY_SUBMIT_MESSAGE_TYPE, requestId: 'request-1', message: '  choose north  ' }),
     { type: DISPLAY_SUBMIT_MESSAGE_TYPE, requestId: 'request-1', message: 'choose north' },
   );
+  assert.deepEqual(
+    parseDisplaySubmitRequest({
+      type: DISPLAY_SUBMIT_MESSAGE_TYPE,
+      requestId: 'request-2',
+      message: '   ',
+      images: [image],
+    }),
+    { type: DISPLAY_SUBMIT_MESSAGE_TYPE, requestId: 'request-2', message: '', images: [image] },
+  );
   assert.equal(parseDisplaySubmitRequest({ type: DISPLAY_SUBMIT_MESSAGE_TYPE, message: '   ' }), null);
+  assert.equal(parseDisplaySubmitRequest({ type: DISPLAY_SUBMIT_MESSAGE_TYPE, message: '', images: [] }), null);
+  assert.equal(parseDisplaySubmitRequest({ type: DISPLAY_SUBMIT_MESSAGE_TYPE, message: 'x', images: ['url'] }), null);
   assert.equal(parseDisplaySubmitRequest({ type: 'other', message: 'choose north' }), null);
   assert.equal(parseDisplaySubmitRequest({ type: DISPLAY_SUBMIT_MESSAGE_TYPE, message: 42 }), null);
+});
+
+test('malformed image submissions keep a request id for an explicit rejection', () => {
+  assert.equal(
+    getDisplaySubmitRequestId({ type: DISPLAY_SUBMIT_MESSAGE_TYPE, requestId: 'request-3', message: '', images: [null] }),
+    'request-3',
+  );
+  assert.equal(getDisplaySubmitRequestId({ type: 'other', requestId: 'request-4' }), undefined);
+  assert.equal(getDisplaySubmitRequestId({ type: DISPLAY_SUBMIT_MESSAGE_TYPE, requestId: '' }), undefined);
 });

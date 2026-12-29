@@ -244,7 +244,7 @@ export const Avatar = memo(function Avatar({
 });
 
 // ============================================================
-// 附件卡片：仅展示文件名（去掉图片/视频缩略图）
+// 附件卡片：图片显示可放大的缩略图，其他文件显示图标和文件名
 // ============================================================
 
 export function AttachCard({
@@ -252,25 +252,30 @@ export function AttachCard({
   src,
   onRemove,
   compact = false,
+  thumbnail = false,
 }: {
   name: string;
   src?: string;
   onRemove?: () => void;
   compact?: boolean;
+  /** 消息内图片使用圆角方形缩略图，不显示文件名。 */
+  thumbnail?: boolean;
 }) {
   const t = useT();
   const [previewing, setPreviewing] = useState(false);
   const isImage = typeof src === 'string' && (src.startsWith('data:image/') || /\.(png|jpe?g|gif|webp|svg|bmp)(?:$|[?#])/i.test(src));
   const compactImage = isImage && compact;
+  const thumbnailImage = isImage && thumbnail;
+  const displayLabel = thumbnailImage ? t('common.image') : name;
   return (
     <>
-      <div className={`attach-card ${isImage ? 'attach-card-image' : ''}${compactImage ? ' attach-card-compact' : ''}`}>
+      <div className={`attach-card ${isImage ? 'attach-card-image' : ''}${compactImage ? ' attach-card-compact' : ''}${thumbnailImage ? ' attach-card-message-image' : ''}`}>
         {isImage ? (
-          <button type="button" className="attach-thumb-button" onClick={() => setPreviewing(true)} aria-label={name} title={name}>
-            <img className="attach-thumb" src={src} alt={name} />
+          <button type="button" className="attach-thumb-button" onClick={() => setPreviewing(true)} aria-label={displayLabel} title={displayLabel}>
+            <img className="attach-thumb" src={src} alt={displayLabel} />
           </button>
         ) : <span className="attach-card-icon">📎</span>}
-        {!compactImage && <span className="attach-card-name" title={name}>{name}</span>}
+        {!compactImage && !thumbnailImage && <span className="attach-card-name" title={name}>{name}</span>}
         {onRemove && (
           <button
             type="button"
@@ -286,7 +291,7 @@ export function AttachCard({
       {previewing && isImage && (
         <Modal onClose={() => setPreviewing(false)} size="wide" className="image-preview-modal">
           <div className="modal-head">
-            <span>{name}</span>
+            <span>{displayLabel}</span>
             <button className="icon-btn" onClick={() => setPreviewing(false)} aria-label={t('common.close')}><Icon name="x" /></button>
           </div>
           <div className="image-preview-body" onClick={() => setPreviewing(false)}>

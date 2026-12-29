@@ -6,10 +6,12 @@ import { useStore, type ActiveDisplay } from '../store/store';
 import { activeDisplayIdentity } from '../core/displayIdentity';
 import {
   createDisplayInstanceId,
+  getDisplaySubmitRequestId,
   parseDisplaySubmitRequest,
   postDisplaySubmitResult,
   shouldReloadHtmlPreview,
 } from '../core/displaySubmission';
+import { prepareDisplayImages } from '../core/displayImageAttachment';
 import { useT } from '../core/i18n';
 import { highlightCode } from '../core/markdown';
 import { readWorkspaceFileText } from '../core/tools/generatedToolExecutor';
@@ -385,7 +387,6 @@ function FileDisplayWindow({
 }) {
   const t = useT();
   const closeActiveDisplay = useStore((s) => s.closeActiveDisplay);
-  const consumeDisplaySubmissionAccess = useStore((s) => s.consumeDisplaySubmissionAccess);
   const submitDisplayMessage = useStore((s) => s.submitDisplayMessage);
   const [content, setContent] = useState<string | null>(null);
   const [workspaceDir, setWorkspaceDir] = useState<string | null>(null);
@@ -519,11 +520,16 @@ function FileDisplayWindow({
       const targetWindow = htmlIframeRef.current?.contentWindow ?? null;
       if (!targetWindow || event.source !== targetWindow) return;
       const request = parseDisplaySubmitRequest(event.data);
-      if (!request) return;
+      if (!request) {
+        const requestId = getDisplaySubmitRequestId(event.data);
+        if (requestId) postDisplaySubmitResult(targetWindow, false, requestId);
+        return;
+      }
       const currentDisplay = useStore.getState().activeDisplays.find((display) => display.instanceId === active.instanceId);
+      const sessionId = active.sessionId;
       if (
         submissionPendingRef.current
-        || active.sessionId == null
+        || sessionId == null
         || !currentDisplay
         || currentDisplay.submissionAccess !== 'available'
       ) {
@@ -532,23 +538,31 @@ function FileDisplayWindow({
       }
 
       submissionPendingRef.current = true;
-      void submitDisplayMessage(active.sessionId, request.message).then((accepted) => {
-        const currentTarget = htmlIframeRef.current?.contentWindow ?? null;
-        if (!accepted || !consumeDisplaySubmissionAccess(active.instanceId)) {
-          postDisplaySubmitResult(currentTarget, false, request.requestId);
-          return;
+      void (async () => {
+        let accepted = false;
+        try {
+          const prepared = await prepareDisplayImages(request.images ?? []);
+          if (prepared.ok) {
+            accepted = await submitDisplayMessage(
+              sessionId,
+              active.instanceId,
+              request.message,
+              prepared.images.map((image) => image.dataUrl),
+              prepared.images.map((image) => image.name),
+            );
+          }
+          postDisplaySubmitResult(htmlIframeRef.current?.contentWindow ?? null, accepted, request.requestId);
+          if (accepted && active.postSubmitBehavior === 'close') closeActiveDisplay(active);
+        } catch {
+          postDisplaySubmitResult(htmlIframeRef.current?.contentWindow ?? null, false, request.requestId);
+        } finally {
+          submissionPendingRef.current = false;
         }
-        postDisplaySubmitResult(currentTarget, true, request.requestId);
-        if (active.postSubmitBehavior === 'close') closeActiveDisplay(active);
-      }).catch(() => {
-        postDisplaySubmitResult(htmlIframeRef.current?.contentWindow ?? null, false, request.requestId);
-      }).finally(() => {
-        submissionPendingRef.current = false;
-      });
+      })();
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [active, closeActiveDisplay, consumeDisplaySubmissionAccess, submitDisplayMessage]);
+  }, [active, closeActiveDisplay, submitDisplayMessage]);
 
   useEffect(() => {
     if (active.kind === 'unsupported') return;

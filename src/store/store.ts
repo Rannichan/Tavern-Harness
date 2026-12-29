@@ -195,8 +195,14 @@ interface AppState {
   setActiveView: (v: ActiveView) => void;
 
   sendMessage: (text: string, attachments?: string[], attachmentNames?: string[]) => Promise<void>;
-  /** 展示窗口提交：绑定指定会话、拒绝忙碌状态且不解析魔法命令。 */
-  submitDisplayMessage: (sessionId: number, text: string) => Promise<boolean>;
+  /** 展示窗口提交：绑定指定会话与窗口实例、拒绝忙碌状态且不解析魔法命令。 */
+  submitDisplayMessage: (
+    sessionId: number,
+    displayInstanceId: string,
+    text: string,
+    attachments?: string[],
+    attachmentNames?: string[],
+  ) => Promise<boolean>;
   /** 重新生成指定消息（右键菜单：右键哪条就重生成哪条）。删除该消息及之后的 tool 消息后重跑 */
   regenerateMessage: (messageId: number) => Promise<void>;
   editMessage: (messageId: number, newContent: string, sessionId: number, newAttachments?: string[], newAttachmentNames?: string[]) => Promise<void>;
@@ -809,9 +815,9 @@ export const useStore = create<AppState>((set, get) => ({
     await runConversationLoop(session, forcePerformanceGuidance);
   },
 
-  submitDisplayMessage: async (sessionId, text) => {
+  submitDisplayMessage: async (sessionId, displayInstanceId, text, attachments = [], attachmentNames = []) => {
     const message = text.trim();
-    if (!message || get().streaming.sessionId != null) return false;
+    if ((!message && attachments.length === 0) || get().streaming.sessionId != null) return false;
     const session = await db.sessions.get(sessionId);
     if (!session || get().streaming.sessionId != null) return false;
 
@@ -820,6 +826,15 @@ export const useStore = create<AppState>((set, get) => ({
       if (mentionedParticipantIds(message, participants, -1).length === 0) return false;
     }
 
+    const hasDisplayAccess = get().activeDisplays.some((display) =>
+      display.instanceId === displayInstanceId
+      && display.sessionId === sessionId
+      && display.submissionAccess === 'available');
+    if (!hasDisplayAccess || !get().consumeDisplaySubmissionAccess(displayInstanceId)) return false;
+
+    const attachInfos = attachments.map((_, index) => ({
+      displayName: attachmentNames[index]?.trim() || translate('common.attachment'),
+    }));
     const userMsg: ChatMessage = {
       sessionId,
       role: 'user',
@@ -837,16 +852,30 @@ export const useStore = create<AppState>((set, get) => ({
       totalTokens: 0,
       tokensPerSec: null,
       modelUsed: null,
-      attachments: [],
-      attachmentInfos: [],
+      attachments,
+      attachmentInfos: attachInfos,
       displayRef: null,
       rawRequestBody: null,
       rawResponseBody: null,
     };
-    await db.messages.add(userMsg);
+    try {
+      await db.messages.add(userMsg);
+    } catch (error) {
+      // 写入失败时归还本次提交资格；窗口已关闭则无需恢复。
+      set((state) => ({
+        activeDisplays: state.activeDisplays.map((display) =>
+          display.instanceId === displayInstanceId && display.submissionAccess === 'unavailable'
+            ? { ...display, submissionAccess: 'available' }
+            : display),
+      }));
+      throw error;
+    }
+    const preview = sessionPreviewText(message)
+      || sessionPreviewText(attachmentNames.find((name) => name?.trim()) ?? '')
+      || translate('common.attachment');
     await db.sessions.update(sessionId, {
       updatedAt: Date.now(),
-      lastMessage: sessionPreviewText(message),
+      lastMessage: preview,
     });
     await get().loadMessages(sessionId);
     await get().refreshSessions();

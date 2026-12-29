@@ -156,8 +156,10 @@ export function buildNetworkMessagesForSession(p: {
       // 折叠成 user 消息，前缀 [标签]
       const speaker = m.speakerParticipantId != null ? participantMap.get(m.speakerParticipantId) : undefined;
       const label = isPlayer || m.speakerParticipantId == null ? '用户' : (speaker?.displayName ?? m.speakerName ?? '用户');
-      const text = buildContentWithAttachments(m.content, m.attachments);
-      result.push({ role: 'user', content: `[${label}] ${text}` });
+      result.push({
+        role: 'user',
+        content: buildContentWithAttachments(m.content, m.attachments, `[${label}] `),
+      });
       continue;
     }
 
@@ -217,12 +219,17 @@ function sanitizeToolResultForModel(content: string): string {
 }
 
 /** 附件转 data URL content parts（base64 图片/视频） */
-function buildContentWithAttachments(content: string, attachments: string[]): string | NetworkMessage['content'] {
+function buildContentWithAttachments(
+  content: string,
+  attachments: string[],
+  textPrefix = '',
+): string | NetworkMessage['content'] {
+  const text = `${textPrefix}${content}`;
   if (!attachments || attachments.length === 0) {
-    return content || null;
+    return text || null;
   }
   const parts: NonNullable<NetworkMessage['content']> = [];
-  if (content) parts.push({ type: 'text', text: content });
+  if (text) parts.push({ type: 'text', text });
   for (const url of attachments) {
     const isImage = /^data:image\//.test(url);
     parts.push({
