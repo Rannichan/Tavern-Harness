@@ -67,6 +67,10 @@
 :root[data-chat-font='fangsong'] .bubble-text {
   font-family: 'STFangsong', 'FangSong', 'FangSong_GB2312', 'Tavern Fangsong', 'Noto Serif SC', serif;
 }
+/* 会话气泡正文字号：只作用于气泡内容 .bubble-text，界面、输入框、思考与工具区不受影响。 */
+.bubble-text {
+  font-size: var(--chat-bubble-font-size, var(--font-size-body));
+}
 /* 消息内容带宽：NPC 气泡恒定全宽，用户气泡右对齐，右边缘平齐。
    - NPC 侧：msg-body 起点在头像(40px)+gap(11px)=51px 处；气泡恒定宽 = msg-body 宽 - 43px，
      右边缘固定于 W-43px（用户头像占位 32+11=43 的最外侧）

@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { THEME_PALETTES, applyTheme, isThemePaletteId } from '../src/theme/theme.ts';
-import { CHAT_FONTS, applyChatFont, isChatFontId } from '../src/theme/chatFont.ts';
+import {
+  CHAT_FONTS,
+  CHAT_FONT_SIZES,
+  DEFAULT_CHAT_FONT_SIZE,
+  applyChatFont,
+  applyChatFontSize,
+  isChatFontId,
+  isChatFontSize,
+} from '../src/theme/chatFont.ts';
 
 function installDocumentMock() {
   const previousDocument = globalThis.document;
@@ -13,6 +21,7 @@ function installDocumentMock() {
       colorScheme: '',
       backgroundColor: '',
       setProperty(name, value) { styles.set(name, value); },
+      removeProperty(name) { styles.delete(name); },
     },
   };
   globalThis.document = { documentElement: root, querySelector() { return meta; } };
@@ -81,6 +90,32 @@ test('applying the chat bubble font only sets the root font attribute for non-de
     assert.equal(mock.root.dataset.chatFont, 'fangsong');
     applyChatFont('unknown');
     assert.equal(mock.root.dataset.chatFont, undefined);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('chat bubble font size choices include the default and preserve matching sizes', () => {
+  assert.deepEqual(CHAT_FONT_SIZES, [12, 13, 14, 15, 16, 18, 20]);
+  assert.equal(DEFAULT_CHAT_FONT_SIZE, 14);
+  assert.equal(isChatFontSize(14), true);
+  assert.equal(isChatFontSize(20), true);
+  assert.equal(isChatFontSize(17), false);
+  assert.equal(isChatFontSize('14'), false);
+  assert.equal(isChatFontSize(null), false);
+});
+
+test('applying the chat bubble font size only sets the root variable for non-default choices', () => {
+  const mock = installDocumentMock();
+  try {
+    applyChatFontSize(16);
+    assert.equal(mock.styles.get('--chat-bubble-font-size'), '16px');
+    applyChatFontSize(DEFAULT_CHAT_FONT_SIZE);
+    assert.equal(mock.styles.get('--chat-bubble-font-size'), '');
+    applyChatFontSize(20);
+    assert.equal(mock.styles.get('--chat-bubble-font-size'), '20px');
+    applyChatFontSize(99);
+    assert.equal(mock.styles.get('--chat-bubble-font-size'), '');
   } finally {
     mock.restore();
   }

@@ -1,9 +1,9 @@
 import { lazy, memo, Suspense, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useStore } from '../store/store';
 import { db, DEFAULT_GENERATION_SETTINGS } from '../db/database';
-import { CHAT_FONTS } from '../theme/chatFont';
+import { CHAT_FONTS, CHAT_FONT_SIZES, DEFAULT_CHAT_FONT_SIZE } from '../theme/chatFont';
 import { THEME_PALETTES, type ThemeMode } from '../theme/theme';
-import { type ApiProvider, type AppLanguage, type AtmosphereEffectId, type ChatFontId, type ImageProvider, type ImageProviderKind, type ReasoningEffort, type VoiceProvider, type VoiceProviderKind, type VoiceId, enabledModelIds, modelAliases } from '../types/models';
+import { type ApiProvider, type AppLanguage, type AtmosphereEffectId, type ChatFontId, type ChatFontSize, type ImageProvider, type ImageProviderKind, type ReasoningEffort, type VoiceProvider, type VoiceProviderKind, type VoiceId, enabledModelIds, modelAliases } from '../types/models';
 import { VOICE_PROVIDER_OPTIONS, availableVoiceProviderKinds, previewVoice } from '../core/voice';
 import { Icon, Modal } from './shared';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
@@ -362,7 +362,10 @@ export const SettingsView = memo(function SettingsView() {
               </select>
             </label>
             <label className="theme-mode-row">
-              <span>{t('settings.chatFont')}</span>
+              <span>
+                {t('settings.chatFont')}
+                <span className="theme-mode-label-hint">{t('settings.chatFontHint')}</span>
+              </span>
               <select
                 className="select"
                 aria-label={t('settings.chatFont')}
@@ -373,7 +376,26 @@ export const SettingsView = memo(function SettingsView() {
                   <option key={font} value={font}>{t(`settings.chatFont.${font}`)}</option>
                 ))}
               </select>
-              <span className="theme-mode-hint">{t('settings.chatFontHint')}</span>
+            </label>
+            <label className="theme-mode-row">
+              <span>
+                {t('settings.chatFontSize')}
+                <span className="theme-mode-label-hint">{t('settings.chatFontSizeHint')}</span>
+              </span>
+              <select
+                className="select"
+                aria-label={t('settings.chatFontSize')}
+                value={settings.chatFontSize}
+                onChange={(e) => setSettings({ chatFontSize: Number(e.target.value) as ChatFontSize })}
+              >
+                {CHAT_FONT_SIZES.map((size) => (
+                  <option key={size} value={size}>
+                    {size === DEFAULT_CHAT_FONT_SIZE
+                      ? t('settings.chatFontSizeDefault', { size })
+                      : `${size} px`}
+                  </option>
+                ))}
+              </select>
             </label>
           </div>
 

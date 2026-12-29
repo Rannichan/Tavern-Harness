@@ -15,6 +15,7 @@ export type ThemeModeId = 'system' | 'light' | 'dark';
 export type ThemePaletteId = 'amber' | 'jade' | 'rose' | 'indigo' | 'modern';
 export type AtmosphereEffectId = 'off' | 'snow';
 export type ChatFontId = 'default' | 'songti' | 'kaiti' | 'fangsong';
+export type ChatFontSize = 12 | 13 | 14 | 15 | 16 | 18 | 20;
 export type ReasoningEffort = 'auto' | 'off' | 'low' | 'medium' | 'xhigh';
 export type ContextCompressionThreshold = 'off' | number;
 /** 界面语言：null = 跟随浏览器语言 */
@@ -55,6 +56,8 @@ export interface AppSettings {
   atmosphereEffect: AtmosphereEffectId;
   /** 仅作用于会话气泡正文的中文字体。 */
   chatFont: ChatFontId;
+  /** 仅作用于会话气泡正文的字号（px）。 */
+  chatFontSize: ChatFontSize;
   /** 界面语言；null = 跟随浏览器语言 */
   language: AppLanguage;
   temperature: number;

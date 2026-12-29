@@ -12,6 +12,10 @@ test('each chat font has a bundled fallback family', () => {
   assert.match(chatCss, /data-chat-font='fangsong'[^}]*'Tavern Fangsong'/s);
 });
 
+test('chat bubble font size is scoped to bubble body text only', () => {
+  assert.match(chatCss, /\.bubble-text\s*\{[^}]*font-size:\s*var\(--chat-bubble-font-size/s);
+});
+
 test('bundled fallback font files referenced by the stylesheet exist', () => {
   const urls = [...css.matchAll(/url\(['"]?([^'")]+\.woff2)['"]?\)/g)].map((match) => match[1]);
   assert.ok(urls.length > 0);

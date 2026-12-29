@@ -21,6 +21,7 @@ import { BUILTIN_TOOLS, ALL_BUILTIN_TOOL_NAMES } from '../core/toolDefinitions';
 import { currentLanguage, translate } from '../core/i18n';
 import { hasBrowserUiPreferences, saveBrowserUiPreferences } from '../core/browserPreferences';
 import { randomId } from '../core/randomId';
+import { DEFAULT_CHAT_FONT_SIZE } from '../theme/chatFont';
 import BUILTIN_TAVERN_HANDBOOK_CONTENT from '../assets/tavern-handbook.md?raw';
 import BUILTIN_MEMORY_TOOL from '../assets/memory-tool-plugin.json';
 
@@ -902,6 +903,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   themePalette: 'modern',
   atmosphereEffect: 'off',
   chatFont: 'songti',
+  chatFontSize: DEFAULT_CHAT_FONT_SIZE,
   language: null,
   ...DEFAULT_GENERATION_SETTINGS,
   seed: -1,
@@ -978,6 +980,9 @@ export async function initDatabase(): Promise<void> {
     }
     if (settings && settings.chatFont === undefined) {
       await db.settings.update(1, { chatFont: 'songti' });
+    }
+    if (settings && settings.chatFontSize === undefined) {
+      await db.settings.update(1, { chatFontSize: DEFAULT_CHAT_FONT_SIZE });
     }
     if (settings && (settings.language !== null || settings.themeMode !== 'system')) {
       await db.settings.update(1, { language: null, themeMode: 'system' });

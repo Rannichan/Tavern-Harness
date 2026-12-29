@@ -2,10 +2,11 @@ import type {
   AppLanguage,
   AtmosphereEffectId,
   ChatFontId,
+  ChatFontSize,
   ThemeModeId,
   ThemePaletteId,
 } from '../types/models';
-import { isChatFontId } from '../theme/chatFont.ts';
+import { DEFAULT_CHAT_FONT_SIZE, isChatFontId, isChatFontSize } from '../theme/chatFont.ts';
 import { isThemePaletteId } from '../theme/theme.ts';
 
 const BROWSER_UI_PREFERENCES_KEY = 'th-browser-ui-preferences';
@@ -16,6 +17,7 @@ export interface BrowserUiPreferences {
   themePalette: ThemePaletteId;
   atmosphereEffect: AtmosphereEffectId;
   chatFont: ChatFontId;
+  chatFontSize: ChatFontSize;
 }
 
 export const DEFAULT_BROWSER_UI_PREFERENCES: BrowserUiPreferences = {
@@ -24,6 +26,7 @@ export const DEFAULT_BROWSER_UI_PREFERENCES: BrowserUiPreferences = {
   themePalette: 'modern',
   atmosphereEffect: 'off',
   chatFont: 'songti',
+  chatFontSize: DEFAULT_CHAT_FONT_SIZE,
 };
 
 export function hasBrowserUiPreferences(): boolean {
@@ -49,6 +52,7 @@ export function parseBrowserUiPreferences(value: string | null | undefined): Bro
       chatFont: (preferences.chatFont as string | undefined) === 'heiti'
         ? 'default'
         : isChatFontId(preferences.chatFont) ? preferences.chatFont : 'songti',
+      chatFontSize: isChatFontSize(preferences.chatFontSize) ? preferences.chatFontSize : DEFAULT_CHAT_FONT_SIZE,
     };
   } catch {
     return null;

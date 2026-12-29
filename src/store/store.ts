@@ -80,7 +80,7 @@ import {
 } from '../core/skills';
 import { CHARACTER_BOOK_TOOL, hasUsableCharacterBook, injectCharacterBookToolContext, mergeCharacterBooks } from '../core/characterBook';
 import { createSessionWorkspaceDir, ensureSessionWorkspaceDir, deleteSessionWorkspace, isCurrentInstanceWorkspaceDir, mountSkillWorkspace, unmountSkillWorkspaceEverywhere } from '../core/tools/generatedToolExecutor';
-import { applyChatFont } from '../theme/chatFont';
+import { applyChatFont, applyChatFontSize, DEFAULT_CHAT_FONT_SIZE } from '../theme/chatFont';
 import { applyTheme as applyThemeManual, cacheTheme, isThemePaletteId, watchSystemTheme } from '../theme/theme';
 import { setLanguage, translate } from '../core/i18n';
 import { DEFAULT_BROWSER_UI_PREFERENCES, hasBrowserUiPreferences, parseBrowserUiPreferences, readBrowserUiPreferences, saveBrowserUiPreferences } from '../core/browserPreferences';
@@ -457,6 +457,7 @@ export const useStore = create<AppState>((set, get) => ({
         cacheTheme(settings.themeMode, settings.themePalette);
         applyThemeManual(settings.themeMode, settings.themePalette);
         applyChatFont(settings.chatFont);
+        applyChatFontSize(settings.chatFontSize);
         // 跟随系统模式下，系统切换深浅色时自动重新应用主题
         watchSystemTheme(() => {
           const s = useStore.getState().settings;
@@ -500,19 +501,20 @@ export const useStore = create<AppState>((set, get) => ({
     if (!current) return;
     if (current.autoVoiceEnabled && partial.autoVoiceEnabled === false) stopVoicePlayback();
     const next = { ...current, ...partial };
-    const { language, themeMode, themePalette, atmosphereEffect, chatFont, ...sharedChanges } = partial;
-    if (language !== undefined || themeMode !== undefined || themePalette !== undefined || atmosphereEffect !== undefined || chatFont !== undefined) {
+    const { language, themeMode, themePalette, atmosphereEffect, chatFont, chatFontSize, ...sharedChanges } = partial;
+    if (language !== undefined || themeMode !== undefined || themePalette !== undefined || atmosphereEffect !== undefined || chatFont !== undefined || chatFontSize !== undefined) {
       const browserPreferences = saveBrowserUiPreferences({
         language: language !== undefined ? language : current.language,
         themeMode: themeMode ?? current.themeMode,
         themePalette: themePalette ?? current.themePalette,
         atmosphereEffect: atmosphereEffect ?? current.atmosphereEffect,
         chatFont: chatFont ?? current.chatFont,
+        chatFontSize: chatFontSize ?? current.chatFontSize,
       });
       writeSharedUiState(SHARED_UI_STATE_KEYS.browserUiPreferences, JSON.stringify(browserPreferences));
     }
     if (Object.keys(sharedChanges).length > 0) {
-      await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'modern', atmosphereEffect: 'off', chatFont: 'songti' });
+      await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'modern', atmosphereEffect: 'off', chatFont: 'songti', chatFontSize: DEFAULT_CHAT_FONT_SIZE });
     }
     set({ settings: next });
     const pending = get().pendingConfirmation;
@@ -532,6 +534,7 @@ export const useStore = create<AppState>((set, get) => ({
     cacheTheme(next.themeMode, next.themePalette);
     applyThemeManual(next.themeMode, next.themePalette);
     applyChatFont(next.chatFont);
+    applyChatFontSize(next.chatFontSize);
   },
 
   resetTavern: async () => {
@@ -684,7 +687,7 @@ export const useStore = create<AppState>((set, get) => ({
     const provider = await db.providers.get(option.providerId);
     if (!provider || !isEnabledProviderModel(provider, option.modelId)) return;
     const next = { ...current, defaultModel: option.modelId, defaultProviderId: option.providerId };
-    await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'modern', atmosphereEffect: 'off', chatFont: 'songti' });
+    await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'modern', atmosphereEffect: 'off', chatFont: 'songti', chatFontSize: DEFAULT_CHAT_FONT_SIZE });
     set({ settings: next });
   },
 

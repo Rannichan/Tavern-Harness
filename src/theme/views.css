@@ -1396,10 +1396,8 @@
 .theme-mode-row .select {
   width: 100%;
 }
-.theme-mode-hint {
-  color: var(--text-muted);
-  font-size: var(--font-size-caption);
-  line-height: 1.45;
+.theme-mode-label-hint {
+  margin-left: 4px;
 }
 @media (max-width: 620px) {
   .theme-palette-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
