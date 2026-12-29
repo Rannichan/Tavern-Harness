@@ -9,7 +9,8 @@
  *   server/               本地服务与技能模块（无外部 npm 依赖）
  *   web/                  dist 的前端静态文件（server.url 指向的 Node 服务直接提供）
  *
- * `npm run android:sync` = vite build + 本脚本 + cap sync android。
+ * `npm run android:sync` = vite build + 本脚本 + cap sync android +
+ * 清理 Capacitor 顶层重复静态资源（prune-android-web-assets.mjs）。
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
