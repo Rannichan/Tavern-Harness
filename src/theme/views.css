@@ -700,6 +700,9 @@
   min-width: 0;
   margin: 0;
 }
+.provider-group .workshop-section-toolbar > .btn {
+  margin-left: auto;
+}
 
 .workshop-section-actions-row {
   display: flex;
@@ -732,9 +735,6 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-.provider-group-toolbar > .group-label {
-  flex: 1 1 auto;
 }
 .list-item.skill-list-item,
 .list-item.model-provider-card {

@@ -579,11 +579,11 @@ function ScrollingProviderName({ name }: { name: string }) {
   );
 }
 
-function ProviderGroup({ icon, title, action, children }: { icon: string; title: string; action: ReactNode; children: ReactNode }) {
+function ProviderGroup({ title, action, children }: { title: string; action: ReactNode; children: ReactNode }) {
   return (
     <div className="provider-group">
-      <div className="workshop-section-toolbar provider-group-toolbar">
-        <span className="group-label"><Icon name={icon} size={16} />{title}</span>
+      <div className="workshop-section-toolbar">
+        <span className="group-label">{title}</span>
         {action}
       </div>
       {children}
@@ -735,14 +735,13 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
 
   return (
     <ProviderGroup
-      icon="image"
       title={t('settings.imageProviderGroupTitle', { n: providers.length })}
       action={<button
-        className="settings-add-btn settings-gen-reset"
+        className="btn btn-primary btn-sm settings-gen-reset"
         disabled={availableKinds.length === 0}
         onClick={() => setEditing({ kind: availableKinds[0], apiKey: '', isEnabled: true, createdAt: Date.now() })}
       >
-        <Icon name="plus" size={13} /> {t('settings.addProvider')}
+        <Icon name="plus" size={13} /> {t('settings.addImageProvider')}
       </button>}
     >
       <div className="provider-list">
@@ -940,14 +939,13 @@ function VoiceProviderManager({ providers, onChanged }: { providers: VoiceProvid
 
   return (
     <ProviderGroup
-      icon="speaker"
       title={t('settings.voiceProviderGroupTitle', { n: providers.length })}
       action={<button
-        className="settings-add-btn settings-gen-reset"
+        className="btn btn-primary btn-sm settings-gen-reset"
         disabled={availableKinds.length === 0}
         onClick={() => setEditing({ kind: availableKinds[0], apiKey: '', isEnabled: true, createdAt: Date.now() })}
       >
-        <Icon name="plus" size={13} /> {t('settings.addProvider')}
+        <Icon name="plus" size={13} /> {t('settings.addVoiceProvider')}
       </button>}
     >
       <div className="provider-list">
@@ -1081,11 +1079,10 @@ function ProviderManager({ providers, onChanged }: { providers: ApiProvider[]; o
 
   return (
     <ProviderGroup
-      icon="cpu"
       title={t('settings.providerGroupTitle', { n: providers.length })}
       action={<button
         data-opening-target="add-provider"
-        className="settings-add-btn settings-gen-reset"
+        className="btn btn-primary btn-sm settings-gen-reset"
         onClick={() => setEditing({ name: '', baseUrl: '', apiKey: '', isEnabled: true, cachedModelsCsv: '', modelAliasesJson: '{}', createdAt: Date.now() })}
       >
         <Icon name="plus" size={13} /> {t('settings.addProvider')}
