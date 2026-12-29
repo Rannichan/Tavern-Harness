@@ -294,7 +294,7 @@ function CharacterGrid({ npcs, onEdit, onImportCard }: { npcs: NpcCharacter[]; o
       </div>
       <MasonryGrid>
         {npcs.map((n) => (
-          <div key={n.id} className="char-card fade-up">
+          <div key={n.id} className="char-card">
             <div className="cname">
               <Avatar name={n.name} colorOrdinal={n.avatarColorOrdinal} imageUrl={n.avatarDataUrl} size="xs" />
               <ScrollingCardName name={n.name} />
@@ -793,7 +793,7 @@ function WorldBookList({ books, onChanged }: {
             knowledge.total > 0 ? t('workshop.wbKnowledgeMeta', { enabled: knowledge.enabled, total: knowledge.total }) : '',
           ].filter(Boolean).join(' · ');
           return (
-            <div key={b.id} className="char-card wb-card fade-up">
+            <div key={b.id} className="char-card wb-card">
               <div className="cname">
                 <span className="character-book-icon">📖</span>
                 <ScrollingCardName name={b.name} />
@@ -1034,11 +1034,16 @@ function ToolRecordList() {
   const [importDraft, setImportDraft] = useState<ToolRecord | null>(null);
   const [showImportDialog, setShowImportDialog] = useState(false);
 
-  const [custom, setCustom] = useState<ToolRecord[]>([]);
-  const [builtin, setBuiltin] = useState<ToolRecord[]>([]);
+  // 直接用 store 里的工具初始化分组，首帧就能画出卡片；若先用空数组再等
+  // useEffect 同步，第一次打开工具表会先闪一下 0 个工具的空面板。
+  const [custom, setCustom] = useState<ToolRecord[]>(() => tools.filter((tt) => toolOrigin(tt) !== 'builtin'));
+  const [builtin, setBuiltin] = useState<ToolRecord[]>(() => tools.filter((tt) => toolOrigin(tt) === 'builtin'));
 
   // 从 store 同步分组：自定义与导入合并为一组（导入来源用 tag 区分），内置单独一组。
+  const syncedToolsRef = useRef(tools);
   useEffect(() => {
+    if (syncedToolsRef.current === tools) return;
+    syncedToolsRef.current = tools;
     setCustom(tools.filter((tt) => toolOrigin(tt) !== 'builtin'));
     setBuiltin(tools.filter((tt) => toolOrigin(tt) === 'builtin'));
   }, [tools]);

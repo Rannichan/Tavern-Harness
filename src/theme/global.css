@@ -2086,11 +2086,13 @@ body.resizing {
 @keyframes fadeUp {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    /* 用独立的 translate 属性，避免动画覆盖元素自身的 transform
+       （例如工具卡片拖拽时由 dnd-kit 写入的位移）。 */
+    translate: 0 8px;
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    translate: 0 0;
   }
 }
 .fade-up {

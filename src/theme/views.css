@@ -683,6 +683,15 @@
 .workshop-tab-panel[data-active='false'] {
   display: none;
 }
+/* 所有标签页的卡片共用角色卡 / 世界书的入场动画。面板以 display:none 隐藏，
+   再次显示时动画会重新播放，因此切换标签页时整套卡片保持一致的过渡。 */
+.workshop-tab-panel[data-active='true'] .char-card,
+.workshop-tab-panel[data-active='true'] .list-item,
+.settings-tab-panel[data-active='true'] .list-item,
+.settings-tab-panel[data-active='true'] .set-section,
+.settings-tab-panel[data-active='true'] .voice-default-card {
+  animation: fadeUp 0.25s ease both;
+}
 .skills-manager {
   display: flex;
   flex-direction: column;
