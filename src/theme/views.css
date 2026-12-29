@@ -831,8 +831,7 @@
   gap: 4px;
   min-width: 0;
 }
-.skill-status-summary,
-.provider-status-summary {
+.skill-status-summary {
   color: var(--text-muted);
   font-size: var(--font-size-xs);
   line-height: 1.45;

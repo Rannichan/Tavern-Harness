@@ -596,7 +596,6 @@ function ProviderCard({
   onToggle,
   bodyLabel,
   bodyTitle,
-  statusSummary,
   countSummary,
   editLabel,
   deleteLabel,
@@ -611,7 +610,6 @@ function ProviderCard({
   onToggle: () => void | Promise<void>;
   bodyLabel: string;
   bodyTitle?: string;
-  statusSummary: string;
   countSummary: string;
   editLabel: string;
   deleteLabel: string;
@@ -687,7 +685,6 @@ function ProviderCard({
       </div>
       <div className="provider-card-footer">
         <div className="provider-card-footer-summary">
-          <small className="provider-status-summary">{statusSummary}</small>
           <small className="provider-model-count">{countSummary}</small>
         </div>
         <div className="provider-actions">
@@ -753,7 +750,7 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
           const workflowConfigured = Boolean(provider.workflow?.trim());
           const detail = isComfyUi
             ? provider.baseUrl?.trim() || (provider.kind === 'comfyui-cloud' ? COMFY_CLOUD_BASE_URL : '')
-            : provider.apiKey.trim() ? t('settings.apiKeyConfigured') : t('settings.apiKeyMissing');
+            : undefined;
           const bodyTitle = isComfyUi
             ? t(workflowConfigured ? 'settings.comfyuiWorkflowConfigured' : 'settings.comfyuiWorkflowMissing')
             : models.join(', ');
@@ -770,7 +767,6 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
               }}
               bodyLabel={t('settings.providerModelsLabel')}
               bodyTitle={bodyTitle}
-              statusSummary={t(provider.isEnabled ? 'settings.imageProviderEnabledHint' : 'settings.imageProviderDisabledHint')}
               countSummary={t('settings.providerModelCount', { n: models.length })}
               editLabel={t('settings.editImageProvider')}
               deleteLabel={t('settings.deleteImageProvider')}
@@ -960,7 +956,6 @@ function VoiceProviderManager({ providers, onChanged }: { providers: VoiceProvid
               key={provider.id}
               name={providerName(provider.kind)}
               tag={t('settings.voiceServiceTag')}
-              detail={provider.apiKey.trim() ? t('settings.apiKeyConfigured') : t('settings.apiKeyMissing')}
               enabled={provider.isEnabled}
               onToggle={async () => {
                 await db.voiceProviders.update(provider.id!, { isEnabled: !provider.isEnabled });
@@ -968,7 +963,6 @@ function VoiceProviderManager({ providers, onChanged }: { providers: VoiceProvid
               }}
               bodyLabel={t('settings.providerVoicesLabel')}
               bodyTitle={options.voices.map((voice) => voiceLabel(voice.id)).join(', ')}
-              statusSummary={t(provider.isEnabled ? 'settings.voiceProviderEnabledHint' : 'settings.voiceProviderDisabledHint')}
               countSummary={t('settings.voiceProviderVoiceCount', { n: options.voices.length })}
               editLabel={t('settings.editVoiceProvider')}
               deleteLabel={t('settings.deleteVoiceProvider')}
@@ -1112,7 +1106,6 @@ function ProviderManager({ providers, onChanged }: { providers: ApiProvider[]; o
               onToggle={() => toggleEnabled(p)}
               bodyLabel={t('settings.providerModelsLabel')}
               bodyTitle={modelLabels.join(', ')}
-              statusSummary={t(p.isEnabled ? 'settings.providerEnabledHint' : 'settings.providerDisabledHint')}
               countSummary={t('settings.providerModelCount', { n: visibleModels.length })}
               editLabel={t('settings.editProvider')}
               deleteLabel={t('settings.deleteProvider')}
