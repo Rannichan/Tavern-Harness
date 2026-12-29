@@ -1028,7 +1028,8 @@ body.resizing {
   border-bottom: 1px solid var(--border-soft);
 }
 /* 新建按钮：粗体文字 + 加号，不高亮 */
-.session-new-btn {
+.session-new-btn,
+.settings-add-btn {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -1042,7 +1043,8 @@ body.resizing {
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
-.session-new-btn:hover {
+.session-new-btn:hover,
+.settings-add-btn:hover {
   background: var(--surface-2);
   color: var(--text-accent);
 }

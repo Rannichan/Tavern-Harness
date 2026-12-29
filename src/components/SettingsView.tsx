@@ -619,7 +619,7 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
       <div className="settings-section-head">
         <h3>{t('settings.imageProviderTitle')}</h3>
         <button
-          className="btn btn-sm settings-gen-reset"
+          className="settings-add-btn settings-gen-reset"
           disabled={availableKinds.length === 0}
           onClick={() => setEditing({ kind: availableKinds[0], apiKey: '', isEnabled: true, createdAt: Date.now() })}
         >
@@ -807,7 +807,7 @@ function VoiceProviderManager({ providers, onChanged }: { providers: VoiceProvid
       <div className="settings-section-head">
         <h3>{t('settings.voiceProviderTitle')}</h3>
         <button
-          className="btn btn-sm settings-gen-reset"
+          className="settings-add-btn settings-gen-reset"
           disabled={availableKinds.length === 0}
           onClick={() => setEditing({ kind: availableKinds[0], apiKey: '', isEnabled: true, createdAt: Date.now() })}
         >
@@ -941,13 +941,13 @@ function ProviderManager({ providers, onChanged }: { providers: ApiProvider[]; o
         <h3>{t('settings.providerTitle')}</h3>
         <button
           data-opening-target="add-provider"
-          className="btn btn-sm settings-gen-reset"
+          className="settings-add-btn settings-gen-reset"
           onClick={() => setEditing({ name: '', baseUrl: '', apiKey: '', isEnabled: true, cachedModelsCsv: '', modelAliasesJson: '{}', createdAt: Date.now() })}
         >
           <Icon name="plus" size={13} /> {t('settings.addProvider')}
         </button>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="provider-list">
         {providers.length === 0 && <div className="typo-body-sm text-muted">{t('settings.noProvider')}</div>}
         {orderedProviders.map((p) => {
           const aliases = modelAliases(p);
@@ -955,27 +955,58 @@ function ProviderManager({ providers, onChanged }: { providers: ApiProvider[]; o
           const visibleModels = p.cachedModelsCsv.split(',').map((model) => model.trim()).filter((model) => enabledModels.has(model));
 
           return (
-            <div key={p.id} className={`provider-card ${p.isEnabled ? '' : 'disabled'}`}>
-              <div className="p-head">
-                {/* 启用开关放在卡片左侧最外面 */}
-                <label className="switch" title={p.isEnabled ? t('settings.disable') : t('settings.enable')}>
-                  <input type="checkbox" checked={p.isEnabled} onChange={() => toggleEnabled(p)} />
-                  <span className="switch-slider" />
+            <div key={p.id} className={`list-item model-provider-card${p.isEnabled ? '' : ' is-disabled'}`}>
+              <div className="provider-card-header">
+                <div className="provider-title-block">
+                  <div className="provider-title-row">
+                    <ScrollingProviderName name={p.name} />
+                    <span className="tag">{t('settings.textServiceTag')}</span>
+                  </div>
+                  <code className="provider-base-url" title={p.baseUrl}>{p.baseUrl}</code>
+                </div>
+                <label className="provider-toggle-control" title={p.isEnabled ? t('settings.disable') : t('settings.enable')}>
+                  <span>
+                    <strong>{t('settings.providerEnableControl')}</strong>
+                    <small>{t(p.isEnabled ? 'settings.providerStatusEnabled' : 'settings.providerStatusDisabled')}</small>
+                  </span>
+                  <span className="switch">
+                    <input type="checkbox" checked={p.isEnabled} onChange={() => toggleEnabled(p)} />
+                    <span className="switch-slider" />
+                  </span>
                 </label>
-                <ScrollingProviderName name={p.name} />
-                <span className="p-status text">{t('settings.textServiceTag')}</span>
-                <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-                  <button className="btn btn-sm" onClick={() => setEditing(p)}>{t('common.edit')}</button>
-                  <button className="btn btn-sm btn-danger" onClick={() => setPendingDelete(p)}><Icon name="trash" size={12} /></button>
+              </div>
+              <div className="provider-card-body">
+                <div className="provider-field-label">{t('settings.providerModelsLabel')}</div>
+                <div
+                  className="provider-models"
+                  title={visibleModels.map((model) => aliases[model]?.trim() || model).join(', ')}
+                >
+                  {visibleModels.length > 0 ? (
+                    visibleModels.map((model) => (
+                      <span className="tool-tag provider-model-tag" key={model} title={model}>
+                        {aliases[model]?.trim() || model}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="provider-empty-models">{t('settings.emptyModels')}</span>
+                  )}
                 </div>
               </div>
-              <div className="p-url">{p.baseUrl}</div>
-              <div className="provider-inline-detail">
-                <b>{t('settings.models')}</b>
-                {visibleModels.length > 0
-                  ? visibleModels.slice(0, 12).map((model) => aliases[model]?.trim() || model).join(', ')
-                  : t('settings.emptyModels')}
-                {visibleModels.length > 12 ? '…' : ''}
+              <div className="provider-card-footer">
+                <div className="provider-card-footer-summary">
+                  <small className={`provider-status-summary${p.isEnabled ? '' : ' is-unavailable'}`}>
+                    {t(p.isEnabled ? 'settings.providerEnabledHint' : 'settings.providerDisabledHint')}
+                  </small>
+                  <small className="provider-model-count">{t('settings.providerModelCount', { n: visibleModels.length })}</small>
+                </div>
+                <div className="provider-actions">
+                  <button className="btn btn-sm" onClick={() => setEditing(p)} aria-label={t('settings.editProvider')} title={t('settings.editProvider')}>
+                    <Icon name="pencil" size={12} />
+                  </button>
+                  <button className="btn btn-sm btn-danger" onClick={() => setPendingDelete(p)} aria-label={t('settings.deleteProvider')} title={t('settings.deleteProvider')}>
+                    <Icon name="trash" size={12} />
+                  </button>
+                </div>
               </div>
             </div>
           );
