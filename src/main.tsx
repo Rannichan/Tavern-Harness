@@ -7,6 +7,7 @@ import { installAutoHideScrollbars } from './core/autoHideScrollbars';
 import { initMobileViewport } from './core/mobileViewport';
 import { installWeChatTouchSelectionGuard } from './core/wechatTouch';
 import './theme/global.css';
+import './theme/chatFonts.css';
 
 try {
   // React 挂载前完成主题变量初始化，避免新标签页先按 CSS 默认主题绘制壳层。

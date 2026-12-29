@@ -4,7 +4,7 @@
    ============================================================ */
 
 :root {
-  background: #F7F0E4;
+  background: #F5F5F7;
   color-scheme: light;
   /* Android 旧版 WebView 拿不到 env(safe-area-inset-*)，MainActivity 会注入
      --safe-area-inset-* 变量；没有注入时（桌面/浏览器）回退到 env()。 */
@@ -101,7 +101,7 @@ body,
 
 html,
 body {
-  background: var(--bg, #F7F0E4);
+  background: var(--bg, #F5F5F7);
 }
 
 body {

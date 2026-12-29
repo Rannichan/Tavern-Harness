@@ -119,13 +119,13 @@ function cachedThemeMode(): ThemeMode | null {
 function cachedThemePalette(): ThemePaletteId {
   try {
     const v = localStorage.getItem(THEME_PALETTE_CACHE_KEY);
-    return isThemePaletteId(v) ? v : 'amber';
+    return isThemePaletteId(v) ? v : 'modern';
   } catch {
-    return 'amber';
+    return 'modern';
   }
 }
 
-export function applyTheme(mode: ThemeMode, palette: ThemePaletteId = 'amber'): void {
+export function applyTheme(mode: ThemeMode, palette: ThemePaletteId = 'modern'): void {
   const dark = isDarkMode(mode);
   const p = PALETTES[palette];
   const root = document.documentElement;

@@ -23,16 +23,17 @@
             modern: { light: '#F5F5F7', dark: '#000000' },
           };
           const cachedPalette = localStorage.getItem('tav-theme-palette');
-          const palette = cachedPalette && Object.prototype.hasOwnProperty.call(backgrounds, cachedPalette) ? cachedPalette : 'amber';
+          const palette = cachedPalette && Object.prototype.hasOwnProperty.call(backgrounds, cachedPalette) ? cachedPalette : 'modern';
           const background = backgrounds[palette][dark ? 'dark' : 'light'];
           root.dataset.theme = dark ? 'dark' : 'light';
           root.dataset.palette = palette;
           root.style.colorScheme = dark ? 'dark' : 'light';
           root.style.backgroundColor = background;
           root.style.setProperty('--bg', background);
-          root.style.setProperty('--surface', dark ? '#211A10' : '#FDFBF5');
-          root.style.setProperty('--text', dark ? '#F2EADC' : '#241c10');
-          root.style.setProperty('--text-dim', dark ? '#AA9C86' : '#7a6a50');
+          const modern = palette === 'modern';
+          root.style.setProperty('--surface', modern ? (dark ? '#1C1C1E' : '#FFFFFF') : (dark ? '#211A10' : '#FDFBF5'));
+          root.style.setProperty('--text', modern ? (dark ? '#F5F5F7' : '#1D1D1F') : (dark ? '#F2EADC' : '#241c10'));
+          root.style.setProperty('--text-dim', modern ? (dark ? '#A1A1A6' : '#6E6E73') : (dark ? '#AA9C86' : '#7a6a50'));
           document.querySelector('meta[name="theme-color"]').content = background;
         } catch {
           // Use the CSS fallback when browser storage is unavailable.

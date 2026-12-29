@@ -406,7 +406,7 @@ export const useStore = create<AppState>((set, get) => ({
         const legacyBrowserPreferences = hasBrowserUiPreferences() ? readBrowserUiPreferences() : null;
         const browserPreferences = sharedBrowserPreferences
           ?? legacyBrowserPreferences
-          ?? { ...DEFAULT_BROWSER_UI_PREFERENCES, language: serverSettings.language, themeMode: serverSettings.themeMode, themePalette: isThemePaletteId(serverSettings.themePalette) ? serverSettings.themePalette : 'amber' };
+          ?? { ...DEFAULT_BROWSER_UI_PREFERENCES, language: serverSettings.language, themeMode: serverSettings.themeMode, themePalette: isThemePaletteId(serverSettings.themePalette) ? serverSettings.themePalette : 'modern' };
         saveBrowserUiPreferences(browserPreferences);
         if (!readOnly && !sharedBrowserPreferences) {
           writeSharedUiState(SHARED_UI_STATE_KEYS.browserUiPreferences, JSON.stringify(browserPreferences));
@@ -502,7 +502,7 @@ export const useStore = create<AppState>((set, get) => ({
       writeSharedUiState(SHARED_UI_STATE_KEYS.browserUiPreferences, JSON.stringify(browserPreferences));
     }
     if (Object.keys(sharedChanges).length > 0) {
-      await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'amber', atmosphereEffect: 'off', chatFont: 'default' });
+      await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'modern', atmosphereEffect: 'off', chatFont: 'songti' });
     }
     set({ settings: next });
     const pending = get().pendingConfirmation;
@@ -674,7 +674,7 @@ export const useStore = create<AppState>((set, get) => ({
     const provider = await db.providers.get(option.providerId);
     if (!provider || !isEnabledProviderModel(provider, option.modelId)) return;
     const next = { ...current, defaultModel: option.modelId, defaultProviderId: option.providerId };
-    await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'amber', atmosphereEffect: 'off', chatFont: 'default' });
+    await db.settings.put({ ...next, language: null, themeMode: 'system', themePalette: 'modern', atmosphereEffect: 'off', chatFont: 'songti' });
     set({ settings: next });
   },
 

@@ -21,9 +21,9 @@ export interface BrowserUiPreferences {
 export const DEFAULT_BROWSER_UI_PREFERENCES: BrowserUiPreferences = {
   language: null,
   themeMode: 'system',
-  themePalette: 'amber',
+  themePalette: 'modern',
   atmosphereEffect: 'off',
-  chatFont: 'default',
+  chatFont: 'songti',
 };
 
 export function hasBrowserUiPreferences(): boolean {
@@ -43,9 +43,12 @@ export function parseBrowserUiPreferences(value: string | null | undefined): Bro
     return {
       language: preferences.language === 'zh-CN' || preferences.language === 'zh-TW' || preferences.language === 'en' ? preferences.language : null,
       themeMode: preferences.themeMode === 'light' || preferences.themeMode === 'dark' || preferences.themeMode === 'system' ? preferences.themeMode : 'system',
-      themePalette: isThemePaletteId(preferences.themePalette) ? preferences.themePalette : 'amber',
+      themePalette: isThemePaletteId(preferences.themePalette) ? preferences.themePalette : 'modern',
       atmosphereEffect: preferences.atmosphereEffect === 'snow' ? 'snow' : 'off',
-      chatFont: isChatFontId(preferences.chatFont) ? preferences.chatFont : 'default',
+      // 早期版本的独立「黑体」选项保留为显式黑体；缺失或非法的值使用新的默认宋体。
+      chatFont: (preferences.chatFont as string | undefined) === 'heiti'
+        ? 'default'
+        : isChatFontId(preferences.chatFont) ? preferences.chatFont : 'songti',
     };
   } catch {
     return null;

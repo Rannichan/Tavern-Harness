@@ -863,9 +863,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultModel: '',
   defaultProviderId: null,
   themeMode: 'system',
-  themePalette: 'amber',
+  themePalette: 'modern',
   atmosphereEffect: 'off',
-  chatFont: 'default',
+  chatFont: 'songti',
   language: null,
   ...DEFAULT_GENERATION_SETTINGS,
   seed: -1,
@@ -941,7 +941,7 @@ export async function initDatabase(): Promise<void> {
       await db.settings.update(1, { atmosphereEffect: 'off' });
     }
     if (settings && settings.chatFont === undefined) {
-      await db.settings.update(1, { chatFont: 'default' });
+      await db.settings.update(1, { chatFont: 'songti' });
     }
     if (settings && (settings.language !== null || settings.themeMode !== 'system')) {
       await db.settings.update(1, { language: null, themeMode: 'system' });

@@ -50,8 +50,19 @@ test('modern theme applies a neutral base with the Apple blue accent', () => {
   }
 });
 
+test('the theme defaults to the modern palette', () => {
+  const mock = installDocumentMock();
+  try {
+    applyTheme('light');
+    assert.equal(mock.root.dataset.palette, 'modern');
+    assert.equal(mock.styles.get('--bg'), '#F5F5F7');
+  } finally {
+    mock.restore();
+  }
+});
+
 test('chat bubble font choices include default and the main Chinese typefaces', () => {
-  assert.deepEqual(CHAT_FONTS, ['default', 'songti', 'kaiti', 'fangsong']);
+  assert.deepEqual(CHAT_FONTS, ['songti', 'kaiti', 'fangsong', 'default']);
   assert.equal(isChatFontId('songti'), true);
   assert.equal(isChatFontId('kaiti'), true);
   assert.equal(isChatFontId('heiti'), false);
