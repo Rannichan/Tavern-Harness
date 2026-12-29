@@ -584,11 +584,11 @@ function ScrollingProviderName({ name }: { name: string }) {
   );
 }
 
-function ProviderGroup({ title, action, children }: { title: string; action: ReactNode; children: ReactNode }) {
+function ProviderGroup({ icon, title, action, children }: { icon: string; title: string; action: ReactNode; children: ReactNode }) {
   return (
     <div className="provider-group">
       <div className="workshop-section-toolbar provider-group-toolbar">
-        <span className="group-label">{title}</span>
+        <span className="group-label"><Icon name={icon} size={16} />{title}</span>
         {action}
       </div>
       {children}
@@ -743,6 +743,7 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
 
   return (
     <ProviderGroup
+      icon="image"
       title={t('settings.imageProviderGroupTitle', { n: providers.length })}
       action={<button
         className="settings-add-btn settings-gen-reset"
@@ -948,6 +949,7 @@ function VoiceProviderManager({ providers, onChanged }: { providers: VoiceProvid
 
   return (
     <ProviderGroup
+      icon="speaker"
       title={t('settings.voiceProviderGroupTitle', { n: providers.length })}
       action={<button
         className="settings-add-btn settings-gen-reset"
@@ -1090,6 +1092,7 @@ function ProviderManager({ providers, onChanged }: { providers: ApiProvider[]; o
 
   return (
     <ProviderGroup
+      icon="cpu"
       title={t('settings.providerGroupTitle', { n: providers.length })}
       action={<button
         data-opening-target="add-provider"
