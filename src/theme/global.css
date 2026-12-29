@@ -2127,6 +2127,10 @@ body.resizing {
   border-color: rgb(255 255 255 / 35%);
   border-top-color: #fff;
 }
+.btn-danger .spinner {
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+  border-top-color: var(--danger);
+}
 
 .table {
   width: 100%;

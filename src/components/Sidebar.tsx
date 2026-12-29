@@ -583,8 +583,11 @@ export function Sidebar({ onMobileOpenChange }: { onMobileOpenChange?: (open: bo
           </div>
           <div className="modal-foot">
             <button className="btn" onClick={() => setConfirmDelete(null)}>{t('common.cancel')}</button>
-            <button className="btn btn-danger" disabled={deletingSession} onClick={handleDelete}>
-              <Icon name="trash" size={13} /> {t('common.delete')}
+            <button className="btn btn-danger" disabled={deletingSession} aria-busy={deletingSession} onClick={handleDelete}>
+              {deletingSession
+                ? <span className="spinner" style={{ width: 13, height: 13 }} aria-hidden="true" />
+                : <Icon name="trash" size={13} />}
+              {t('common.delete')}
             </button>
           </div>
         </Modal>
