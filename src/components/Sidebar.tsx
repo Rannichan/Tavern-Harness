@@ -15,6 +15,7 @@ import { useAllManualChaptersCompleted } from '../core/manualProgress';
 import { PopoverMenu } from './PopoverMenu';
 import { unlockAchievement } from '../core/achievements';
 import { useBackHandler } from '../core/useBackHandler';
+import { formatRelativeTime } from '../core/relativeTime';
 
 const SIDEBAR_MIN = 240;
 const SHAREHOLDER_CLICK_COUNT = 5;
@@ -69,6 +70,8 @@ export function Sidebar({ onMobileOpenChange }: { onMobileOpenChange?: (open: bo
   const [editTarget, setEditTarget] = useState<ChatSession | null>(null);
   const [sessionMenu, setSessionMenu] = useState<{ session: ChatSession; x: number; y: number } | null>(null);
   const [query, setQuery] = useState('');
+  // 相对时间每 30 秒刷新一次，避免“just now / N mins ago”长时间停留在旧值。
+  const [now, setNow] = useState(() => Date.now());
   const [appUrl, setAppUrl] = useState(() => window.location.href);
   // 搜索命中的会话 id 集合（null = 未在搜索中）
   const [searchHits, setSearchHits] = useState<Set<number> | null>(null);
@@ -87,6 +90,11 @@ export function Sidebar({ onMobileOpenChange }: { onMobileOpenChange?: (open: bo
   useEffect(() => {
     onMobileOpenChange?.(mobileOpen);
   }, [mobileOpen, onMobileOpenChange]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const openForGuide = () => {
@@ -462,7 +470,16 @@ export function Sidebar({ onMobileOpenChange }: { onMobileOpenChange?: (open: bo
                     <span className="spinned" title={t('nav.pinSession')}><Icon name="pin" size={11} /></span>
                   )}
                   <FadeOverflowText className="stitle-text">{s.title}</FadeOverflowText>
-                  {hasActivity && <span className="session-activity-dot" aria-label={t('nav.sessionActive')} />}
+                  <span className="smeta-meta">
+                    {hasActivity && <span className="session-activity-dot" aria-label={t('nav.sessionActive')} />}
+                    <time
+                      className="stime"
+                      dateTime={new Date(s.updatedAt).toISOString()}
+                      title={new Date(s.updatedAt).toLocaleString()}
+                    >
+                      {formatRelativeTime(s.updatedAt, now)}
+                    </time>
+                  </span>
                 </div>
                 <FadeOverflowText className="sprev">{s.lastMessage || t('nav.newConversation')}</FadeOverflowText>
               </div>

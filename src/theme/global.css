@@ -979,11 +979,28 @@ body.resizing {
   width: 8px;
   height: 8px;
   flex: 0 0 8px;
-  margin-left: auto;
   border-radius: 50%;
   background: #38c976;
   box-shadow: 0 0 0 0 color-mix(in srgb, #38c976 55%, transparent);
   animation: session-activity-breathe 1.8s ease-in-out infinite;
+}
+/* 标题行右侧：活动指示点 + 最近活动时间 */
+.session-item .smeta-meta {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.session-item .stime {
+  flex-shrink: 0;
+  /* 时间跟随标题行继承了衬线展示字体，这里显式改回无衬线 */
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 @keyframes session-activity-breathe {
   0%, 100% {
