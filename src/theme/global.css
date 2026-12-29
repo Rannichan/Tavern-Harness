@@ -1169,7 +1169,12 @@ body.resizing {
   background: var(--danger-soft);
 }
 .btn-danger:hover {
+  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
   background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+.btn-danger:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--danger) 70%, transparent);
+  outline-offset: 2px;
 }
 .btn-ghost {
   background: transparent;

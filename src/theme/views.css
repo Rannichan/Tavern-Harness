@@ -1252,7 +1252,8 @@
 .about-card-actions .btn,
 .tool-item-actions .btn,
 .kb-entry-delete {
-  min-height: 25px;
+  height: 25px;
+  line-height: 1;
 }
 
 /* ---------- 工具详情弹窗 ---------- */
@@ -3067,19 +3068,6 @@
   gap: 8px;
   margin-left: auto;
   max-width: 100%;
-}
-.settings-reset-section {
-  border-color: color-mix(in srgb, var(--danger) 48%, var(--border));
-}
-.settings-reset-section .about-card-body {
-  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
-}
-.settings-reset-section:hover {
-  border-color: color-mix(in srgb, var(--danger) 72%, var(--border));
-  background: color-mix(in srgb, var(--danger) 3%, var(--surface));
-}
-.settings-reset-section:hover .about-card-body {
-  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
 }
 .unseen-dot {
   /* 与品牌 Logo 上的未读光点同尺寸，所有未读提示视觉一致 */
