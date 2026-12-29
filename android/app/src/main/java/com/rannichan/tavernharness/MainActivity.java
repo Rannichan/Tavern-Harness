@@ -82,6 +82,11 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onPageCommitVisible(WebView view, String url) {
                 injectSafeAreaCss();
+                // 内容已提交到屏幕即可撤掉原生启动图；不必等 load 完成，
+                // 否则更快的设备可能在启动图后面就把网页启动页淡出了。
+                if (appRequested.get() && url != null && url.startsWith(APP_URL)) {
+                    dismissSplash();
+                }
             }
         });
 

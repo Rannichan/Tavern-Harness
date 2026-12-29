@@ -26,8 +26,18 @@ import { hasBackHandler, resolveAndroidBackAction, runBackHandlers } from './cor
 import './theme/chat.css';
 import './theme/views.css';
 
-/** 与 global.css 中的 startupRevealOut 动画时长保持一致。 */
+/** 启动遮罩淡出的目标时长。 */
 const STARTUP_REVEAL_MS = 360;
+const STARTUP_REVEAL_REDUCED_MS = 200;
+/**
+ * 淡出至少保留的帧数。主界面首次绘制可能占用主线程数百毫秒，若只按时间推进，
+ * 浏览器画出第一帧可用的淡出帧时动画已经结束（部分机型因此完全看不到过渡）；
+ * 用帧数兜底后，即使掉帧也会保留足够多的可见淡出帧。
+ */
+const STARTUP_REVEAL_MIN_FRAMES = 30;
+const STARTUP_REVEAL_REDUCED_MIN_FRAMES = 12;
+/** 字体加载迟迟未结束时的兜底，避免启动遮罩一直不淡出。 */
+const STARTUP_FONT_WAIT_MS = 400;
 const CharactersView = lazy(() => import('./components/CharactersView').then((module) => ({ default: module.CharactersView })));
 const SettingsView = lazy(() => import('./components/SettingsView').then((module) => ({ default: module.SettingsView })));
 const StatsView = lazy(() => import('./components/StatsView').then((module) => ({ default: module.StatsView })));
@@ -61,14 +71,15 @@ export default function App() {
   const [takingControl, setTakingControl] = useState(false);
   const initStatus = useStore((s) => s.initStatus);
   const initError = useStore((s) => s.initError);
-  const [startupReveal, setStartupReveal] = useState(false);
+  const [startupCovering, setStartupCovering] = useState(false);
+  const startupOverlayRef = useRef<HTMLDivElement>(null);
   const [previousInitStatus, setPreviousInitStatus] = useState(initStatus);
   if (previousInitStatus !== initStatus) {
     const wasLoading = previousInitStatus === 'loading';
     setPreviousInitStatus(initStatus);
-    // 在渲染阶段记录这次“loading → ready”的切换，让首帧就带上退出遮罩，
+    // 在渲染阶段记录这次“loading → ready”的切换，让首帧就有遮罩盖住主界面，
     // 避免先提交一帧主界面再出现遮罩造成闪烁。
-    if (wasLoading && initStatus === 'ready') setStartupReveal(true);
+    if (wasLoading && initStatus === 'ready') setStartupCovering(true);
   }
   const addToast = useStore((s) => s.addToast);
   const readOnly = useStore((s) => s.readOnly);
@@ -103,10 +114,66 @@ export default function App() {
   }, [init]);
 
   useEffect(() => {
-    if (!startupReveal) return;
-    const timer = window.setTimeout(() => setStartupReveal(false), STARTUP_REVEAL_MS);
-    return () => window.clearTimeout(timer);
-  }, [startupReveal]);
+    if (!startupCovering) return;
+    const overlay = startupOverlayRef.current;
+    if (!overlay) return;
+    let cancelled = false;
+    let frameId = 0;
+    let fontTimer = 0;
+
+    const startFade = () => {
+      if (cancelled) return;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const duration = reducedMotion ? STARTUP_REVEAL_REDUCED_MS : STARTUP_REVEAL_MS;
+      const minFrames = reducedMotion ? STARTUP_REVEAL_REDUCED_MIN_FRAMES : STARTUP_REVEAL_MIN_FRAMES;
+      let startedAt = 0;
+      let frames = 0;
+      const step = (now: number) => {
+        if (cancelled) return;
+        if (startedAt === 0) startedAt = now;
+        frames += 1;
+        // 进度同时受真实时长和已绘制帧数限制：主线程繁忙掉帧时不会在用户
+        // 看不到的帧里把淡出跑完，保证过渡在屏幕上真实可见。
+        const progress = Math.min(1, (now - startedAt) / duration, frames / minFrames);
+        overlay.style.opacity = String(1 - progress);
+        if (progress >= 1) {
+          setStartupCovering(false);
+          return;
+        }
+        frameId = window.requestAnimationFrame(step);
+      };
+      frameId = window.requestAnimationFrame(step);
+    };
+
+    const waitForFonts = () => {
+      if (cancelled) return;
+      const fonts = document.fonts;
+      if (!fonts || fonts.status !== 'loading') {
+        startFade();
+        return;
+      }
+      let settled = false;
+      const begin = () => {
+        if (settled || cancelled) return;
+        settled = true;
+        window.clearTimeout(fontTimer);
+        startFade();
+      };
+      fontTimer = window.setTimeout(begin, STARTUP_FONT_WAIT_MS);
+      void fonts.ready.then(begin);
+    };
+
+    // 先让主界面和遮罩真正提交并绘制一帧，再开始逐帧淡出。
+    frameId = window.requestAnimationFrame(() => {
+      frameId = window.requestAnimationFrame(waitForFonts);
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(fontTimer);
+    };
+  }, [startupCovering]);
 
   // Android 硬件 / 手势返回：逐层关闭浮动 UI，再退出子页面。
   // 只有回到主页面（chat 视图且未打开会话）时才真正退出应用。
@@ -237,8 +304,8 @@ export default function App() {
     <>
       <div className="tav-bg" />
       <Snowfall />
-      {startupReveal && (
-        <div className="startup-loading is-leaving" aria-hidden="true">
+      {startupCovering && (
+        <div ref={startupOverlayRef} className="startup-loading" aria-hidden="true">
           <span className="spinner" aria-hidden="true" />
         </div>
       )}

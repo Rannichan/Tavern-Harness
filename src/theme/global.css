@@ -510,41 +510,24 @@ html.wechat-android .model-option-name {
   user-select: none;
 }
 
-/* ---------- 启动失败 ---------- */
-/* 核心数据加载不出来时的兜底页（App.tsx 的 initStatus === 'error'）。 */
+/* ---------- 启动加载页 ---------- */
+/* 数据初始化期间显示 spinner；主界面就绪后由 App.tsx 逐帧淡出并卸载。 */
 .startup-loading {
   position: fixed;
   inset: 0;
   display: grid;
   place-items: center;
+  /* 始终盖住主界面和首启欢迎页；淡出开始前（等待首帧绘制）也要保持覆盖。 */
+  z-index: 40000;
+  pointer-events: none;
   /* 与主内容区 .main-area 使用同一个实色底。 */
   background: var(--surface);
+  /* 透明度由 App.tsx 逐帧更新，提升为合成层以减少重绘。 */
+  will-change: opacity;
 }
 .startup-loading .spinner {
   width: 24px;
   height: 24px;
-}
-.startup-loading.is-leaving {
-  /* 盖住主界面和首启欢迎页，等这次交叉淡出结束后再由 React 卸载。 */
-  z-index: 40000;
-  pointer-events: none;
-  /* 时长与 App.tsx 的 STARTUP_REVEAL_MS 保持一致。 */
-  animation: startupRevealOut 0.36s cubic-bezier(0.22, 0.61, 0.36, 1) both;
-}
-@keyframes startupRevealOut {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .startup-loading.is-leaving {
-    /* 只缩短透明度淡出，不涉及位移/缩放。部分 Android 设备开启“移除动画”
-       后，如果这里直接禁用动画，启动加载页会瞬间消失，切换主页时出现跳变。 */
-    animation-duration: 0.2s;
-  }
 }
 .init-error {
   position: fixed;

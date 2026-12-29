@@ -116,23 +116,38 @@ test('Android opts into edge-to-edge system bars while keeping safe-area padding
   );
 });
 
-test('Android startup overlay keeps a crossfade when the system reduces motion', () => {
+test('Android startup overlay fades frame-by-frame after the main UI has painted', () => {
   const globalCss = read('src/theme/global.css');
   assert.match(
     globalCss,
-    /\.startup-loading\.is-leaving\s*\{[\s\S]*?animation:\s*startupRevealOut\s+0\.36s/,
-    'the startup overlay must animate out',
+    /\.startup-loading\s*\{[^}]*z-index:\s*40000;[^}]*pointer-events:\s*none;/,
+    'the overlay must cover the app before and while it fades out',
   );
-  const reducedMotion = globalCss.match(
-    /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.startup-loading\.is-leaving\s*\{([\s\S]*?)\}\s*\}/,
+
+  const app = read('src/App.tsx');
+  assert.match(
+    app,
+    /requestAnimationFrame\(\(\) => \{[\s\S]*?requestAnimationFrame\(waitForFonts\)/,
+    'the fade must start only after the main UI has been painted',
   );
-  assert.ok(reducedMotion, 'the startup overlay needs an explicit reduced-motion rule');
-  assert.doesNotMatch(
-    reducedMotion[1],
-    /animation:\s*none|opacity:\s*0/,
-    'reduced motion must not remove the startup crossfade and cause an abrupt jump',
+  assert.match(
+    app,
+    /const progress = Math\.min\(1, \(now - startedAt\) \/ duration, frames \/ minFrames\)/,
+    'a frame-driven clock must keep the fade visible even when frames are dropped',
   );
-  assert.match(reducedMotion[1], /animation-duration:\s*0\.2s/);
+  assert.match(
+    app,
+    /STARTUP_REVEAL_MIN_FRAMES = 30/,
+    'the crossfade needs a minimum rendered-frame count',
+  );
+  assert.match(
+    app,
+    /matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches/,
+    'reduced motion should use the shorter fade rather than removing it',
+  );
+  assert.match(app, /STARTUP_REVEAL_REDUCED_MS = 200/);
+  assert.match(app, /fonts\.ready\.then\(begin\)/, 'wait for pending web fonts before fading');
+  assert.match(app, /ref=\{startupOverlayRef\}/);
 });
 
 test('Android no longer depends on the legacy bootstrap error page', () => {
