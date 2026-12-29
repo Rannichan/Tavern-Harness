@@ -20,6 +20,7 @@ import { buildMacInstallScript } from './update-install-script.mjs';
 
 const execFileAsync = promisify(execFile);
 const CHECK_TIMEOUT_MS = 20_000;
+const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
 const SHA256SUMS_FILE = 'SHA256SUMS.txt';
 let installInProgress = false;
 
@@ -88,32 +89,38 @@ export async function checkForDesktopUpdate() {
   }
 }
 
-async function sha256File(path) {
+async function sha256File(path, signal) {
   const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  for await (const chunk of createReadStream(path, { signal })) hash.update(chunk);
   return hash.digest('hex');
 }
 
-async function downloadToFile(url, destination, onProgress) {
-  const response = await net.fetch(url, {
-    method: 'GET',
-    redirect: 'follow',
-    headers: {
-      Accept: 'application/octet-stream',
-      'User-Agent': userAgent(),
-    },
-  });
-  if (!response.ok || !response.body) {
-    throw codedError('download_failed', `Update download returned HTTP ${response.status}`);
-  }
-  const total = Number(response.headers.get('content-length')) || 0;
-  const reader = response.body.getReader();
-  const handle = await open(destination, 'w');
-  let received = 0;
-  let lastReport = 0;
+async function downloadToFile(url, destination, onProgress, signal) {
+  let response;
+  let reader;
+  let handle;
+  let complete = false;
   try {
+    response = await net.fetch(url, {
+      method: 'GET',
+      redirect: 'follow',
+      signal,
+      headers: {
+        Accept: 'application/octet-stream',
+        'User-Agent': userAgent(),
+      },
+    });
+    if (!response.ok || !response.body) {
+      throw codedError('download_failed', `Update download returned HTTP ${response.status}`);
+    }
+    const total = Number(response.headers.get('content-length')) || 0;
+    reader = response.body.getReader();
+    handle = await open(destination, 'w');
+    let received = 0;
+    let lastReport = 0;
     for (;;) {
       const { done, value } = await reader.read();
+      signal.throwIfAborted();
       if (done) break;
       await handle.write(value);
       received += value.byteLength;
@@ -123,25 +130,65 @@ async function downloadToFile(url, destination, onProgress) {
         onProgress(total > 0 ? Math.min(99, Math.floor((received / total) * 100)) : undefined);
       }
     }
+    complete = true;
   } finally {
-    await handle.close();
+    try {
+      if (reader) {
+        try {
+          if (!complete) await reader.cancel().catch(() => {});
+        } finally {
+          reader.releaseLock();
+        }
+      } else {
+        await response?.body?.cancel().catch(() => {});
+      }
+    } finally {
+      await handle?.close();
+    }
   }
   onProgress(100);
 }
 
-async function verifyChecksum(version, filename, filePath) {
+async function verifyChecksum(version, filename, filePath, signal) {
   const response = await net.fetch(releaseAssetUrl(version, SHA256SUMS_FILE), {
+    signal,
     headers: { 'User-Agent': userAgent() },
   });
-  if (!response.ok) {
-    throw codedError('checksum_unavailable', `SHA256SUMS.txt returned HTTP ${response.status}`);
+  let reader;
+  let complete = false;
+  let checksums;
+  try {
+    if (!response.ok || !response.body) {
+      throw codedError('checksum_unavailable', `SHA256SUMS.txt returned HTTP ${response.status}`);
+    }
+    reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+    }
+    complete = true;
+    checksums = parseChecksums(text + decoder.decode());
+  } finally {
+    if (reader) {
+      try {
+        if (!complete) await reader.cancel().catch(() => {});
+      } finally {
+        reader.releaseLock();
+      }
+    } else {
+      await response.body?.cancel().catch(() => {});
+    }
   }
-  const checksums = parseChecksums(await response.text());
+  signal.throwIfAborted();
   const expected = checksums.get(filename);
   if (!expected) {
     throw codedError('checksum_unavailable', `SHA256SUMS.txt has no entry for ${filename}`);
   }
-  const actual = await sha256File(filePath);
+  const actual = await sha256File(filePath, signal);
   if (actual !== expected) {
     throw codedError('checksum_mismatch', 'The downloaded update did not match SHA256SUMS.txt');
   }
@@ -194,7 +241,24 @@ function spawnDetached(command, args, options = {}) {
 }
 
 async function launchWindowsInstaller(installerPath, workDir) {
-  await spawnDetached(installerPath, ['--updated', '/S', '--force-run'], { cwd: workDir });
+  const quote = (value) => `'${value.replaceAll("'", "''")}'`;
+  // Start-Process -Wait also waits for NSIS child processes after the app quits.
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    'try {',
+    `  Start-Process -FilePath ${quote(installerPath)} -ArgumentList '--updated', '/S', '--force-run' -WorkingDirectory ${quote(workDir)} -Wait`,
+    '} catch { exit 1 }',
+    'for ($attempt = 0; $attempt -lt 30; $attempt++) {',
+    '  try {',
+    `    Remove-Item -LiteralPath ${quote(workDir)} -Recurse -Force -ErrorAction Stop`,
+    '    break',
+    '  } catch { Start-Sleep -Seconds 1 }',
+    '}',
+  ].join('\n');
+  const powershell = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  await spawnDetached(powershell, [
+    '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64'),
+  ], { cwd: dirname(workDir) });
   setTimeout(() => app.quit(), 500);
 }
 
@@ -234,16 +298,22 @@ export async function installDesktopUpdate(version) {
   if (!artifact) return failure('unsupported_platform', `No desktop update is available for ${process.platform}/${process.arch}`);
 
   installInProgress = true;
+  const controller = new AbortController();
+  let timer;
   let workDir;
+  let handedOff = false;
   try {
     workDir = await mkdtemp(join(tmpdir(), 'tavern-harness-update-'));
     const installerPath = join(workDir, artifact);
+    timer = setTimeout(() => controller.abort(codedError('download_timeout', 'Update download timed out')), DOWNLOAD_TIMEOUT_MS);
     sendProgress({ phase: 'downloading', percent: 0 });
     await downloadToFile(releaseAssetUrl(targetVersion, artifact), installerPath, (percent) => {
       sendProgress({ phase: 'downloading', ...(percent == null ? {} : { percent }) });
-    });
+    }, controller.signal);
     sendProgress({ phase: 'verifying' });
-    await verifyChecksum(targetVersion, artifact, installerPath);
+    await verifyChecksum(targetVersion, artifact, installerPath, controller.signal);
+    controller.signal.throwIfAborted();
+    clearTimeout(timer);
     sendProgress({ phase: 'installing' });
     if (process.platform === 'win32') {
       await launchWindowsInstaller(installerPath, workDir);
@@ -252,13 +322,23 @@ export async function installDesktopUpdate(version) {
     } else {
       throw codedError('unsupported_platform', `No installer is available for ${process.platform}`);
     }
+    handedOff = true;
     return { ok: true, restarting: true };
   } catch (error) {
-    installInProgress = false;
-    const code = errorCode(error);
-    sendProgress({ phase: 'error', code, message: errorMessage(error) });
-    if (workDir) await rm(workDir, { recursive: true, force: true }).catch(() => {});
-    return failure(code, errorMessage(error));
+    const cause = controller.signal.aborted ? controller.signal.reason : error;
+    controller.abort(cause);
+    const code = errorCode(cause);
+    sendProgress({ phase: 'error', code, message: errorMessage(cause) });
+    return failure(code, errorMessage(cause));
+  } finally {
+    clearTimeout(timer);
+    if (!handedOff) {
+      try {
+        if (workDir) await rm(workDir, { recursive: true, force: true }).catch(() => {});
+      } finally {
+        installInProgress = false;
+      }
+    }
   }
 }
 

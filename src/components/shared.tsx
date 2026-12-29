@@ -174,7 +174,7 @@ export function MasonryGrid({ children }: { children: React.ReactNode }) {
       heights[targetColumn] += element.offsetHeight + gap;
     }
     setLayout((current) => sameLayout(current, nextLayout) ? current : nextLayout);
-  }, [children, columnCount, revision]);
+  }, [children, columnCount, revision, items.length]);
 
   useLayoutEffect(() => {
     const grid = gridRef.current;

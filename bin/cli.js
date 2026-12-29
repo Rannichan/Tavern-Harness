@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { startLocalServer } from '../server/local-server.mjs';
+import { parseCliArgs } from './cli-args.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');              // 包根目录
@@ -43,21 +44,7 @@ function openInBrowser(url) {
 
 async function startServer(args) {
   process.env.TAVERN_HARNESS_PROJECT_DIR ||= process.cwd();
-  let open = true; // 默认自动打开浏览器
-  let port;
-  let host = '0.0.0.0';
-  let workspace;
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === '--no-open') open = false;
-    else if (a === '--open') open = true;
-    else if (a === '--port') port = Number(args[++i]);
-    else if (a.startsWith('--port=')) port = Number(a.slice('--port='.length));
-    else if (a === '--host') host = args[++i];
-    else if (a.startsWith('--host=')) host = args.slice('--host='.length);
-    else if (a === '--workspace') workspace = args[++i];
-    else if (a.startsWith('--workspace=')) workspace = a.slice('--workspace='.length);
-  }
+  const { open, port, host, workspace } = parseCliArgs(args);
   if (workspace) process.env.TAVERN_HARNESS_WORKSPACE = workspace;
 
   if (!existsSync(join(root, 'dist', 'index.html'))) {

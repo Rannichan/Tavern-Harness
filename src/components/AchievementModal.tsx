@@ -83,7 +83,8 @@ function AchievementCelebration() {
 
 function CelebrationOverlay({ item }: { item: QueueItem }) {
   const t = useT();
-  const confetti = useMemo(() => makeConfetti(90), [item.id]);
+  // 外层按 item.id 作为 key 重新挂载，空依赖让每个 item 只生成一次彩带。
+  const confetti = useMemo(() => makeConfetti(90), []);
   const [leaving, setLeaving] = useState(false);
   const closeTimer = useRef<number | null>(null);
 

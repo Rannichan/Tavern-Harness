@@ -21,11 +21,7 @@ function invalidSource(message = 'Skill source must be a public GitHub repositor
   return new SkillServiceError('INVALID_SKILL_SOURCE', message, 400);
 }
 
-function validShorthandSegment(segment) {
-  return SEGMENT.test(segment) && segment !== '.' && segment !== '..';
-}
-
-function validUrlSegment(segment) {
+function validSegment(segment) {
   return SEGMENT.test(segment) && segment !== '.' && segment !== '..';
 }
 
@@ -48,7 +44,7 @@ function normalizeUrlSource(value) {
     throw invalidSource('Only public github.com HTTPS URLs without credentials or parameters are accepted');
   }
   const parts = url.pathname.split('/').filter(Boolean);
-  if (parts.length < 2 || !parts.every(validUrlSegment)) throw invalidSource('GitHub URL must point to a repository or tree');
+  if (parts.length < 2 || !parts.every(validSegment)) throw invalidSource('GitHub URL must point to a repository or tree');
   if (parts.length > 2 && (parts[2] !== 'tree' || parts.length < 4)) {
     throw invalidSource('GitHub URL must point to a repository or tree');
   }
@@ -67,12 +63,12 @@ export function normalizeSkillCliSource(input) {
   if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(source)) throw invalidSource();
   if (TWO_SEGMENT_SOURCE.test(source)) {
     const [ownerRepo, refOrSkill] = source.split('@');
-    for (const segment of ownerRepo.split('/')) if (!validShorthandSegment(segment)) throw invalidSource();
+    for (const segment of ownerRepo.split('/')) if (!validSegment(segment)) throw invalidSource();
     if (refOrSkill === '.' || refOrSkill === '..') throw invalidSource();
     return source;
   }
   if (SUBPATH_SOURCE.test(source)) {
-    if (!source.split('/').every(validShorthandSegment)) throw invalidSource();
+    if (!source.split('/').every(validSegment)) throw invalidSource();
     return source;
   }
   throw invalidSource('Use owner/repo, owner/repo@skill, owner/repo/subpath, or a public GitHub HTTPS URL');

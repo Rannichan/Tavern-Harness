@@ -41,6 +41,8 @@ interface CharacterBookEntryEditorProps {
 const INITIAL_VISIBLE_ENTRIES = 6;
 /** 条目卡片提前挂载的缓冲距离（px）。 */
 const ENTRY_HYDRATION_MARGIN = '600px 0px';
+/** 非正常状态共用的空列表，避免每次渲染生成新数组导致依赖失效。 */
+const EMPTY_ENTRIES: CharacterBookRecord[] = [];
 
 /**
  * 知识库「普通模式」：把 Character Book 的 entries 逐条解析成卡片，
@@ -64,7 +66,7 @@ export default function CharacterBookEntryEditor({
   // 虚拟化的条目列表以这个元素作为滚动视口
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const entries = parsed.status === 'ok' ? parsed.entries : [];
+  const entries = parsed.status === 'ok' ? parsed.entries : EMPTY_ENTRIES;
   const validEntries = useMemo(() => entries
     .map((entry, index) => ({ entry, index }))
     .filter((item): item is { entry: CharacterBookRecord; index: number } => isCharacterBookRecord(item.entry)), [entries]);

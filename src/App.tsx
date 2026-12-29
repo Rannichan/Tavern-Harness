@@ -1,12 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { useStore, type ActiveView } from './store/store';
 import { Sidebar } from './components/Sidebar';
 import { ChatView, ChatInput, MessageMenu, TurnQueuePanel } from './components/ChatView';
-import { CharactersView } from './components/CharactersView';
-import { SettingsView } from './components/SettingsView';
-import { StatsView } from './components/StatsView';
+import { ViewLoading } from './components/ViewLoading';
 import { Dashboard } from './components/Dashboard';
 import { NewSessionMenu } from './components/NewSessionMenu';
 import { ConfirmationDialog } from './components/ConfirmationDialog';
@@ -23,12 +21,16 @@ import { Icon, SessionVisual, Modal } from './components/shared';
 import type { NpcCharacter } from './types/models';
 import { registerUnlockDispatcher } from './core/achievements';
 import { useT } from './core/i18n';
+import { shouldMountLazyView } from './core/lazyViews';
 import { hasBackHandler, resolveAndroidBackAction, runBackHandlers } from './core/backNavigation';
 import './theme/chat.css';
 import './theme/views.css';
 
 /** 与 global.css 中的 startupRevealOut 动画时长保持一致。 */
 const STARTUP_REVEAL_MS = 360;
+const CharactersView = lazy(() => import('./components/CharactersView').then((module) => ({ default: module.CharactersView })));
+const SettingsView = lazy(() => import('./components/SettingsView').then((module) => ({ default: module.SettingsView })));
+const StatsView = lazy(() => import('./components/StatsView').then((module) => ({ default: module.StatsView })));
 
 function formatContextTokens(tokens: number): string {
   return `${(tokens / 1_000).toFixed(1)}K`;
@@ -75,9 +77,9 @@ export default function App() {
   const takeOverControl = useStore((s) => s.takeOverControl);
   const activeView = useStore((s) => s.activeView);
   const [mountedViews, setMountedViews] = useState<ActiveView[]>([activeView]);
-  if (!mountedViews.includes(activeView)) {
-    setMountedViews([...mountedViews, activeView]);
-  }
+  useEffect(() => {
+    setMountedViews((current) => current.includes(activeView) ? current : [...current, activeView]);
+  }, [activeView]);
   const activeSessionId = useStore((s) => s.activeSessionId);
   const [mobileTopbarHidden, setMobileTopbarHidden] = useState(false);
   const [renderedSessionId, setRenderedSessionId] = useState<number | null>(activeSessionId);
@@ -298,21 +300,23 @@ export default function App() {
               <Dashboard />
             )}
           </ViewSlot>
-          {mountedViews.includes('characters') && (
-            <ViewSlot active={activeView === 'characters'}>
-              <CharactersView active={activeView === 'characters'} />
-            </ViewSlot>
-          )}
-          {mountedViews.includes('settings') && (
-            <ViewSlot active={activeView === 'settings'}>
-              <SettingsView />
-            </ViewSlot>
-          )}
-          {mountedViews.includes('stats') && (
-            <ViewSlot active={activeView === 'stats'}>
-              <StatsView active={activeView === 'stats'} />
-            </ViewSlot>
-          )}
+          <Suspense fallback={<ViewLoading label={t('init.loading')} />}>
+            {shouldMountLazyView('characters', activeView, mountedViews) && (
+              <ViewSlot active={activeView === 'characters'}>
+                <CharactersView active={activeView === 'characters'} />
+              </ViewSlot>
+            )}
+            {shouldMountLazyView('settings', activeView, mountedViews) && (
+              <ViewSlot active={activeView === 'settings'}>
+                <SettingsView />
+              </ViewSlot>
+            )}
+            {shouldMountLazyView('stats', activeView, mountedViews) && (
+              <ViewSlot active={activeView === 'stats'}>
+                <StatsView active={activeView === 'stats'} />
+              </ViewSlot>
+            )}
+          </Suspense>
         </main>
       </div>
           <ConfirmationDialog />

@@ -59,10 +59,6 @@ function subscribe(listener: () => void): () => void {
 
 subscribeSharedUiState(STORAGE_KEY, () => listeners.forEach((listener) => listener()));
 
-export function useWelcomeCompleted(): boolean {
-  return useSyncExternalStore(subscribe, isWelcomeCompleted, () => false);
-}
-
 /** 欢迎页当前是否应显示：首次未完成，或用户从设置页手动重看。 */
 export function useWelcomeVisible(): boolean {
   return useSyncExternalStore(subscribe, isWelcomeVisible, () => false);

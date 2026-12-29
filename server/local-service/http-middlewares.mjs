@@ -67,13 +67,19 @@ export function createGithubOAuthProxyMiddleware(version) {
       (upstream) => {
         const chunks = [];
         let size = 0;
+        let tooLarge = false;
         upstream.on('data', (chunk) => {
-          if (size >= 64 * 1024) return;
+          if (tooLarge) return;
+          if (size + chunk.length > 64 * 1024) {
+            tooLarge = true;
+            request.destroy(new Error('GitHub response exceeded 64 KiB'));
+            return;
+          }
           chunks.push(chunk);
           size += chunk.length;
         });
         upstream.on('end', () => {
-          if (res.headersSent) return;
+          if (tooLarge || res.headersSent) return;
           res.writeHead(upstream.statusCode ?? 502, {
             'Content-Type': 'application/json; charset=utf-8',
             'Cache-Control': 'no-store',
@@ -181,9 +187,14 @@ export function createCorsProxyMiddleware() {
           proxyRes.pipe(res);
         },
       );
-      proxyReq.on('error', (e) => {
+      proxyReq.on('error', (error) => {
+        if (res.destroyed || res.writableEnded) return;
+        if (res.headersSent) {
+          res.destroy(error);
+          return;
+        }
         res.writeHead(502, { 'Content-Type': 'text/plain' });
-        res.end(`proxy error: ${e.message}`);
+        res.end(`proxy error: ${error.message}`);
       });
       req.pipe(proxyReq);
     })();

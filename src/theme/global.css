@@ -1347,6 +1347,19 @@ body.resizing {
   min-height: 0;
   position: relative;
 }
+/* 懒加载视图首次加载时的占位，与主区域共用底色，避免出现空白帧。 */
+.view-loading {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+}
+.view-loading .spinner {
+  width: 24px;
+  height: 24px;
+}
 .view-slot[data-active='false'] {
   display: none;
 }

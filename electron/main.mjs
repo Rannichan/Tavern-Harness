@@ -39,14 +39,9 @@ async function ensureWebServer() {
   return serverPromise;
 }
 
-async function startWebServer() {
-  // 与 CLI / Vite dev 共用同一套本地服务中间件；直接服务 dist 构建产物。
-  return ensureWebServer();
-}
-
 async function createWindow() {
   configureDirectories();
-  const url = await startWebServer();
+  const url = await ensureWebServer();
 
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -54,7 +49,7 @@ async function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'Tavern Harness',
-    icon: join(root, 'public', 'tavern-harness-logo.png'),
+    icon: join(root, 'dist', 'tavern-harness-logo.png'),
     show: false,
     opacity: 0,
     backgroundColor: '#17120f',

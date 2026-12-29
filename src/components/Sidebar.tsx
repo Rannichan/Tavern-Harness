@@ -106,7 +106,7 @@ export function Sidebar({ onMobileOpenChange }: { onMobileOpenChange?: (open: bo
       window.removeEventListener('th-manual-three-show-home', showHomeForGuide);
       window.removeEventListener('th-manual-four-open-sidebar', openForGuide);
     };
-  }, [setActiveView]);
+  }, [setActiveSession, setActiveView]);
 
   const sessionLongPressProps = useTouchLongPress(
     (point) => {

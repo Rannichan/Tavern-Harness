@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
+import { compileFunction } from 'node:vm';
 import {
   chmodSync,
   existsSync,
@@ -12,7 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { startLocalServer } from '../server/local-server.mjs';
@@ -33,8 +37,101 @@ import {
 } from '../server/local-service/update-info.mjs';
 import { createUpdateMiddleware } from '../server/local-service/update-middleware.mjs';
 import { buildMacInstallScript, shellQuote } from '../electron/update-install-script.mjs';
+import * as updateInfo from '../server/local-service/update-info.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+
+function desktopUpdaterHarness({ platform = 'win32' } = {}) {
+  const state = {
+    timers: new Set(), files: new Map(), removed: [], handles: [], readers: [], fetches: [],
+    progress: [], spawns: [], commands: [], quit: false,
+  };
+  const workDir = join(root, "update test's work");
+  const app = { isPackaged: true, getVersion: () => '1.0.0', quit: () => { state.quit = true; } };
+  state.fetch = async (url) => {
+    if (url.endsWith('/SHA256SUMS.txt')) {
+      const [filename, data] = [...state.files][0];
+      return state.response(`${createHash('sha256').update(data).digest('hex')}  ${filename.slice(workDir.length + 1)}\n`);
+    }
+    return state.response('installer');
+  };
+  state.response = (body, options) => {
+    const response = new Response(body, options);
+    const getReader = response.body.getReader.bind(response.body);
+    response.body.getReader = () => {
+      const reader = getReader();
+      const record = { cancelled: false, released: false };
+      state.readers.push(record);
+      return {
+        read: () => reader.read(),
+        cancel: () => { record.cancelled = true; return reader.cancel(); },
+        releaseLock: () => { record.released = true; reader.releaseLock(); },
+      };
+    };
+    return response;
+  };
+  state.timeout = () => {
+    const timer = [...state.timers].find((entry) => entry.delay > 20_000);
+    assert.ok(timer, 'download deadline must remain active');
+    assert.ok(timer.delay <= 15 * 60_000, 'download deadline must be bounded');
+    timer.callback();
+  };
+  const dependencies = {
+    ...updateInfo,
+    app,
+    BrowserWindow: { getAllWindows: () => [{
+      isDestroyed: () => false,
+      webContents: { isDestroyed: () => false, send: (_channel, progress) => state.progress.push(progress) },
+    }] },
+    ipcMain: {},
+    net: { fetch: (url, init) => { state.fetches.push({ url, init }); return state.fetch(url, init); } },
+    createHash,
+    createReadStream: (path, { signal }) => Readable.from([state.files.get(path)], { signal }),
+    access: async () => {}, chmod: async () => {}, mkdir: async () => {},
+    mkdtemp: async () => workDir,
+    open: async (path) => {
+      if (state.openError) throw state.openError;
+      const handle = {
+        closed: false,
+        write: async (data) => {
+          if (state.writeError) throw state.writeError;
+          state.files.set(path, Buffer.concat([state.files.get(path) || Buffer.alloc(0), data]));
+        },
+        close: async () => { handle.closed = true; },
+      };
+      state.handles.push(handle);
+      state.files.set(path, Buffer.alloc(0));
+      return handle;
+    },
+    readdir: async () => ['Tavern Harness.app'],
+    rm: async (path) => { state.removed.push(path); },
+    writeFile: async (path, data) => { state.files.set(path, data); },
+    fsConstants: { W_OK: 2 }, tmpdir: () => root, dirname, join,
+    execFile: async (...args) => { state.commands.push(args); },
+    spawn: (...args) => {
+      const child = new EventEmitter();
+      child.unref = () => { child.unreferenced = true; };
+      state.spawns.push({ args, child });
+      queueMicrotask(() => child.emit(state.spawnError ? 'error' : 'spawn', state.spawnError));
+      return child;
+    },
+    promisify: (fn) => fn,
+    buildMacInstallScript,
+    process: { platform, arch: 'x64', pid: 1234, execPath: '/Applications/Tavern Harness.app/Contents/MacOS/Tavern Harness', env: { SystemRoot: 'C:\\Windows' } },
+    setTimeout: (callback, delay) => {
+      const timer = { callback, delay };
+      state.timers.add(timer);
+      return timer;
+    },
+    clearTimeout: (timer) => state.timers.delete(timer),
+  };
+  // Inject Electron and OS resources while executing the actual updater implementation.
+  const source = readFileSync(join(root, 'electron/updater.mjs'), 'utf8')
+    .replace(/^import[\s\S]*?;\n/gm, '')
+    .replace(/^export /gm, '');
+  const updater = compileFunction(`${source}\nreturn { installDesktopUpdate };`, Object.keys(dependencies))(...Object.values(dependencies));
+  return { ...updater, state, workDir };
+}
 
 function mockGithubResponse(version) {
   return {
@@ -200,6 +297,132 @@ test('macOS 更新 helper 复制失败时恢复旧版本', {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('desktop download timeout aborts stalled installer/checksum requests and permits retry', async (t) => {
+  for (const phase of ['installer headers', 'installer body', 'checksum headers', 'checksum body']) {
+    await t.test(phase, async () => {
+      const { installDesktopUpdate, state, workDir } = desktopUpdaterHarness();
+      const defaultFetch = state.fetch;
+      const signals = [];
+      state.fetch = async (url, { signal }) => {
+        signals.push(signal);
+        const checksum = url.endsWith('/SHA256SUMS.txt');
+        if (checksum !== phase.startsWith('checksum')) return defaultFetch(url);
+        if (phase.endsWith('headers')) {
+          return new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+            state.timeout();
+          });
+        }
+        return state.response(new ReadableStream({
+          start(controller) {
+            signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+            queueMicrotask(() => state.timeout());
+          },
+        }));
+      };
+      const result = await installDesktopUpdate('1.2.3');
+      assert.equal(result.code, 'download_timeout');
+      assert.equal(result.ok, false);
+      assert.ok(signals.every((signal) => signal === signals[0] && signal.aborted));
+      assert.deepEqual(state.removed, [workDir]);
+      assert.ok(state.handles.every((handle) => handle.closed));
+      assert.ok(state.readers.every((reader) => reader.released));
+      assert.equal(state.timers.size, 0);
+      assert.equal(state.spawns.length, 0);
+      assert.equal(state.progress.at(-1).code, 'download_timeout');
+      state.fetch = async () => { throw new Error('retry reached network'); };
+      assert.match((await installDesktopUpdate('1.2.3')).message, /retry reached network/);
+    });
+  }
+});
+
+test('desktop download errors release readers, close files and remove the work directory', async (t) => {
+  for (const failure of ['open', 'write', 'read', 'http', 'checksum', 'checksum http', 'spawn']) {
+    await t.test(failure, async () => {
+      const { installDesktopUpdate, state, workDir } = desktopUpdaterHarness();
+      const error = new Error(`${failure} failed`);
+      let response;
+      let bodyCancelled = false;
+      if (failure === 'open') state.openError = error;
+      if (failure === 'write') state.writeError = error;
+      if (failure === 'spawn') state.spawnError = error;
+      if (failure === 'read') {
+        state.fetch = async () => state.response(new ReadableStream({ start(controller) { controller.error(error); } }));
+      }
+      if (failure === 'http' || failure === 'checksum http') {
+        const defaultFetch = state.fetch;
+        state.fetch = async (url) => {
+          if (failure === 'checksum http' && !url.endsWith('/SHA256SUMS.txt')) return defaultFetch(url);
+          response = state.response(new ReadableStream({ cancel() { bodyCancelled = true; } }), { status: 503 });
+          return response;
+        };
+      }
+      if (failure === 'checksum') {
+        const defaultFetch = state.fetch;
+        state.fetch = async (url) => url.endsWith('/SHA256SUMS.txt')
+          ? new Response(`${'0'.repeat(64)}  Tavern Harness Setup 1.2.3-x64.exe\n`)
+          : defaultFetch(url);
+      }
+      const result = await installDesktopUpdate('1.2.3');
+      assert.equal(result.ok, false);
+      assert.equal(result.code, failure === 'checksum' ? 'checksum_mismatch'
+        : failure === 'http' ? 'download_failed'
+          : failure === 'checksum http' ? 'checksum_unavailable' : 'install_failed');
+      assert.deepEqual(state.removed, [workDir]);
+      assert.ok(state.handles.every((handle) => handle.closed));
+      assert.ok(state.readers.every((reader) => reader.released));
+      if (failure === 'open' || failure === 'write' || failure === 'read') assert.ok(state.readers[0].cancelled);
+      if (response) assert.equal(bodyCancelled, true);
+      assert.equal(state.timers.size, 0);
+      state.fetch = async () => { throw new Error('retry reached network'); };
+      assert.match((await installDesktopUpdate('1.2.3')).message, /retry reached network/);
+    });
+  }
+});
+
+test('Windows hands installer cleanup to a detached helper that waits for the installer tree', async () => {
+  const { installDesktopUpdate, state, workDir } = desktopUpdaterHarness();
+  assert.deepEqual(await installDesktopUpdate('1.2.3'), { ok: true, restarting: true });
+  assert.deepEqual(state.removed, [], 'the application must not delete a running installer');
+  assert.ok(state.handles.every((handle) => handle.closed));
+  assert.ok(state.readers.every((reader) => reader.released && !reader.cancelled));
+  assert.equal(state.fetches.length, 2);
+  assert.equal(state.fetches[0].init.signal, state.fetches[1].init.signal);
+  assert.equal(state.fetches[0].init.signal.aborted, false);
+  const [{ args: [command, args, options], child }] = state.spawns;
+  assert.match(command, /WindowsPowerShell.*powershell\.exe$/);
+  assert.deepEqual(args.slice(0, 3), ['-NoProfile', '-NonInteractive', '-EncodedCommand']);
+  const script = Buffer.from(args[3], 'base64').toString('utf16le');
+  assert.match(script, /Start-Process .*'--updated', '\/S', '--force-run'.* -Wait\n\} catch \{ exit 1 \}/);
+  assert.ok(script.includes(`-FilePath '${join(workDir, 'Tavern Harness Setup 1.2.3-x64.exe').replaceAll("'", "''")}'`));
+  assert.ok(script.includes(`Remove-Item -LiteralPath '${workDir.replaceAll("'", "''")}' -Recurse -Force`));
+  assert.ok(script.indexOf('Remove-Item') > script.indexOf('-Wait'));
+  assert.match(script, /\$attempt -lt 30/);
+  assert.equal(options.detached, true);
+  assert.equal(options.windowsHide, true);
+  assert.equal(options.cwd, dirname(workDir), 'the cleanup helper must not hold the work directory open');
+  assert.equal(child.unreferenced, true);
+  assert.equal((await installDesktopUpdate('1.2.3')).code, 'update_in_progress');
+  assert.equal(state.timers.size, 1, 'only the quit timer survives handoff');
+  const [quitTimer] = state.timers;
+  assert.equal(quitTimer.delay, 500);
+  quitTimer.callback();
+  assert.equal(state.quit, true);
+});
+
+test('macOS retains staged replacement and helper-owned cleanup after downloads finish', async () => {
+  const { installDesktopUpdate, state } = desktopUpdaterHarness({ platform: 'darwin' });
+  assert.deepEqual(await installDesktopUpdate('1.2.3'), { ok: true, restarting: true });
+  assert.deepEqual(state.removed, []);
+  assert.deepEqual(state.commands.map(([command]) => command), ['hdiutil', 'ditto', 'hdiutil']);
+  assert.equal(state.spawns[0].args[0], '/bin/sh');
+  assert.equal(state.timers.size, 1);
+  assert.equal([...state.timers][0].delay, 500);
+  const script = [...state.files.values()].find((value) => typeof value === 'string' && value.startsWith('#!/bin/sh'));
+  assert.match(script, /while kill -0/);
+  assert.match(script, /rm -rf "\$backup" "\$workdir"/);
 });
 
 test('最新版本查询：npm 走 dist-tags，GitHub 走 latest 重定向', async () => {

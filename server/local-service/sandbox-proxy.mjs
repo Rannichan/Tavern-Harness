@@ -289,9 +289,14 @@ export function createSandboxProxy({
           proxyRes.pipe(res);
         }
       );
-      proxyReq.on('error', (e) => {
+      proxyReq.on('error', (error) => {
+        if (res.destroyed || res.writableEnded) return;
+        if (res.headersSent) {
+          res.destroy(error);
+          return;
+        }
         res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: false, message: `sandbox proxy error: ${e.message}` }));
+        res.end(JSON.stringify({ ok: false, message: `sandbox proxy error: ${error.message}` }));
       });
       req.pipe(proxyReq);
     })();

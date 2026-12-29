@@ -40,6 +40,7 @@ export function PopoverMenu({
       ),
     );
     // 点到点之间不重复渲染：point 对象每次都是新引用，按坐标值比较。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [point.x, point.y]);
 
   return (

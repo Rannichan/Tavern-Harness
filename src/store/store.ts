@@ -84,7 +84,7 @@ import { applyChatFont } from '../theme/chatFont';
 import { applyTheme as applyThemeManual, cacheTheme, isThemePaletteId, watchSystemTheme } from '../theme/theme';
 import { setLanguage, translate } from '../core/i18n';
 import { DEFAULT_BROWSER_UI_PREFERENCES, hasBrowserUiPreferences, parseBrowserUiPreferences, readBrowserUiPreferences, saveBrowserUiPreferences } from '../core/browserPreferences';
-import { SHARED_UI_STATE_KEYS, readSharedUiState, writeSharedUiState } from '../core/sharedUiState';
+import { SHARED_UI_STATE_KEYS, initializeSharedUiState, readSharedUiState, writeSharedUiState } from '../core/sharedUiState';
 import { trimEdgeNewlines } from '../core/strings';
 import {
   isBuiltinTavernHandbook,
@@ -404,7 +404,6 @@ export const useStore = create<AppState>((set, get) => ({
         // 首屏只读取一个快照；迁移、种子和本地化随后在后台完成。
         const snapshot = await withStartupTimeout(loadStartupSnapshot());
         const readOnly = snapshot.lock.held && !snapshot.lock.writable;
-        const { initializeSharedUiState } = await import('../core/sharedUiState.ts');
         await initializeSharedUiState(
           (snapshot.collections.uiState ?? []).map((record) => record.value),
           !readOnly,

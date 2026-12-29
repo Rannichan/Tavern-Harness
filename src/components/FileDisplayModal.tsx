@@ -458,6 +458,9 @@ function FileDisplayWindow({
     setImageReady(false);
     setImageLoadVersion(0);
     setImageLayout(null);
+    // active.instanceId 只用于同一内容重新展示时的 iframe 后台重载（见下一个 effect）；
+    // 这里按内容身份重置，避免重复展示同一内容时清空当前画面。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIdentity, active.kind, active.path]);
 
   useEffect(() => {

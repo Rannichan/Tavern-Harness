@@ -218,6 +218,11 @@ export function createPersistenceProxy({
         // 只丢弃引用而不结束子进程会留下僵尸：它仍在监听，却再也没人跟踪，
         // 每次误判都会再拉起一个，最终把端口段占满。连接被拒才说明端口真的失效。
         if ((childPort === port || inProcessPort === port) && error.code === 'ECONNREFUSED') stop();
+        if (res.destroyed || res.writableEnded) return;
+        if (res.headersSent) {
+          res.destroy(error);
+          return;
+        }
         res.writeHead(502, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: false, message: `Persistence proxy error: ${error.message}` }));
       });

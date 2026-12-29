@@ -82,6 +82,8 @@ export function NewSessionMenu({ onClose, onCreated, editingSession }: {
     return () => {
       cancelled = true;
     };
+    // 只在会话 id 变化时初始化表单；editingSession 字段变化不应覆盖用户未保存的输入。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingSession?.id]);
 
   const create = async () => {

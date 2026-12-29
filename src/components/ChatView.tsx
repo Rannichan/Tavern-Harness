@@ -23,6 +23,8 @@ import { useGithubStarUnlock, isGithubStarUnlocked } from '../core/githubStar';
 import { shouldSuppressImeEnter } from '../core/ime';
 
 const CharacterBookEditor = lazy(() => import('./CharacterBookEditor'));
+/** 当前轮次没有发言记录时共用的空列表，避免每次渲染生成新数组。 */
+const NO_SPEAKERS: string[] = [];
 
 function fmtTime(ts: number): string {
   const d = new Date(ts);
@@ -600,6 +602,7 @@ function MessageBubble({
 }) {
   const t = useT();
   const turnStreaming = useStore((s) => s.streaming.sessionId === session.id);
+  const npcs = useStore((s) => s.npcs);
   const executionGroup = executionMessages ?? [msg];
   const contentMessage = executionGroup[executionGroup.length - 1];
   const longPressProps = useMessageLongPress(contentMessage, session);
@@ -639,21 +642,22 @@ function MessageBubble({
     );
   }
 
-  const toolCalls = useMemo(() => {
+  const toolCalls = (() => {
     try {
       return JSON.parse(msg.toolCallsJson || '[]') as ToolCallRecord[];
     } catch {
       return [];
     }
-  }, [msg.toolCallsJson]);
+  })();
 
   const isUser = msg.role === 'user';
   const speaker = msg.speakerParticipantId != null
     ? participants.find((p) => p.participantId === msg.speakerParticipantId)
     : undefined;
   const speakerName = msg.speakerName ?? (isUser ? t('common.user') : session.mode === 'NPC' ? t('chat.speakerChar') : t('chat.speakerAssistant'));
-  const npcHue = speaker?.npcId ? useStore((s) => s.npcs.find((n) => n.id === speaker.npcId)?.avatarColorOrdinal ?? 0) : 0;
-  const npcAvatar = speaker?.npcId ? useStore((s) => s.npcs.find((n) => n.id === speaker.npcId)?.avatarDataUrl ?? null) : null;
+  const speakerNpc = speaker?.npcId ? npcs.find((npc) => npc.id === speaker.npcId) : undefined;
+  const npcHue = speakerNpc?.avatarColorOrdinal ?? 0;
+  const npcAvatar = speakerNpc?.avatarDataUrl ?? null;
 
   // 每个带正文或附件的执行消息都有独立气泡，但仍共享当前这一条头像分组。
   // 带工具调用的正文还会同时出现在执行轨迹中，不再需要折叠/淡出动画。
@@ -2398,7 +2402,7 @@ export function TurnQueuePanel({
     }
     return map;
   }, [sessionMessages, playerId]);
-  const currentSpoken = spokenByLoop.get(currentLoopIndex) ?? [];
+  const currentSpoken = spokenByLoop.get(currentLoopIndex) ?? NO_SPEAKERS;
   const currentRemaining = useMemo(() => {
     const rem = [...liveQueue];
     if (isCurrentPlaying && currentSpoken.length > 0 && rem.length > 0 && rem[0] === currentSpoken[currentSpoken.length - 1]) {

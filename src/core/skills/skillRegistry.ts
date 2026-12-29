@@ -44,11 +44,6 @@ export async function inspectSkillPackageSource(
   return payload.inspection;
 }
 
-export async function inspectSkillMarkdownSource(content: string): Promise<SkillInspectionResponse> {
-  const payload = await request<{ inspection: SkillInspectionResponse }>('inspect', { source: { type: 'markdown', content } });
-  return payload.inspection;
-}
-
 export async function installInspectedSkill(inspection: Pick<SkillInspectionResponse, 'inspectionId' | 'integrityHash'>): Promise<SkillRecord> {
   const payload = await request<{ skill: SkillRecord }>('install', {
     inspectionId: inspection.inspectionId,

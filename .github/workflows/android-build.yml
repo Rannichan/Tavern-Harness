@@ -66,6 +66,9 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Run lint
+        run: npm run lint
+
       - name: Build web app and sync Android project
         run: npm run android:sync
 

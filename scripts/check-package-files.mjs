@@ -88,25 +88,18 @@ function extractSpecifiers(code) {
   return specifiers;
 }
 
-// 收集运行时入口：bin、Vite 配置、根目录服务端模块，以及 src 下全部源码。
-// src 整个目录都在 files 里，递归检查可以提前发现“新增顶层模块却忘了发布”的情况。
+// 收集 npm 包运行时入口：CLI 与根目录服务端模块。
+// 前端源码由 Vite 编译进 dist，不应作为重复内容发布。
 const roots = new Set();
 for (const binPath of Object.values(pkg.bin ?? {})) roots.add(toPosix(binPath));
-roots.add('vite.config.ts');
 for (const name of readdirSync(ROOT)) {
   if (name.endsWith('.mjs') && !name.endsWith('.test.mjs')) roots.add(name);
-}
-if (existsSync(join(ROOT, 'src'))) {
-  for (const file of walk(join(ROOT, 'src'))) {
-    if (/\.(ts|tsx|js|jsx|mjs)$/.test(file)) roots.add(file);
-  }
 }
 
 const errors = [];
 const desktopErrors = [];
 const desktopRoots = new Set([
   'electron/main.mjs',
-  'vite.config.ts',
   ...readdirSync(ROOT).filter((name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs')),
 ]);
 

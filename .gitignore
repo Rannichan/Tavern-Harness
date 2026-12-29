@@ -15,6 +15,9 @@ skills/
 !server/skills/
 !server/skills/**
 *.png
+# 应用运行时图片
+!public/favicon.png
+!public/tavern-harness-logo.png
 # 文档站图标与 README 预览图需要入库（例外）
 !docs/assets/icons/*.png
 !docs/assets/demo-link-*.png
