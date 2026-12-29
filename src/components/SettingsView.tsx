@@ -695,7 +695,7 @@ function ProviderCard({
       </div>
       <div className="provider-card-footer">
         <div className="provider-card-footer-summary">
-          <small className={`provider-status-summary${enabled ? '' : ' is-unavailable'}`}>{statusSummary}</small>
+          <small className="provider-status-summary">{statusSummary}</small>
           <small className="provider-model-count">{countSummary}</small>
         </div>
         <div className="provider-actions">

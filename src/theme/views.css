@@ -843,8 +843,7 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
 }
-.skill-status-summary.is-unavailable,
-.provider-status-summary.is-unavailable {
+.skill-status-summary.is-unavailable {
   color: var(--warning);
 }
 .skill-unavailable-tag {
