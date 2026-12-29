@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useStore } from '../store/store';
 import { db, DEFAULT_GENERATION_SETTINGS } from '../db/database';
 import { CHAT_FONTS } from '../theme/chatFont';
@@ -584,6 +584,133 @@ function ScrollingProviderName({ name }: { name: string }) {
   );
 }
 
+function ProviderGroup({ title, action, children }: { title: string; action: ReactNode; children: ReactNode }) {
+  return (
+    <div className="provider-group">
+      <div className="workshop-section-toolbar provider-group-toolbar">
+        <span className="group-label">{title}</span>
+        {action}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function ProviderCard({
+  name,
+  tag,
+  detail,
+  enabled,
+  onToggle,
+  bodyLabel,
+  bodyTitle,
+  statusSummary,
+  countSummary,
+  editLabel,
+  deleteLabel,
+  onEdit,
+  onDelete,
+  children,
+}: {
+  name: string;
+  tag: string;
+  detail?: string;
+  enabled: boolean;
+  onToggle: () => void | Promise<void>;
+  bodyLabel: string;
+  bodyTitle?: string;
+  statusSummary: string;
+  countSummary: string;
+  editLabel: string;
+  deleteLabel: string;
+  onEdit: () => void;
+  onDelete: () => void;
+  children: ReactNode;
+}) {
+  const t = useT();
+  const modelsWrapRef = useRef<HTMLDivElement>(null);
+  const modelsRef = useRef<HTMLDivElement>(null);
+  const [ellipsisPosition, setEllipsisPosition] = useState<{ left: number; top: number } | null>(null);
+
+  useEffect(() => {
+    const el = modelsRef.current;
+    const wrap = modelsWrapRef.current;
+    if (!el || !wrap) return;
+    const updateOverflow = () => {
+      const tags = Array.from(el.querySelectorAll<HTMLElement>('.provider-model-tag'));
+      const containerRect = el.getBoundingClientRect();
+      let lastVisible: HTMLElement | null = null;
+      for (const tag of tags) {
+        if (tag.getBoundingClientRect().bottom <= containerRect.bottom + 1) lastVisible = tag;
+        else break;
+      }
+      if (!lastVisible || lastVisible === tags[tags.length - 1]) {
+        setEllipsisPosition(null);
+        return;
+      }
+      const wrapRect = wrap.getBoundingClientRect();
+      const tagRect = lastVisible.getBoundingClientRect();
+      const maxLeft = Math.max(0, wrapRect.width - 16);
+      setEllipsisPosition({
+        left: Math.min(tagRect.right - wrapRect.left + 4, maxLeft),
+        top: tagRect.top - wrapRect.top,
+      });
+    };
+    updateOverflow();
+    const observer = new ResizeObserver(updateOverflow);
+    observer.observe(el);
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, [children]);
+
+  return (
+    <div className={`list-item model-provider-card${enabled ? '' : ' is-disabled'}`}>
+      <div className="provider-card-header">
+        <div className="provider-title-block">
+          <div className="provider-title-row">
+            <ScrollingProviderName name={name} />
+            <span className="tag">{tag}</span>
+          </div>
+          {detail && <code className="provider-base-url" title={detail}>{detail}</code>}
+        </div>
+        <label className="provider-toggle-control" title={enabled ? t('settings.disable') : t('settings.enable')}>
+          <span>
+            <strong>{t('settings.providerEnableControl')}</strong>
+            <small>{t(enabled ? 'settings.providerStatusEnabled' : 'settings.providerStatusDisabled')}</small>
+          </span>
+          <span className="switch">
+            <input type="checkbox" checked={enabled} onChange={() => void onToggle()} />
+            <span className="switch-slider" />
+          </span>
+        </label>
+      </div>
+      <div className="provider-card-body">
+        <div className="provider-field-label">{bodyLabel}</div>
+        <div ref={modelsWrapRef} className="provider-models-wrap">
+          <div ref={modelsRef} className="provider-models" title={bodyTitle}>{children}</div>
+          {ellipsisPosition && (
+            <span className="provider-models-ellipsis" style={ellipsisPosition} aria-hidden="true">…</span>
+          )}
+        </div>
+      </div>
+      <div className="provider-card-footer">
+        <div className="provider-card-footer-summary">
+          <small className={`provider-status-summary${enabled ? '' : ' is-unavailable'}`}>{statusSummary}</small>
+          <small className="provider-model-count">{countSummary}</small>
+        </div>
+        <div className="provider-actions">
+          <button className="btn btn-sm" onClick={onEdit} aria-label={editLabel} title={editLabel}>
+            <Icon name="pencil" size={12} />
+          </button>
+          <button className="btn btn-sm btn-danger" onClick={onDelete} aria-label={deleteLabel} title={deleteLabel}>
+            <Icon name="trash" size={12} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const COMFY_CLOUD_BASE_URL = 'https://cloud.comfy.org';
 
 function ImageProviderManager({ providers, onChanged }: { providers: ImageProvider[]; onChanged: () => void }) {
@@ -615,41 +742,58 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
   };
 
   return (
-    <div className="set-section">
-      <div className="settings-section-head">
-        <h3>{t('settings.imageProviderTitle')}</h3>
-        <button
-          className="settings-add-btn settings-gen-reset"
-          disabled={availableKinds.length === 0}
-          onClick={() => setEditing({ kind: availableKinds[0], apiKey: '', isEnabled: true, createdAt: Date.now() })}
-        >
-          <Icon name="plus" size={13} /> {t('settings.addProvider')}
-        </button>
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <ProviderGroup
+      title={t('settings.imageProviderGroupTitle', { n: providers.length })}
+      action={<button
+        className="settings-add-btn settings-gen-reset"
+        disabled={availableKinds.length === 0}
+        onClick={() => setEditing({ kind: availableKinds[0], apiKey: '', isEnabled: true, createdAt: Date.now() })}
+      >
+        <Icon name="plus" size={13} /> {t('settings.addProvider')}
+      </button>}
+    >
+      <div className="provider-list">
         {providers.length === 0 && <div className="typo-body-sm text-muted">{t('settings.noImageProvider')}</div>}
-        {[...providers].sort((a, b) => b.createdAt - a.createdAt).map((provider) => (
-          <div key={provider.id} className={`provider-card ${provider.isEnabled ? '' : 'disabled'}`}>
-            <div className="p-head">
-              <label className="switch" title={provider.isEnabled ? t('settings.disable') : t('settings.enable')}>
-                <input type="checkbox" checked={provider.isEnabled} onChange={async () => { await db.imageProviders.update(provider.id!, { isEnabled: !provider.isEnabled }); await onChanged(); }} />
-                <span className="switch-slider" />
-              </label>
-              <ScrollingProviderName name={providerName(provider.kind)} />
-              <span className="p-status voice">{t('settings.imageServiceTag')}</span>
-              <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-                <button className="btn btn-sm" onClick={() => setEditing(provider)}>{t('common.edit')}</button>
-                <button className="btn btn-sm btn-danger" onClick={() => setPendingDelete(provider)}><Icon name="trash" size={12} /></button>
-              </div>
-            </div>
-            <div className="provider-inline-detail">
-              <b>{t('settings.imageProviderModelsLabel')}</b>{' '}
-              {provider.kind === 'comfyui' || provider.kind === 'comfyui-cloud'
-                ? (provider.workflow?.trim() ? t('settings.comfyuiWorkflowConfigured') : t('settings.comfyuiWorkflowMissing'))
-                : imageProviderModels(provider).join(', ')}
-            </div>
-          </div>
-        ))}
+        {[...providers].sort((a, b) => b.createdAt - a.createdAt).map((provider) => {
+          const models = imageProviderModels(provider);
+          const isComfyUi = provider.kind === 'comfyui' || provider.kind === 'comfyui-cloud';
+          const workflowConfigured = Boolean(provider.workflow?.trim());
+          const detail = isComfyUi
+            ? provider.baseUrl?.trim() || (provider.kind === 'comfyui-cloud' ? COMFY_CLOUD_BASE_URL : '')
+            : provider.apiKey.trim() ? t('settings.apiKeyConfigured') : t('settings.apiKeyMissing');
+          const bodyTitle = isComfyUi
+            ? t(workflowConfigured ? 'settings.comfyuiWorkflowConfigured' : 'settings.comfyuiWorkflowMissing')
+            : models.join(', ');
+          return (
+            <ProviderCard
+              key={provider.id}
+              name={providerName(provider.kind)}
+              tag={t('settings.imageServiceTag')}
+              detail={detail}
+              enabled={provider.isEnabled}
+              onToggle={async () => {
+                await db.imageProviders.update(provider.id!, { isEnabled: !provider.isEnabled });
+                await onChanged();
+              }}
+              bodyLabel={t('settings.providerModelsLabel')}
+              bodyTitle={bodyTitle}
+              statusSummary={t(provider.isEnabled ? 'settings.imageProviderEnabledHint' : 'settings.imageProviderDisabledHint')}
+              countSummary={t('settings.providerModelCount', { n: models.length })}
+              editLabel={t('settings.editImageProvider')}
+              deleteLabel={t('settings.deleteImageProvider')}
+              onEdit={() => setEditing(provider)}
+              onDelete={() => setPendingDelete(provider)}
+            >
+              {isComfyUi ? (
+                workflowConfigured
+                  ? <span className="tool-tag provider-model-tag">{t('settings.comfyuiWorkflowConfigured')}</span>
+                  : <span className="provider-empty-models">{t('settings.comfyuiWorkflowMissing')}</span>
+              ) : models.map((model) => (
+                <span className="tool-tag provider-model-tag" key={model} title={model}>{model}</span>
+              ))}
+            </ProviderCard>
+          );
+        })}
       </div>
       <div className="voice-default-card">
         <div>
@@ -687,7 +831,7 @@ function ImageProviderManager({ providers, onChanged }: { providers: ImageProvid
         setPendingDelete(null);
         await onChanged();
       }} />}
-    </div>
+    </ProviderGroup>
   );
 }
 
@@ -803,37 +947,46 @@ function VoiceProviderManager({ providers, onChanged }: { providers: VoiceProvid
   };
 
   return (
-    <div className="set-section">
-      <div className="settings-section-head">
-        <h3>{t('settings.voiceProviderTitle')}</h3>
-        <button
-          className="settings-add-btn settings-gen-reset"
-          disabled={availableKinds.length === 0}
-          onClick={() => setEditing({ kind: availableKinds[0], apiKey: '', isEnabled: true, createdAt: Date.now() })}
-        >
-          <Icon name="plus" size={13} /> {t('settings.addProvider')}
-        </button>
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <ProviderGroup
+      title={t('settings.voiceProviderGroupTitle', { n: providers.length })}
+      action={<button
+        className="settings-add-btn settings-gen-reset"
+        disabled={availableKinds.length === 0}
+        onClick={() => setEditing({ kind: availableKinds[0], apiKey: '', isEnabled: true, createdAt: Date.now() })}
+      >
+        <Icon name="plus" size={13} /> {t('settings.addProvider')}
+      </button>}
+    >
+      <div className="provider-list">
         {providers.length === 0 && <div className="typo-body-sm text-muted">{t('settings.noVoiceProvider')}</div>}
         {[...providers].sort((a, b) => b.createdAt - a.createdAt).map((provider) => {
           const options = VOICE_PROVIDER_OPTIONS[provider.kind];
           return (
-            <div key={provider.id} className={`provider-card ${provider.isEnabled ? '' : 'disabled'}`}>
-              <div className="p-head">
-                <label className="switch" title={provider.isEnabled ? t('settings.disable') : t('settings.enable')}>
-                  <input type="checkbox" checked={provider.isEnabled} onChange={async () => { await db.voiceProviders.update(provider.id!, { isEnabled: !provider.isEnabled }); await onChanged(); }} />
-                  <span className="switch-slider" />
-                </label>
-                <ScrollingProviderName name={providerName(provider.kind)} />
-                <span className="p-status voice">{t('settings.voiceServiceTag')}</span>
-                <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-                  <button className="btn btn-sm" onClick={() => setEditing(provider)}>{t('common.edit')}</button>
-                  <button className="btn btn-sm btn-danger" onClick={() => setPendingDelete(provider)}><Icon name="trash" size={12} /></button>
-                </div>
-              </div>
-              <div className="provider-inline-detail"><b>{t('settings.voiceProviderVoicesLabel')}</b> {options.voices.map((voice) => voiceLabel(voice.id)).join(', ')}</div>
-            </div>
+            <ProviderCard
+              key={provider.id}
+              name={providerName(provider.kind)}
+              tag={t('settings.voiceServiceTag')}
+              detail={provider.apiKey.trim() ? t('settings.apiKeyConfigured') : t('settings.apiKeyMissing')}
+              enabled={provider.isEnabled}
+              onToggle={async () => {
+                await db.voiceProviders.update(provider.id!, { isEnabled: !provider.isEnabled });
+                await onChanged();
+              }}
+              bodyLabel={t('settings.providerVoicesLabel')}
+              bodyTitle={options.voices.map((voice) => voiceLabel(voice.id)).join(', ')}
+              statusSummary={t(provider.isEnabled ? 'settings.voiceProviderEnabledHint' : 'settings.voiceProviderDisabledHint')}
+              countSummary={t('settings.voiceProviderVoiceCount', { n: options.voices.length })}
+              editLabel={t('settings.editVoiceProvider')}
+              deleteLabel={t('settings.deleteVoiceProvider')}
+              onEdit={() => setEditing(provider)}
+              onDelete={() => setPendingDelete(provider)}
+            >
+              {options.voices.map((voice) => (
+                <span className="tool-tag provider-model-tag" key={voice.id} title={voice.id}>
+                  {voiceLabel(voice.id)}
+                </span>
+              ))}
+            </ProviderCard>
           );
         })}
       </div>
@@ -873,7 +1026,7 @@ function VoiceProviderManager({ providers, onChanged }: { providers: VoiceProvid
         setPendingDelete(null);
         await onChanged();
       }} />}
-    </div>
+    </ProviderGroup>
   );
 }
 
@@ -936,79 +1089,51 @@ function ProviderManager({ providers, onChanged }: { providers: ApiProvider[]; o
   };
 
   return (
-    <div className="set-section">
-      <div className="settings-section-head">
-        <h3>{t('settings.providerTitle')}</h3>
-        <button
-          data-opening-target="add-provider"
-          className="settings-add-btn settings-gen-reset"
-          onClick={() => setEditing({ name: '', baseUrl: '', apiKey: '', isEnabled: true, cachedModelsCsv: '', modelAliasesJson: '{}', createdAt: Date.now() })}
-        >
-          <Icon name="plus" size={13} /> {t('settings.addProvider')}
-        </button>
-      </div>
+    <ProviderGroup
+      title={t('settings.providerGroupTitle', { n: providers.length })}
+      action={<button
+        data-opening-target="add-provider"
+        className="settings-add-btn settings-gen-reset"
+        onClick={() => setEditing({ name: '', baseUrl: '', apiKey: '', isEnabled: true, cachedModelsCsv: '', modelAliasesJson: '{}', createdAt: Date.now() })}
+      >
+        <Icon name="plus" size={13} /> {t('settings.addProvider')}
+      </button>}
+    >
       <div className="provider-list">
         {providers.length === 0 && <div className="typo-body-sm text-muted">{t('settings.noProvider')}</div>}
         {orderedProviders.map((p) => {
           const aliases = modelAliases(p);
           const enabledModels = enabledModelIds(p);
           const visibleModels = p.cachedModelsCsv.split(',').map((model) => model.trim()).filter((model) => enabledModels.has(model));
+          const modelLabels = visibleModels.map((model) => aliases[model]?.trim() || model);
 
           return (
-            <div key={p.id} className={`list-item model-provider-card${p.isEnabled ? '' : ' is-disabled'}`}>
-              <div className="provider-card-header">
-                <div className="provider-title-block">
-                  <div className="provider-title-row">
-                    <ScrollingProviderName name={p.name} />
-                    <span className="tag">{t('settings.textServiceTag')}</span>
-                  </div>
-                  <code className="provider-base-url" title={p.baseUrl}>{p.baseUrl}</code>
-                </div>
-                <label className="provider-toggle-control" title={p.isEnabled ? t('settings.disable') : t('settings.enable')}>
-                  <span>
-                    <strong>{t('settings.providerEnableControl')}</strong>
-                    <small>{t(p.isEnabled ? 'settings.providerStatusEnabled' : 'settings.providerStatusDisabled')}</small>
+            <ProviderCard
+              key={p.id}
+              name={p.name}
+              tag={t('settings.textServiceTag')}
+              detail={p.baseUrl}
+              enabled={p.isEnabled}
+              onToggle={() => toggleEnabled(p)}
+              bodyLabel={t('settings.providerModelsLabel')}
+              bodyTitle={modelLabels.join(', ')}
+              statusSummary={t(p.isEnabled ? 'settings.providerEnabledHint' : 'settings.providerDisabledHint')}
+              countSummary={t('settings.providerModelCount', { n: visibleModels.length })}
+              editLabel={t('settings.editProvider')}
+              deleteLabel={t('settings.deleteProvider')}
+              onEdit={() => setEditing(p)}
+              onDelete={() => setPendingDelete(p)}
+            >
+              {visibleModels.length > 0 ? (
+                visibleModels.map((model, index) => (
+                  <span className="tool-tag provider-model-tag" key={model} title={model}>
+                    {modelLabels[index]}
                   </span>
-                  <span className="switch">
-                    <input type="checkbox" checked={p.isEnabled} onChange={() => toggleEnabled(p)} />
-                    <span className="switch-slider" />
-                  </span>
-                </label>
-              </div>
-              <div className="provider-card-body">
-                <div className="provider-field-label">{t('settings.providerModelsLabel')}</div>
-                <div
-                  className="provider-models"
-                  title={visibleModels.map((model) => aliases[model]?.trim() || model).join(', ')}
-                >
-                  {visibleModels.length > 0 ? (
-                    visibleModels.map((model) => (
-                      <span className="tool-tag provider-model-tag" key={model} title={model}>
-                        {aliases[model]?.trim() || model}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="provider-empty-models">{t('settings.emptyModels')}</span>
-                  )}
-                </div>
-              </div>
-              <div className="provider-card-footer">
-                <div className="provider-card-footer-summary">
-                  <small className={`provider-status-summary${p.isEnabled ? '' : ' is-unavailable'}`}>
-                    {t(p.isEnabled ? 'settings.providerEnabledHint' : 'settings.providerDisabledHint')}
-                  </small>
-                  <small className="provider-model-count">{t('settings.providerModelCount', { n: visibleModels.length })}</small>
-                </div>
-                <div className="provider-actions">
-                  <button className="btn btn-sm" onClick={() => setEditing(p)} aria-label={t('settings.editProvider')} title={t('settings.editProvider')}>
-                    <Icon name="pencil" size={12} />
-                  </button>
-                  <button className="btn btn-sm btn-danger" onClick={() => setPendingDelete(p)} aria-label={t('settings.deleteProvider')} title={t('settings.deleteProvider')}>
-                    <Icon name="trash" size={12} />
-                  </button>
-                </div>
-              </div>
-            </div>
+                ))
+              ) : (
+                <span className="provider-empty-models">{t('settings.emptyModels')}</span>
+              )}
+            </ProviderCard>
           );
         })}
       </div>
@@ -1046,7 +1171,7 @@ function ProviderManager({ providers, onChanged }: { providers: ApiProvider[]; o
           onConfirm={() => deleteProvider(pendingDelete)}
         />
       )}
-    </div>
+    </ProviderGroup>
   );
 }
 
