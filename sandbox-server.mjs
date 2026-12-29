@@ -22,7 +22,7 @@ import { createServer } from 'node:http';
 import { spawn, spawnSync, execFile } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
-  writeFileSync, existsSync, lstatSync, readlinkSync, readFile, writeFile, mkdirSync, mkdtempSync, readdir, readdirSync, statSync, symlinkSync, realpathSync, rmSync, unlink, cpSync, chmodSync, createReadStream, createWriteStream,
+  writeFileSync, existsSync, lstatSync, readlinkSync, readFile, writeFile, mkdirSync, mkdtempSync, readdir, readdirSync, statSync, symlinkSync, realpathSync, rmSync, unlink, cpSync, chmodSync, createReadStream, createWriteStream, openSync, readSync, closeSync,
 } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, dirname, basename, resolve, sep, delimiter, isAbsolute } from 'node:path';
@@ -886,6 +886,12 @@ export async function startSandboxServer(options = {}) {
             throw new Error('Path is outside the workspace');
           }
           const fp = resolve(base, rel);
+          // 元信息探测：供前端决定按文本读取还是按图片读取，不返回文件内容。
+          if (payload?.meta === true) {
+            const meta = probeWorkspaceFileMeta(fp);
+            res.end(JSON.stringify({ ok: true, path: rel, ...meta }));
+            return;
+          }
           const text = await readFileAsync(fp);
           res.end(JSON.stringify({ ok: true, path: rel, content: text.slice(0, MAX_FILE_READ_CHARS) }));
         } else if (req.url === '/file_write' || req.url === '/file_write_base64') {
@@ -1714,6 +1720,43 @@ export async function startSandboxServer(options = {}) {
     return new Promise((resolve, reject) => {
       readFile(p, 'utf8', (err, data) => (err ? reject(new Error('File not found')) : resolve(data)));
     });
+  }
+  /** 读取文件头判断类别与图片类型（供 file_read 元信息探测）。 */
+  function probeWorkspaceFileMeta(p) {
+    const stats = statSync(p);
+    if (!stats.isFile()) throw new Error('File not found');
+    const headLength = Math.min(4096, stats.size);
+    const head = Buffer.alloc(headLength);
+    if (headLength > 0) {
+      const fd = openSync(p, 'r');
+      try {
+        readSync(fd, head, 0, headLength, 0);
+      } finally {
+        closeSync(fd);
+      }
+    }
+    const mime = sniffWorkspaceImageMime(head);
+    if (mime) return { kind: 'image', mime, size: stats.size };
+    if (head.includes(0)) return { kind: 'binary', mime: 'application/octet-stream', size: stats.size };
+    try {
+      const sample = new TextDecoder('utf-8', { fatal: true }).decode(head, { stream: true });
+      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(sample)) {
+        return { kind: 'binary', mime: 'application/octet-stream', size: stats.size };
+      }
+    } catch {
+      return { kind: 'binary', mime: 'application/octet-stream', size: stats.size };
+    }
+    return { kind: 'text', mime: 'text/plain', size: stats.size };
+  }
+  function sniffWorkspaceImageMime(bytes) {
+    const starts = (signature) => bytes.length >= signature.length
+      && signature.every((value, index) => bytes[index] === value);
+    if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+    if (starts([0xff, 0xd8, 0xff])) return 'image/jpeg';
+    if (starts([0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) || starts([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])) return 'image/gif';
+    if (starts([0x52, 0x49, 0x46, 0x46]) && bytes.length >= 12
+      && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
+    return null;
   }
   function readFilePromise(p, enc) {
     return new Promise((resolve, reject) => {

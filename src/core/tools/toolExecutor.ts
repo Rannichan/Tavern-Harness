@@ -11,6 +11,7 @@ import type {
   ChatCompletionTool,
   ChatSession,
   GeneratedToolExecution,
+  ToolExecutionResult,
   ToolRecord,
   ToolConfirmationRequest,
 } from '../../types/models';
@@ -37,12 +38,14 @@ import {
   createSessionWorkspaceDir,
   executeGeneratedTool,
   normalizeWorkspaceDir,
+  probeWorkspaceFile,
   readWorkspaceFileBase64,
   readWorkspaceFileText,
   truncateToolOutput,
   writeWorkspaceFileBase64For,
   writeWorkspaceFileTextFor,
 } from './generatedToolExecutor';
+import { normalizeToolImage, TOOL_IMAGE_LIMITS } from './toolImages';
 
 // ============================================================
 // 工具路由与确认门控 — 对应 ToolExecutionCoordinator.kt
@@ -70,6 +73,8 @@ interface ToolExecutionContext {
   uninstallSkill?: (name: string) => Promise<string>;
   /** 当前任务链已加载的 Skill，用于贡献 Tool 的生命周期隔离。 */
   loadedSkillNames?: ReadonlySet<string>;
+  /** 本轮对话里端点已拒绝过工具图片输入时的原因；用于后续图片读取直接说明原因。 */
+  toolImageRejectionReason?: string | null;
   /** 用户确认回调：返回 Promise<boolean> */
   requestConfirmation: (req: ToolConfirmationRequest) => Promise<boolean>;
 }
@@ -83,7 +88,7 @@ export async function executeToolCall(
   toolName: string,
   argsJson: string,
   ctx: ToolExecutionContext
-): Promise<string> {
+): Promise<ToolExecutionResult> {
   const syntheticNative = [PERFORMANCE_GUIDANCE_TOOL_NAME, LOAD_SKILL_TOOL_NAME, INSTALL_SKILL_TOOL_NAME, UNINSTALL_SKILL_TOOL_NAME].includes(toolName);
   const contributed = syntheticNative ? null : await resolveContributedTool(toolName, ctx.loadedSkillNames ?? new Set());
   const tool = syntheticNative || contributed ? null : await db.tools.where('name').equals(toolName).first();
@@ -163,7 +168,7 @@ async function runNativeTool(
   toolName: string,
   args: Record<string, unknown>,
   ctx: ToolExecutionContext
-): Promise<string> {
+): Promise<ToolExecutionResult> {
   switch (toolName) {
     case PERFORMANCE_GUIDANCE_TOOL_NAME: {
       const session = await db.sessions.get(ctx.sessionId);
@@ -493,11 +498,35 @@ async function handleGenerateImage(args: Record<string, unknown>, ctx: ToolExecu
 
 // ---------- file_read / file_write / run_shell_script（内置工具，复用生成式执行引擎的本地能力） ----------
 
-async function handleFileRead(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<string> {
+async function handleFileRead(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolExecutionResult> {
   try {
     const workspaceDir = await applySessionWorkspace(ctx.sessionId, ctx.npcId);
     const path = String(args.path ?? '').replace(/\\/g, '/').trim();
     if (!path) return 'ERROR: Invalid path';
+    const probe = await probeWorkspaceFile(path, workspaceDir);
+    if (probe === null) {
+      return `ERROR: File not found: ${path}`;
+    }
+    if (probe.kind === 'image') {
+      if (ctx.toolImageRejectionReason) {
+        return `ERROR: Image input is unavailable in this turn because the current model/endpoint rejected image content (${ctx.toolImageRejectionReason}). ${path} was not attached.`;
+      }
+      if (probe.size > TOOL_IMAGE_LIMITS.maxSourceBytes) {
+        return `ERROR: Image is too large to read (${(probe.size / (1024 * 1024)).toFixed(1)} MB; limit ${TOOL_IMAGE_LIMITS.maxSourceBytes / (1024 * 1024)} MB)`;
+      }
+      const base64 = await readWorkspaceFileBase64(path, workspaceDir);
+      if (base64 === null) {
+        return `ERROR: File not found: ${path}`;
+      }
+      const image = await normalizeToolImage({ base64, path });
+      return {
+        text: `OK: Read image ${path} (${image.width}x${image.height}, ${image.mime}).`,
+        images: [image],
+      };
+    }
+    if (probe.kind === 'binary') {
+      return `ERROR: ${path} is a binary file (${probe.mime}) and cannot be read as text. file_read supports text files and PNG, JPEG, WebP, or GIF images.`;
+    }
     const content = await readWorkspaceFileText(path, workspaceDir);
     if (content === null) {
       return `ERROR: File not found: ${path}`;

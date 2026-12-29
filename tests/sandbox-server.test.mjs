@@ -384,6 +384,33 @@ try {
   assert.equal(createOnWriteResponse.status, 200);
   assert.equal(createOnWrite.ok, true);
   assert.equal(readFileSync(join(workspaceRoot, otherSession, 'created.txt'), 'utf8'), 'created on write');
+
+  // file_read 元信息探测：file_read 工具据此决定文本 / 图片分支。
+  writeFileSync(
+    join(workspaceRoot, otherSession, 'probe.png'),
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  );
+  const probePngResponse = await fetch(`http://127.0.0.1:${port}/file_read`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ session: otherSession, path: 'probe.png', meta: true }),
+  });
+  const probePng = await probePngResponse.json();
+  assert.equal(probePngResponse.status, 200);
+  assert.equal(probePng.kind, 'image');
+  assert.equal(probePng.mime, 'image/png');
+  assert.equal(probePng.size, 8);
+  assert.equal(probePng.content, undefined);
+  const probeTextResponse = await fetch(`http://127.0.0.1:${port}/file_read`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Command-Service-Token': serviceToken },
+    body: JSON.stringify({ session: otherSession, path: 'created.txt', meta: true }),
+  });
+  const probeText = await probeTextResponse.json();
+  assert.equal(probeTextResponse.status, 200);
+  assert.equal(probeText.kind, 'text');
+  assert.equal(probeText.mime, 'text/plain');
+
   const publicLink = join(workspaceRoot, otherSession, 'public');
   assert.equal(existsSync(publicLink), false, 'session creation must not add a public symlink');
 

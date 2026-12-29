@@ -243,6 +243,25 @@ export interface ChatAttachmentInfo {
   displayName: string;
 }
 
+/**
+ * 工具读取的图片（当前 agent 回合内供模型查看）。
+ * dataUrl 为归一化后的图片；会话回合结束时会被清空，只保留 UI 缩略图。
+ */
+export interface ToolImageAttachment {
+  dataUrl: string;
+  path: string;
+  mime: string;
+  width: number;
+  height: number;
+  bytes: number;
+  digest: string;
+}
+
+/** 工具执行结果：多数工具仍是纯文本，图片类工具可附带结构化图片。 */
+export type ToolExecutionResult =
+  | string
+  | { text: string; images?: ToolImageAttachment[] };
+
 export interface ChatMessage {
   id?: number;
   sessionId: number;
@@ -272,6 +291,8 @@ export interface ChatMessage {
   /** dataUrl 或 URL 的附件列表 */
   attachments: string[];
   attachmentInfos: ChatAttachmentInfo[];
+  /** 工具读取的图片，仅在当前 agent 回合内对模型可见；回合结束清空。 */
+  toolImages?: ToolImageAttachment[];
   /**
    * 展示类工具（file_display）的结果锚点：JSON 字符串化的 DisplayFileRef。
    * 工具结果消息携带它，UI 据此渲染「查看」按钮并提供弹窗回看。

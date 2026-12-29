@@ -142,7 +142,7 @@ export const BUILTIN_TOOLS: ChatCompletionTool[] = [
   ),
   fn(
     'file_read',
-    'Read an existing text file from the current conversation workspace.',
+    'Read a file from the current conversation workspace. Text files return their text; PNG, JPEG, WebP, and GIF images return the image so you can inspect it visually. Other binary files are rejected with an explanation.',
     {
       type: 'object',
       properties: {

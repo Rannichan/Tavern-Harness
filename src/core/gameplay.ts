@@ -98,6 +98,7 @@ function sanitizeMessage(m: ChatMessage) {
     tokensPerSec: _tokensPerSec,
     modelUsed: _modelUsed,
     attachmentInfos: _attachmentInfos,
+    toolImages: _toolImages,
     rawRequestBody: _rawRequestBody,
     rawResponseBody: _rawResponseBody,
     ...rest
@@ -110,6 +111,7 @@ function sanitizeMessage(m: ChatMessage) {
   void _tokensPerSec;
   void _modelUsed;
   void _attachmentInfos;
+  void _toolImages;
   void _rawRequestBody;
   void _rawResponseBody;
   return rest;

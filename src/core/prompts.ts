@@ -2,9 +2,11 @@ import type {
   ChatParticipant,
   ChatSession,
   NetworkMessage,
+  ToolImageAttachment,
 } from '../types/models';
 import { sanitizeHistoryContentForModel } from './openai';
 import { translate } from './i18n';
+import { selectLiveToolImages } from './tools/toolImages';
 import {
   NEW_TOPIC_MARKER,
   PERFORMANCE_GUIDANCE_PENDING_MARKER,
@@ -72,6 +74,7 @@ export function buildNetworkMessagesForSession(p: {
     toolCallsJson: string;
     toolCallId: string | null;
     attachments: string[];
+    toolImages?: ToolImageAttachment[];
   }>;
   session: ChatSession | null;
   participants: ChatParticipant[];
@@ -98,12 +101,45 @@ export function buildNetworkMessagesForSession(p: {
     }
   }
 
-  for (const m of messages) {
+  // 只在当前回合对模型可见的 tool 图片；跨回合的图片已由 store 清空。
+  // 图片先按规则挑选（最近 N 张 / 像素预算），再决定哪些 tool 消息输出多模态内容。
+  const toolImageEntries: Array<{ messageIndex: number; images: ToolImageAttachment[] }> = [];
+  for (let messageIndex = 0; messageIndex < messages.length; messageIndex += 1) {
+    const message = messages[messageIndex]!;
+    if (
+      message.role === 'tool'
+      && message.toolCallId != null
+      && declaredToolCallIds.has(message.toolCallId)
+      && !omittedToolCallIds.has(message.toolCallId)
+      && message.toolImages?.length
+    ) {
+      toolImageEntries.push({ messageIndex, images: message.toolImages });
+    }
+  }
+  const selectedToolImages = selectLiveToolImages(toolImageEntries.map((entry) => entry.images));
+  const liveToolImagesByIndex = new Map<number, ToolImageAttachment[]>();
+  toolImageEntries.forEach((entry, index) => {
+    const images = selectedToolImages[index] ?? [];
+    if (images.length > 0) liveToolImagesByIndex.set(entry.messageIndex, images);
+  });
+
+  for (let messageIndex = 0; messageIndex < messages.length; messageIndex += 1) {
+    const m = messages[messageIndex]!;
     if (m.role === 'tool') {
       if (m.toolCallId == null || !declaredToolCallIds.has(m.toolCallId) || omittedToolCallIds.has(m.toolCallId)) continue;
+      const text = sanitizeToolResultForModel(m.content);
+      const images = liveToolImagesByIndex.get(messageIndex) ?? [];
       result.push({
         role: 'tool',
-        content: sanitizeToolResultForModel(m.content),
+        content: images.length > 0
+          ? [
+              ...(text ? [{ type: 'text' as const, text }] : []),
+              ...images.map((image) => ({
+                type: 'image_url' as const,
+                image_url: { url: image.dataUrl },
+              })),
+            ]
+          : text,
         tool_call_id: m.toolCallId ?? undefined,
       });
       continue;

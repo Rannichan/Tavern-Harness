@@ -581,6 +581,49 @@ export async function readWorkspaceFileText(path: string, workspaceDir: string):
   return diskFileRead(readablePath, workspaceDir);
 }
 
+export interface WorkspaceFileProbe {
+  kind: 'image' | 'text' | 'binary';
+  mime: string;
+  size: number;
+}
+
+/**
+ * 只读取工作区文件的元信息（类型 / 大小），不返回文件内容。
+ * 供 file_read 判断应走文本读取还是图片读取；文件不存在返回 null。
+ */
+export async function probeWorkspaceFile(path: string, workspaceDir: string): Promise<WorkspaceFileProbe | null> {
+  const readablePath = normalizePath(path);
+  if (!readablePath) throw new Error('Invalid path');
+  await requireFileServer(workspaceDir);
+  try {
+    const resp = await fetch('/api-v2/file_read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: readablePath, session: workspaceDir, meta: true }),
+    });
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      message?: string;
+      kind?: unknown;
+      mime?: unknown;
+      size?: unknown;
+    };
+    if (
+      resp.ok
+      && data.ok
+      && (data.kind === 'image' || data.kind === 'text' || data.kind === 'binary')
+      && typeof data.mime === 'string'
+      && typeof data.size === 'number'
+    ) {
+      return { kind: data.kind, mime: data.mime, size: data.size };
+    }
+    if (data.message === 'File not found') return null;
+    throw new Error(data.message || `HTTP ${resp.status}`);
+  } catch (e) {
+    throw new Error(`Failed to inspect local workspace file: ${(e as Error).message}`);
+  }
+}
+
 /** 读取工作区二进制文件，供头像等受限资源使用。 */
 export async function readWorkspaceFileBase64(path: string, workspaceDir: string): Promise<string | null> {
   const readablePath = normalizePath(path);

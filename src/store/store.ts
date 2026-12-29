@@ -22,6 +22,8 @@ import {
   WorldBook,
   NpcCharacter,
   ToolRecord,
+  ToolExecutionResult,
+  ToolImageAttachment,
 } from '../types/models';
 import { streamChatCompletions, buildChatRequest, summarizeContext } from '../core/openai';
 import {
@@ -63,6 +65,7 @@ import {
   UNINSTALL_SKILL_TOOL_NAME,
 } from '../core/toolDefinitions';
 import { getEnabledToolsForSession, executeToolCall, parseDisplayRef, parseImageResult, applySessionWorkspace } from '../core/tools/toolExecutor';
+import { isLikelyImageInputRejection, stringifyRequestForLog } from '../core/tools/toolImages';
 import {
   buildAvailableSkillsPrompt,
   createSkillTaskState,
@@ -1953,6 +1956,7 @@ function toPromptMessage(message: ChatMessage) {
     toolCallsJson: message.toolCallsJson,
     toolCallId: message.toolCallId,
     attachments: message.attachments,
+    toolImages: message.toolImages,
   };
 }
 
@@ -2168,7 +2172,59 @@ async function streamAssistantTurn(
     );
     return 'failed';
   } finally {
+    try {
+      await clearSessionToolImages(sessionId);
+    } catch (error) {
+      console.error('Failed to clear tool images after turn', error);
+    }
     if (useStore.getState().streaming.sessionId === sessionId) finishSessionActivity(sessionId);
+  }
+}
+
+/** 回合结束 / 新回合开始时清掉 tool 图片负载，仅保留文本回执。 */
+async function clearSessionToolImages(sessionId: number): Promise<void> {
+  const messages = await db.messages.where('sessionId').equals(sessionId).toArray();
+  for (const message of messages) {
+    if (message.role !== 'tool' || !message.toolImages || message.toolImages.length === 0) continue;
+    await db.messages.update(message.id!, { toolImages: [] });
+  }
+}
+
+/** 找出请求里真正以 image_url 内容块发给模型的 tool 调用。 */
+function toolCallIdsWithImageInput(request: ChatCompletionRequest): Set<string> {
+  const ids = new Set<string>();
+  for (const message of request.messages) {
+    if (
+      message.role !== 'tool'
+      || message.tool_call_id == null
+      || !Array.isArray(message.content)
+      || !message.content.some((part) => part.type === 'image_url')
+    ) {
+      continue;
+    }
+    ids.add(message.tool_call_id);
+  }
+  return ids;
+}
+
+/**
+ * 端点/模型拒绝带图片的请求时，把责任归到那条工具结果上：
+ * 清掉模型图片负载并在文本里说明原因，随后可自动重试纯文本请求。
+ */
+async function noteRejectedToolImages(
+  sessionId: number,
+  toolCallIds: ReadonlySet<string>,
+  reason: string,
+): Promise<void> {
+  const messages = await db.messages.where('sessionId').equals(sessionId).toArray();
+  const cleaned = reason.replace(/\s+/g, ' ').trim().slice(0, 500) || 'image input was rejected';
+  const note = `\n\n[Image delivery failed: the current model/endpoint rejected the request containing image input (${cleaned}). The image was omitted from the model context; this tool result is now text-only. Call file_read again after switching to an image-capable model/endpoint if you need to view it.]`;
+  for (const message of messages) {
+    if (message.role !== 'tool' || message.toolCallId == null || !message.toolImages?.length) continue;
+    await db.messages.update(message.id!, {
+      content: toolCallIds.has(message.toolCallId) ? `${message.content}${note}` : message.content,
+      toolImages: [],
+    });
   }
 }
 
@@ -2213,6 +2269,7 @@ async function performAssistantTurn(
   let identicalToolCallCount = 0;
   let limitDeclined = false;
   let toolCancelled = false;
+  let toolImageRejectionReason: string | null = null;
   const tavernKeeperTask = session.mode === 'NPC' && npc != null && isTavernKeeper(npc);
   const skillTaskState = createSkillTaskState();
   let installedSkills = tavernKeeperTask ? await listInstalledSkills() : [];
@@ -2239,6 +2296,8 @@ async function performAssistantTurn(
   };
 
   // ---- ReAct 深度循环 ----
+  // 新的 agent 回合开始：之前遗留的工具图片不应再进入模型上下文（也覆盖异常退出后的残留）。
+  await clearSessionToolImages(sessionId);
   let depth = 0;
   while (true) {
     if (depth >= MAX_TOOL_CALL_DEPTH) {
@@ -2496,6 +2555,21 @@ async function performAssistantTurn(
     // 传输在收到可读内容后失败时保留正文，但绝不保留或执行半截工具调用。
     // 没有正文/思考内容则删除草稿，相当于回退本次失败尝试。
     if (errorMsg) {
+      const imageToolCallIds = toolCallIdsWithImageInput(request);
+      if (
+        imageToolCallIds.size > 0
+        && !content.trim()
+        && !thinking.trim()
+        && toolCalls.length === 0
+        && isLikelyImageInputRejection(errorMsg)
+      ) {
+        // 不对 Provider 做预先能力探测：带图请求被拒后把原因写回对应工具结果并自动重试一次纯文本请求。
+        toolImageRejectionReason = errorMsg.replace(/\s+/g, ' ').trim().slice(0, 500) || 'image input was rejected';
+        await db.messages.delete(draftId);
+        await noteRejectedToolImages(sessionId, imageToolCallIds, toolImageRejectionReason);
+        await useStore.getState().loadMessages(sessionId);
+        continue;
+      }
       const preserved = await persistPartialDraft(
         draftId, sessionId, content, thinking, request, rawLines, promptTokens, completionTokens,
         startTime, model, !roundCounted, npc, turnLoopIndex,
@@ -2568,7 +2642,7 @@ async function performAssistantTurn(
       completionTokens: finalTokens,
       totalTokens: promptTokens + finalTokens,
       tokensPerSec,
-      rawRequestBody: JSON.stringify(request),
+      rawRequestBody: stringifyRequestForLog(request),
       rawResponseBody: rawLines.join('\n'),
     });
     await useStore.getState().loadMessages(sessionId);
@@ -2614,7 +2688,7 @@ async function performAssistantTurn(
     }
     if (persistedToolCalls.length > 0) {
       for (const tc of persistedToolCalls) {
-        let result: string;
+        let result: ToolExecutionResult;
         const signature = toolCallSignature(tc.name, tc.argumentsJson);
         const nextIdenticalCount = signature === lastToolCallSignature ? identicalToolCallCount + 1 : 1;
 
@@ -2724,6 +2798,7 @@ async function performAssistantTurn(
                 return `OK: Uninstalled Skill '${known.qualifiedName}'.`;
               } : undefined,
               loadedSkillNames: new Set(skillTaskState.loaded.keys()),
+              toolImageRejectionReason,
               requestConfirmation: (req) => requestGeneratedToolConfirmation(sessionId, req),
             });
           }
@@ -2734,9 +2809,11 @@ async function performAssistantTurn(
         }
         // 工具没有返回任何内容（空模板 / 空文件 / 空输出等）→ 补占位结果，
         // 保证调用卡片立即显示「无结果」而不是空白
-        if (!result || !result.trim()) result = '(no result)';
+        let resultText = typeof result === 'string' ? result : result.text;
+        const resultImages: ToolImageAttachment[] = typeof result === 'string' ? [] : (result.images ?? []);
+        if (!resultText || !resultText.trim()) resultText = '(no result)';
         // 数据变更类工具执行后即时刷新 store，保证界面（角色工坊等）无需刷新即可看到最新数据
-        if (result.startsWith('OK:')) {
+        if (resultText.startsWith('OK:')) {
           if (tc.name.includes('character')) await useStore.getState().refreshNpcs();
           if (tc.name.includes('world_book')) await useStore.getState().refreshWorldBooks();
           if (tc.name.includes('tool')) {
@@ -2744,8 +2821,8 @@ async function performAssistantTurn(
             await useStore.getState().refreshNpcs();
           }
         }
-        const imageResult = parseImageResult(result);
-        const storedResult = imageResult ? result.replace(/^IMAGE_RESULT: [^\n]*\n?/, '') : result;
+        const imageResult = parseImageResult(resultText);
+        const storedResult = imageResult ? resultText.replace(/^IMAGE_RESULT: [^\n]*\n?/, '') : resultText;
         await db.messages.add({
           sessionId,
           role: 'tool',
@@ -2765,7 +2842,8 @@ async function performAssistantTurn(
           modelUsed: null,
           attachments: [],
           attachmentInfos: [],
-          displayRef: imageResult ? JSON.stringify({ path: imageResult.path, kind: 'image', title: imageResult.name, sessionId }) : displayRefForResult(result, sessionId),
+          toolImages: resultImages,
+          displayRef: imageResult ? JSON.stringify({ path: imageResult.path, kind: 'image', title: imageResult.name, sessionId }) : displayRefForResult(resultText, sessionId),
           rawRequestBody: null,
           rawResponseBody: null,
         });
@@ -2779,7 +2857,7 @@ async function performAssistantTurn(
               submissionAccess: 'unavailable' as const,
               postSubmitBehavior: 'keep-open' as const,
             }
-          : parseDisplayRef(result);
+          : parseDisplayRef(resultText);
         if (displayPayload) {
           useStore.getState().setActiveDisplay({
             path: displayPayload.path,
@@ -2799,8 +2877,8 @@ async function performAssistantTurn(
         // 如掷骰结果、JSON 快照、模板输出，不能简单用「非 OK:」判定失败）。
         // 历史版本曾按「与 toast.canceled 字符串全等」判定用户取消，导致 shell 拒绝（tool.shellDenied，
         // 名字硬编码为 shell）被误判为失败，现统一按前缀豁免。
-        const isToolError = result.startsWith('ERROR:');
-        const isToolCancelled = result.startsWith('CANCELLED:');
+        const isToolError = resultText.startsWith('ERROR:');
+        const isToolCancelled = resultText.startsWith('CANCELLED:');
         if (isToolError) {
           consecutiveToolFailures++;
         } else {
@@ -2952,7 +3030,7 @@ async function persistPartialDraft(
     totalTokens: promptTokens + finalTokens,
     tokensPerSec: latencyMs > 0 ? finalTokens / (latencyMs / 1000) : null,
     modelUsed: model,
-    rawRequestBody: JSON.stringify(request),
+    rawRequestBody: stringifyRequestForLog(request),
     rawResponseBody: rawLines.join('\n'),
   });
   await useStore.getState().loadMessages(sessionId);
