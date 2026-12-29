@@ -427,10 +427,18 @@ export interface StorageUsage {
   rawLogBytes: number;
   otherBytes: number;
   rawLogCount: number;
+  databaseBytes: number;
+  filesBytes: number;
+  measuredBytes: number;
 }
 
 export interface ClearRawLogsResult {
   clearedLogs: number;
+  freedBytes: number;
+  usage: StorageUsage;
+}
+
+export interface ReclaimStorageResult {
   freedBytes: number;
   usage: StorageUsage;
 }
@@ -449,6 +457,17 @@ export async function clearRawLogs(): Promise<ClearRawLogsResult> {
   await requireWriteLock();
   return persistenceRequest<ClearRawLogsResult>(
     '/storage/clear-raw-logs',
+    {},
+    1,
+    STORAGE_CLEANUP_TIMEOUT_MS,
+  );
+}
+
+/** 只整理数据库、释放空闲页，不删除任何消息或原始日志。 */
+export async function reclaimStorageSpace(): Promise<ReclaimStorageResult> {
+  await requireWriteLock();
+  return persistenceRequest<ReclaimStorageResult>(
+    '/storage/vacuum',
     {},
     1,
     STORAGE_CLEANUP_TIMEOUT_MS,

@@ -29,6 +29,8 @@ process.env.TAVERN_HARNESS_DATA_DIR = stateDir;
 process.env.TAVERN_HARNESS_PROJECT_DIR = stateDir;
 process.env.TAVERN_HARNESS_WORKSPACE = workspaceDir;
 process.env.TAVERN_HARNESS_RUNTIME_DIR = runtimeDir;
+// 存储分析需要覆盖 files/ 下的 Node 项目、工作区、运行时与 HOME。
+process.env.TAVERN_HARNESS_APP_DATA_ROOT = dataRoot;
 process.env.HOME ||= homeDir;
 
 async function main() {

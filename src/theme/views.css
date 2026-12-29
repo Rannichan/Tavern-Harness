@@ -3095,6 +3095,18 @@
 .storage-usage-other {
   background: color-mix(in srgb, var(--primary) 26%, var(--surface-2));
 }
+.storage-usage-reclaimable {
+  background: color-mix(in srgb, var(--warn) 45%, var(--surface-2));
+}
+.storage-usage-files {
+  background: color-mix(in srgb, var(--success) 42%, var(--surface-2));
+}
+.storage-usage-update {
+  background: color-mix(in srgb, var(--primary) 58%, var(--surface-2));
+}
+.storage-usage-otherapp {
+  background: color-mix(in srgb, var(--text-muted) 38%, var(--surface-2));
+}
 .storage-usage-legend {
   display: flex;
   flex-direction: column;
@@ -3121,6 +3133,21 @@
 }
 .storage-usage-dot.other {
   background: color-mix(in srgb, var(--primary) 26%, var(--surface-2));
+}
+.storage-usage-dot.reclaimable {
+  background: color-mix(in srgb, var(--warn) 45%, var(--surface-2));
+}
+.storage-usage-dot.files {
+  background: color-mix(in srgb, var(--success) 42%, var(--surface-2));
+}
+.storage-usage-dot.update {
+  background: color-mix(in srgb, var(--primary) 58%, var(--surface-2));
+}
+.storage-usage-dot.otherapp {
+  background: color-mix(in srgb, var(--text-muted) 38%, var(--surface-2));
+}
+.storage-usage-dot.cache {
+  background: color-mix(in srgb, var(--text-muted) 22%, var(--surface-2));
 }
 .storage-usage-legend-count {
   color: var(--text-muted);

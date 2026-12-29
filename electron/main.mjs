@@ -16,6 +16,7 @@ let shutdownPromise;
 function configureDirectories() {
   process.env.TAVERN_HARNESS_DATA_DIR = app.getPath('userData');
   process.env.TAVERN_HARNESS_RUNTIME_DIR = app.getPath('userData');
+  process.env.TAVERN_HARNESS_APP_DATA_ROOT ||= app.getPath('userData');
   process.env.TAVERN_HARNESS_WORKSPACE ||= join(app.getPath('userData'), 'sandbox_workspace');
 }
 

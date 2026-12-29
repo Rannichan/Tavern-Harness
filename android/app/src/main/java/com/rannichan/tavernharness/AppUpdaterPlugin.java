@@ -3,6 +3,7 @@ package com.rannichan.tavernharness;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Environment;
@@ -26,9 +27,51 @@ import java.io.File;
 @CapacitorPlugin(name = "AppUpdater")
 public class AppUpdaterPlugin extends Plugin {
     private static final String UPDATE_URL_PREFIX = "https://github.com/Rannichan/Tavern-Harness/releases/download/";
+    private static final String PREFS_NAME = "tavern_updater";
+    private static final String PREF_DOWNLOAD_ID = "downloadId";
     private static final long POLL_INTERVAL_MS = 300L;
     private static final int MAX_POLLS = 2000;
     private final Handler handler = new Handler(Looper.getMainLooper());
+
+    @Override
+    public void load() {
+        super.load();
+        cleanupLeftoverUpdate();
+    }
+
+    /**
+     * 插件在每次应用进程启动时加载：此时若还有更新安装包，要么更新已经装完，
+     * 要么用户已经离开系统安装器。删除旧包并移除对应的 DownloadManager 记录，
+     * 避免每次更新长期遗留约 170 MB 的文件。
+     */
+    private void cleanupLeftoverUpdate() {
+        Context context = getContext();
+        if (context == null) {
+            return;
+        }
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        long previousDownloadId = prefs.getLong(PREF_DOWNLOAD_ID, -1L);
+        if (previousDownloadId >= 0L) {
+            DownloadManager manager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+            if (manager != null) {
+                try {
+                    manager.remove(previousDownloadId);
+                } catch (Exception ignored) {
+                    // 记录可能已被系统清理，或服务暂时不可用；不影响删除文件。
+                }
+            }
+            prefs.edit().remove(PREF_DOWNLOAD_ID).apply();
+        }
+        File downloadsRoot = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        if (downloadsRoot == null) {
+            return;
+        }
+        File apk = new File(new File(downloadsRoot, "updates"), "tavern-harness-update.apk");
+        if (apk.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            apk.delete();
+        }
+    }
 
     @PluginMethod
     public void downloadAndInstall(PluginCall call) {
@@ -72,6 +115,16 @@ public class AppUpdaterPlugin extends Plugin {
             call.reject("The system download service is unavailable", "DOWNLOAD_FAILED");
             return;
         }
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        long previousDownloadId = prefs.getLong(PREF_DOWNLOAD_ID, -1L);
+        if (previousDownloadId >= 0L) {
+            try {
+                manager.remove(previousDownloadId);
+            } catch (Exception ignored) {
+                // 旧下载记录可能已不存在，继续发起新下载。
+            }
+            prefs.edit().remove(PREF_DOWNLOAD_ID).apply();
+        }
 
         DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
         request.setTitle("Tavern Harness");
@@ -87,6 +140,7 @@ public class AppUpdaterPlugin extends Plugin {
             call.reject("Cannot start the update download", "DOWNLOAD_FAILED", error);
             return;
         }
+        prefs.edit().putLong(PREF_DOWNLOAD_ID, downloadId).apply();
         pollDownload(call, manager, downloadId, apk, 0);
     }
 

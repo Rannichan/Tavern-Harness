@@ -5,9 +5,9 @@
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { brotliCompressSync, constants as zlibConstants, gunzipSync, gzipSync } from 'node:zlib';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { normalizeBailianAudioUrl } from './voice-server.mjs';
 import { parseSkillMarkdown } from './server/skills/validator.mjs';
@@ -22,6 +22,23 @@ import {
 import { scanStandardSkills } from './server/skills/standard.mjs';
 import { installSkillWithCli, removeSkillWithCli } from './server/skills/cliInstaller.mjs';
 import { fileURLToPath } from 'node:url';
+
+function resolveWorkspaceRoot(env, platform) {
+  const configured = env.TAVERN_HARNESS_WORKSPACE?.trim();
+  if (configured && isAbsolute(configured)) return resolve(configured);
+  if (platform === 'darwin') {
+    return join(homedir(), 'Library', 'Application Support', 'Tavern Harness', 'sandbox_workspace');
+  }
+  if (platform === 'win32') {
+    return join(env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'Tavern Harness', 'sandbox_workspace');
+  }
+  return join(env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'tavern-harness', 'sandbox_workspace');
+}
+
+function isPathInside(parent, child) {
+  const rel = relative(parent, child);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
 
 /**
  * 启动持久化 HTTP 服务（子进程模式与 in-process 模式共用）。
@@ -50,6 +67,14 @@ export async function startPersistenceServer(options = {}) {
 
   const dataDir = resolve(options.dataDir ?? (env.TAVERN_HARNESS_DATA_DIR || join(homedir(), '.tavern-harness')));
   mkdirSync(dataDir, { recursive: true });
+  // 统计口径与 sandbox-server 的工作区解析保持一致；Android / Electron 会在启动时
+  // 传入应用数据根目录，让“其他应用文件”覆盖 Node 项目、工作区、技能等全部数据。
+  const appDataRoot = resolve(options.appDataRoot ?? (env.TAVERN_HARNESS_APP_DATA_ROOT || dataDir));
+  const workspaceRoot = resolveWorkspaceRoot(env, platform);
+  const configuredVacuumDelay = Number(options.vacuumIdleDelayMs ?? env.TAVERN_HARNESS_VACUUM_DELAY_MS);
+  const VACUUM_IDLE_DELAY_MS = Number.isFinite(configuredVacuumDelay) && configuredVacuumDelay >= 0
+    ? configuredVacuumDelay
+    : 5_000;
   const databasePath = join(dataDir, 'tavern-harness.sqlite');
   const database = new DatabaseSync(databasePath);
   database.exec(`
@@ -428,6 +453,7 @@ export async function startPersistenceServer(options = {}) {
 `);
   let rawLogMigrationTimer = null;
   let rawLogMigrationStopped = false;
+  let vacuumTimer = null;
 
   function readRawLogMigrationState() {
     const row = getServiceState.get(RAW_LOG_MIGRATION_STATE_KEY);
@@ -503,6 +529,9 @@ export async function startPersistenceServer(options = {}) {
           } catch {
             /* 迁移已完成；checkpoint 失败不应影响服务继续运行 */
           }
+          // 迁移只清空了旧行里的 raw 字段，释放的页面仍留在主库文件里；等事件循环
+          // 空闲后再 VACUUM，让 Android 等系统统计立即看到空间回落。
+          scheduleVacuum();
           return;
         }
         rawLogMigrationTimer = setTimeout(run, 0);
@@ -514,6 +543,103 @@ export async function startPersistenceServer(options = {}) {
       }
     };
     rawLogMigrationTimer = setTimeout(run, 0);
+  }
+
+  function readFileBytes(path) {
+    try {
+      const stats = statSync(path);
+      return stats.isFile() ? stats.size : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function readDatabaseFileBytes() {
+    return readFileBytes(databasePath)
+      + readFileBytes(`${databasePath}-wal`)
+      + readFileBytes(`${databasePath}-shm`)
+      + readFileBytes(`${databasePath}-journal`);
+  }
+
+  /** 递归统计目录下普通文件的字节数；符号链接不跟随，避免环和越界。 */
+  function directoryBytes(root, excludedPaths = new Set()) {
+    const rootPath = resolve(root);
+    const stack = [rootPath];
+    let total = 0;
+    while (stack.length > 0) {
+      const current = stack.pop();
+      let entries;
+      try {
+        entries = readdirSync(current, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const entry of entries) {
+        const fullPath = join(current, entry.name);
+        if (excludedPaths.has(fullPath) || entry.isSymbolicLink()) continue;
+        if (entry.isDirectory()) {
+          stack.push(fullPath);
+        } else if (entry.isFile()) {
+          try {
+            total += statSync(fullPath).size;
+          } catch {
+            /* 文件可能刚被删除或替换，忽略后继续统计 */
+          }
+        }
+      }
+    }
+    return total;
+  }
+
+  function cancelScheduledVacuum() {
+    if (vacuumTimer != null) {
+      clearTimeout(vacuumTimer);
+      vacuumTimer = null;
+    }
+  }
+
+  function vacuumDatabase() {
+    database.exec('VACUUM');
+    database.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  }
+
+  function scheduleVacuum({ debounce = false, delayMs = VACUUM_IDLE_DELAY_MS } = {}) {
+    if (rawLogMigrationStopped) return;
+    if (vacuumTimer != null) {
+      if (!debounce) return;
+      clearTimeout(vacuumTimer);
+      vacuumTimer = null;
+    }
+    vacuumTimer = setTimeout(() => {
+      vacuumTimer = null;
+      if (rawLogMigrationStopped) return;
+      try {
+        vacuumDatabase();
+      } catch (error) {
+        console.warn(
+          `[persistence-service] database vacuum failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }, delayMs);
+  }
+
+  function reclaimDatabaseSpace() {
+    cancelScheduledVacuum();
+    const before = readStorageUsage();
+    vacuumDatabase();
+    const after = readStorageUsage();
+    return {
+      freedBytes: Math.max(0, before.databaseBytes - after.databaseBytes),
+      usage: after,
+    };
+  }
+
+  function hasFreeDatabasePages() {
+    try {
+      return (Number(database.prepare('PRAGMA freelist_count').get()?.freelist_count) || 0) > 0;
+    } catch {
+      return false;
+    }
   }
 
   function readStorageUsage() {
@@ -535,11 +661,24 @@ export async function startPersistenceServer(options = {}) {
     const rawLogBytes = storedRawLogCount + legacyRawLogCount > 0
       ? Math.min(totalBytes, (storedRawLogCount > 0 ? storedRawLogBytes : 0) + legacyRawLogBytes)
       : 0;
+    const databaseBytes = readDatabaseFileBytes();
+    const databaseFiles = new Set([
+      databasePath,
+      `${databasePath}-wal`,
+      `${databasePath}-shm`,
+      `${databasePath}-journal`,
+    ]);
+    const appFilesBytes = directoryBytes(appDataRoot, databaseFiles);
+    const workspaceBytes = isPathInside(appDataRoot, workspaceRoot) ? 0 : directoryBytes(workspaceRoot);
+    const filesBytes = appFilesBytes + workspaceBytes;
     return {
       totalBytes,
       rawLogBytes,
       otherBytes: Math.max(0, totalBytes - rawLogBytes),
       rawLogCount: storedRawLogCount + legacyRawLogCount,
+      databaseBytes,
+      filesBytes,
+      measuredBytes: databaseBytes + filesBytes,
     };
   }
 
@@ -559,9 +698,9 @@ export async function startPersistenceServer(options = {}) {
       database.exec('ROLLBACK');
       throw error;
     }
+    cancelScheduledVacuum();
     // VACUUM 才会把已释放的页面归还给文件系统；WAL 截断确保磁盘上的主库同步缩小。
-    database.exec('VACUUM');
-    database.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    vacuumDatabase();
     const after = readStorageUsage();
     return {
       clearedLogs: before.rawLogCount,
@@ -1024,6 +1163,11 @@ export async function startPersistenceServer(options = {}) {
         json(res, 200, { ok: true, ...clearRawLogsAndReclaimSpace() });
         return;
       }
+      if (pathname === '/storage/vacuum') {
+        requireWriter(clientId);
+        json(res, 200, { ok: true, ...reclaimDatabaseSpace() });
+        return;
+      }
       if (pathname === '/image/generate') {
         const providerId = Number(body.providerId);
         const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
@@ -1292,6 +1436,7 @@ export async function startPersistenceServer(options = {}) {
         requireWriter(clientId);
         deleteRecord.run(collection, body.key);
         if (collection === 'messages') deleteStoredRawLog.run(body.key);
+        if (readRawLogMigrationState().done) scheduleVacuum({ debounce: true });
         json(res, 200, { ok: true });
         return;
       }
@@ -1299,6 +1444,7 @@ export async function startPersistenceServer(options = {}) {
         requireWriter(clientId);
         clearCollection.run(collection);
         if (collection === 'messages') clearStoredRawLogs.run();
+        if (readRawLogMigrationState().done) scheduleVacuum({ debounce: true });
         json(res, 200, { ok: true });
         return;
       }
@@ -1329,13 +1475,19 @@ export async function startPersistenceServer(options = {}) {
     const address = server.address();
     const actualPort = address && typeof address === 'object' ? address.port : PORT;
     console.log(`[persistence-service] listening on 127.0.0.1:${actualPort}; data: ${databasePath}`);
-    if (!readRawLogMigrationState().done) scheduleRawLogMigration();
+    if (!readRawLogMigrationState().done) {
+      scheduleRawLogMigration();
+    } else if (hasFreeDatabasePages()) {
+      // 迁移标记已存在但主库仍有空闲页（例如旧版本迁移后没 VACUUM），启动空闲后自动回收。
+      scheduleVacuum();
+    }
 
     let closePromise = null;
     function shutdown() {
       if (closePromise) return closePromise;
       closePromise = (async () => {
         rawLogMigrationStopped = true;
+        cancelScheduledVacuum();
         if (rawLogMigrationTimer != null) {
           clearTimeout(rawLogMigrationTimer);
           rawLogMigrationTimer = null;

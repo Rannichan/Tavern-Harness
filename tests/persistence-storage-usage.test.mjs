@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -27,6 +27,8 @@ function createRequest(baseUrl, serviceToken) {
 try {
   const dataDir = mkdtempSync(join(tmpdir(), 'tavern-harness-storage-'));
   tempDirs.push(dataDir);
+  // 数据目录中的非数据库文件（技能、工作区等）必须计入“其他应用文件”。
+  writeFileSync(join(dataDir, 'workspace.bin'), Buffer.alloc(12_345, 7));
   server = await startPersistenceServer({
     port: 0,
     dataDir,
@@ -70,6 +72,13 @@ try {
   assert.ok(initialUsage.rawLogBytes > 0, 'raw log pages must count toward storage usage');
   assert.ok(initialUsage.otherBytes > 0, 'non-log records must remain visible in the breakdown');
   assert.equal(initialUsage.rawLogBytes + initialUsage.otherBytes, initialUsage.totalBytes);
+  assert.ok(initialUsage.databaseBytes >= initialUsage.totalBytes, 'database file must include live pages');
+  assert.ok(initialUsage.filesBytes >= 12_345, 'non-database app files must be measured');
+  assert.equal(
+    initialUsage.measuredBytes,
+    initialUsage.databaseBytes + initialUsage.filesBytes,
+    'measured total must equal database files plus other app files',
+  );
 
   // 非写入方不能清理日志，且请求失败时日志必须保持完整。
   const denied = await request('/storage/clear-raw-logs', { clientId: 'another-browser' });
@@ -186,6 +195,74 @@ try {
   } finally {
     legacyInspector.close();
   }
+
+  await server.close();
+  server = null;
+
+  // 手动回收空间：VACUUM 只整理数据库，不删除聊天内容或原始日志。
+  const vacuumDir = mkdtempSync(join(tmpdir(), 'tavern-harness-vacuum-'));
+  tempDirs.push(vacuumDir);
+  server = await startPersistenceServer({
+    port: 0,
+    dataDir: vacuumDir,
+    serviceToken: token,
+    env: process.env,
+    vacuumIdleDelayMs: 60_000,
+  });
+  const vacuumApi = createRequest(`http://127.0.0.1:${server.port}`, token);
+  assert.equal((await vacuumApi('/lock/acquire', { clientId })).status, 200);
+  assert.equal((await vacuumApi('/records/put', {
+    clientId,
+    collection: 'settings',
+    key: 'big',
+    value: { blob: 'x'.repeat(600_000) },
+  })).status, 200);
+  assert.equal((await vacuumApi('/records/delete', { clientId, collection: 'settings', key: 'big' })).status, 200);
+  assert.equal((await vacuumApi('/storage/vacuum', { clientId: 'another-browser' })).status, 423);
+  const reclaimed = await vacuumApi('/storage/vacuum', { clientId });
+  assert.equal(reclaimed.status, 200);
+  assert.ok(reclaimed.body.freedBytes > 0, 'VACUUM must return unused space to the filesystem');
+  assert.equal(reclaimed.body.usage.measuredBytes, reclaimed.body.usage.databaseBytes + reclaimed.body.usage.filesBytes);
+  const vacuumInspector = new DatabaseSync(join(vacuumDir, 'tavern-harness.sqlite'), { readOnly: true });
+  try {
+    assert.equal(vacuumInspector.prepare('PRAGMA freelist_count').get().freelist_count, 0);
+  } finally {
+    vacuumInspector.close();
+  }
+
+  await server.close();
+  server = null;
+
+  // 删除记录后会合并短时间内的删除请求并在空闲时自动回收空间。
+  const autoVacuumDir = mkdtempSync(join(tmpdir(), 'tavern-harness-auto-vacuum-'));
+  tempDirs.push(autoVacuumDir);
+  server = await startPersistenceServer({
+    port: 0,
+    dataDir: autoVacuumDir,
+    serviceToken: token,
+    env: process.env,
+    vacuumIdleDelayMs: 20,
+  });
+  const autoApi = createRequest(`http://127.0.0.1:${server.port}`, token);
+  assert.equal((await autoApi('/lock/acquire', { clientId })).status, 200);
+  assert.equal((await autoApi('/records/put', {
+    clientId,
+    collection: 'settings',
+    key: 'big',
+    value: { blob: 'y'.repeat(600_000) },
+  })).status, 200);
+  const sizeWithBigRecord = (await autoApi('/storage/usage', { clientId })).body.usage.databaseBytes;
+  assert.equal((await autoApi('/records/delete', { clientId, collection: 'settings', key: 'big' })).status, 200);
+  let autoVacuumed = false;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const current = (await autoApi('/storage/usage', { clientId })).body.usage;
+    if (current.databaseBytes < sizeWithBigRecord) {
+      autoVacuumed = true;
+      break;
+    }
+  }
+  assert.ok(autoVacuumed, 'deleting records must schedule an idle VACUUM');
 } finally {
   if (server) await server.close();
   for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
