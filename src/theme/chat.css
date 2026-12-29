@@ -638,10 +638,10 @@
 
 /* ---------- 输入区 ---------- */
 .composer {
-  --attachment-preview-gap: 8px;
+  --attachment-preview-gap: 6px;
   position: absolute;
   right: 12px;
-  bottom: 12px;
+  bottom: var(--composer-bottom-gap);
   left: 12px;
   z-index: 5;
   padding: 10px 10px 8px;
@@ -652,14 +652,16 @@
   backdrop-filter: blur(22px) saturate(160%);
   box-shadow: 0 -6px 20px rgb(0 0 0 / 18%);
 }
-.composer-group {
-  right: calc(210px + 12px);
+/* 有附件时让卡片上边距与附件行到输入框的间距相等。 */
+.composer.has-attachments {
+  padding-top: var(--attachment-preview-gap);
 }
 .composer-box {
   position: relative;
   z-index: 1;
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  align-items: stretch;
   gap: 4px;
   width: 100%;
   background: transparent;
@@ -688,7 +690,7 @@
   color: var(--text-muted);
   font-size: inherit;
 }
-/* 输入框两端的图标按钮：与发送按钮等大（40×40） */
+/* 输入区操作栏的图标按钮：与发送按钮等大（40×40） */
 .composer-box .composer-attach {
   width: 40px;
   height: 40px;
@@ -735,7 +737,21 @@
 }
 .composer-model {
   position: relative;
-  align-self: flex-end;
+  align-self: center;
+}
+.composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+.composer-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 .btn-round {
   border-radius: 12px;
@@ -846,11 +862,28 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  transform-origin: bottom left;
+  animation: model-popover-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
   border-color: color-mix(in srgb, var(--border) 58%, transparent);
   background: color-mix(in srgb, var(--surface) 38%, transparent);
   -webkit-backdrop-filter: blur(22px) saturate(160%);
   backdrop-filter: blur(22px) saturate(160%);
   box-shadow: 0 -6px 20px rgb(0 0 0 / 18%);
+}
+@keyframes model-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .model-popover {
+    animation: none;
+  }
 }
 .model-popover-head {
   display: flex;
@@ -929,10 +962,16 @@
 }
 .attach-preview {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   width: 100%;
   margin: 0 0 var(--attachment-preview-gap);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+.attach-preview .attach-card {
+  flex: 0 0 auto;
 }
 .attach-preview .attach-card,
 .message-editor-attachments .attach-card {
@@ -973,14 +1012,70 @@
   flex-shrink: 0;
   margin-left: 0;
 }
-.cmd-menu {
+/* 可移除图片：固定大小的小缩略图，删除按钮叠放在右上角。 */
+.attach-card.attach-card-compact {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-2);
+  overflow: visible;
+  line-height: 0;
+}
+.attach-card-compact .attach-thumb-button,
+.attach-card-compact .attach-thumb {
+  display: block;
   width: 100%;
-  margin: 0 0 6px;
+  height: 100%;
+  border-radius: 12px;
+}
+.attach-card-compact .attach-thumb-button {
+  overflow: hidden;
+}
+.attach-card-compact .attach-thumb {
+  object-fit: cover;
+}
+.attach-card.attach-card-compact .attach-rm {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid color-mix(in srgb, var(--surface) 85%, transparent);
+  border-radius: 50%;
+  background: #e5484d;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 24%);
+  line-height: 1;
+}
+.attach-card.attach-card-compact .attach-rm:hover {
+  background: #c93a3f;
+  border-color: var(--surface);
+}
+.cmd-menu {
+  position: absolute;
+  right: 10px;
+  bottom: calc(100% + 6px);
+  left: 10px;
+  width: auto;
+  margin: 0;
+  max-height: min(42dvh, 300px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
-  overflow: hidden;
+  overflow-y: auto;
   box-shadow: var(--shadow-lg);
+  z-index: 60;
 }
 .cmd-item {
   display: flex;
@@ -1339,20 +1434,25 @@
 .chat-main-col {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  position: relative;
+  --composer-bottom-gap: 12px;
 }
 .chat-main-col .chat-scroll {
-  flex: 1;
-  padding-bottom: 118px;
+  /* 回退值取实测高度的安全上界：首次进入会话先滚到底后，实测值变小会被浏览器
+     自然钳回到底部，避免最后一条消息落在悬浮卡片下面。 */
+  padding-bottom: calc(var(--composer-height, 180px) + var(--composer-bottom-gap) + 8px);
 }
 
 /* ---------- 输入区 @ 自动补全 ---------- */
 .composer-input-wrap {
   position: relative;
-  flex: 1;
+  flex: none;
   display: flex;
   align-items: flex-end;
+  width: 100%;
   min-width: 0;
 }
 .composer-rich {
@@ -1363,7 +1463,7 @@
   line-height: 1.5;
   color: var(--text-primary);
   white-space: pre-wrap;
-  overflow: auto;
+  overflow: hidden;
   pointer-events: none;
 }
 .composer-input-wrap textarea {
@@ -1377,6 +1477,10 @@
   color: var(--text-primary);
   line-height: 1.5;
   min-width: 0;
+  min-height: 38px;
+  /* 6 行 × 1.5 行高 + 上下各 7px padding */
+  max-height: calc(1.5em * 6 + 14px);
+  overflow-y: auto;
 }
 .composer-input-wrap textarea.with-rich {
   color: transparent;
@@ -1621,22 +1725,23 @@
   }
 
   .composer {
-    --attachment-preview-gap: 10px;
+    --attachment-preview-gap: 6px;
     right: 8px;
-    bottom: max(8px, var(--safe-bottom));
+    bottom: var(--composer-bottom-gap);
     left: 8px;
     padding: 6px;
   }
 
-  .composer-group {
-    right: 8px;
-  }
-
-  .chat-main-col .chat-scroll {
-    padding-bottom: calc(94px + var(--safe-bottom));
+  .chat-main-col {
+    --composer-bottom-gap: max(8px, var(--safe-bottom));
   }
 
   .composer-box {
+    gap: 5px;
+  }
+
+  .composer-actions,
+  .composer-actions-right {
     gap: 5px;
   }
 
@@ -1681,6 +1786,7 @@
     left: 0;
     width: auto;
     max-height: min(60dvh, 420px);
+    transform-origin: bottom center;
   }
 
   .model-popover-list {

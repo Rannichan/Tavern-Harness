@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type UIEvent } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type UIEvent } from 'react';
 import { useStore } from '../store/store';
 import { db, isTavernKeeper } from '../db/database';
 import { type ChatMessage, type ChatParticipant, type ChatSession, type ContextCompression, type ToolCallRecord, displayModelName } from '../types/models';
@@ -319,8 +319,8 @@ export function ChatView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length, updateStreaming, messages[messages.length - 1]?.content.length, isGroup]);
 
-  // 软键盘弹起/收起、输入框增高都会改变滚动容器高度；在绘制前同步贴底，
-  // 让内容与输入框在同一帧到位（实现见 core/stickyBottom.ts）。
+  // 软键盘弹起 / 收起等容器高度变化时，在绘制前同步贴底（实现见 core/stickyBottom.ts）。
+  // 输入内容导致的输入框高度变化由下方事件临时挂起，不改变阅读位置。
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -890,6 +890,7 @@ function MessageEditorModal({
                 key={i}
                 src={a.dataUrl}
                 name={a.name}
+                compact
                 onRemove={() => setAttachments(attachments.filter((_, j) => j !== i))}
               />
             ))}
@@ -1211,6 +1212,7 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
   const mentionRef = useRef<HTMLDivElement>(null);
   const richRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
   const imeComposingRef = useRef(false);
   const imeJustEndedRef = useRef(false);
   const [typing, setTyping] = useState(false);
@@ -1242,6 +1244,59 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
   const magicCommandHint = session
     ? t('chat.hintMagicCommands', { commands: supportedMagicCommandTexts(session.mode, nsfwEnabled).join(' · ') })
     : '';
+
+  // 输入框随内容长高；单行最小高度与 6 行上限都由 CSS 的 min/max-height 控制。
+  const resizeComposer = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+    const rich = richRef.current;
+    if (rich) {
+      rich.scrollTop = el.scrollTop;
+      rich.scrollLeft = el.scrollLeft;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    resizeComposer();
+  }, [resizeComposer, text]);
+
+  // 输入区是悬浮卡片：消息区按它的实际高度留出可滚动空间，内容仍从卡片下方透出。
+  useLayoutEffect(() => {
+    const composer = composerRef.current;
+    const container = composer?.closest('.chat-main-col');
+    if (!composer || !(container instanceof HTMLElement)) return;
+    const sync = () => {
+      container.style.setProperty('--composer-height', `${composer.getBoundingClientRect().height}px`);
+    };
+    sync();
+    if (typeof ResizeObserver === 'undefined') {
+      return () => { container.style.removeProperty('--composer-height'); };
+    }
+    const observer = new ResizeObserver(sync);
+    observer.observe(composer);
+    return () => {
+      observer.disconnect();
+      container.style.removeProperty('--composer-height');
+    };
+  }, []);
+
+  // 侧栏开合、窗口缩放会改变输入框宽度和换行。
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea || typeof ResizeObserver === 'undefined') return;
+    // 宽度变化（侧栏开合 / 窗口缩放）会改变换行；高度变化不必重算，
+    // 以避免 ResizeObserver 与自身写入高度相互触发。
+    let lastWidth = textarea.clientWidth;
+    const textareaObserver = new ResizeObserver(() => {
+      if (textarea.clientWidth === lastWidth) return;
+      lastWidth = textarea.clientWidth;
+      resizeComposer();
+    });
+    textareaObserver.observe(textarea);
+    return () => textareaObserver.disconnect();
+  }, [resizeComposer]);
 
   useEffect(() => {
     if (!tavernKeeper) {
@@ -1521,7 +1576,7 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
   };
 
   return (
-    <div className={`composer${session?.mode === 'GROUP' ? ' composer-group' : ''}`}>
+    <div ref={composerRef} className={`composer${attachments.length > 0 ? ' has-attachments' : ''}`}>
       {attachments.length > 0 && (
         <div className="attach-preview">
           {attachments.map((a, i) => (
@@ -1529,6 +1584,7 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
               key={i}
               src={a.dataUrl}
               name={a.name}
+              compact
               onRemove={() => setAttachments(attachments.filter((_, j) => j !== i))}
             />
           ))}
@@ -1557,49 +1613,6 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
         <ModelPickerPanel onClose={() => setShowModels(false)} />
       )}
       <div className="composer-box">
-        {/* 模型选择器：输入框左侧，弹出列表（非弹窗） */}
-        <div className="composer-model">
-          <button
-            data-opening-target="model-button"
-            className={`composer-model-btn ${showModels ? 'open' : ''}`}
-            title={t('chat.selectModel')}
-            aria-expanded={showModels}
-            disabled={streaming}
-            onClick={() => setShowModels(!showModels)}
-          >
-            <span
-              ref={modelLabelRef}
-              className={`composer-model-label ${isModelLabelTruncated ? 'truncated' : ''}`}
-              title={defaultModel}
-            >
-              {displayedModelName}
-            </span>
-            <span className="app-caret composer-model-caret" aria-hidden="true" />
-          </button>
-        </div>
-        <button
-          className="icon-btn composer-attach"
-          title={t('chat.attachTip')}
-          disabled={streaming}
-          onClick={() => fileRef.current?.click()}
-        >
-          <Icon name="image" size={18} />
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*,video/*"
-          multiple
-          hidden
-          disabled={streaming}
-          onChange={(e) => {
-            const files = e.target.files;
-            if (files) {
-              Array.from(files).forEach((f) => readFileAsDataUrl(f).then((url) => setAttachments((a) => [...a, { dataUrl: url, name: f.name }])));
-            }
-            e.target.value = '';
-          }}
-        />
         <div className="composer-input-wrap">
           {composerRichNodes.length > 0 && (
             <div
@@ -1711,7 +1724,6 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
             aria-label={composerPlaceholder}
             placeholder={composerPlaceholder}
             rows={1}
-            style={{ height: 'auto', minHeight: 38 }}
           />
           {showMention && mentionCandidates.length > 0 && (
             <div className="mention-pop" ref={mentionRef}>
@@ -1730,37 +1742,84 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
             </div>
           )}
         </div>
-        {streaming ? (
-          <button className="btn btn-primary btn-round" onClick={stopStreaming} title={t('chat.stopTip')}>
-            <Icon name="stop" size={15} />
-          </button>
-        ) : (
+        <div className="composer-actions">
+          {/* 模型选择器：操作栏左侧，弹出列表（非弹窗） */}
+          <div className="composer-model">
+            <button
+              data-opening-target="model-button"
+              className={`composer-model-btn ${showModels ? 'open' : ''}`}
+              title={t('chat.selectModel')}
+              aria-expanded={showModels}
+              disabled={streaming}
+              onClick={() => setShowModels(!showModels)}
+            >
+              <span
+                ref={modelLabelRef}
+                className={`composer-model-label ${isModelLabelTruncated ? 'truncated' : ''}`}
+                title={defaultModel}
+              >
+                {displayedModelName}
+              </span>
+              <span className="app-caret composer-model-caret" aria-hidden="true" />
+            </button>
+          </div>
           <button
-            data-opening-target="message-send"
-            data-manual-four-target="charged-send"
-            className={`btn btn-primary btn-round send-charge${sendChargeState !== 'idle' ? ` ${sendChargeState}` : ''}`}
-            disabled={!hasMessageContent || typing}
-            onClick={() => {
-              if (suppressSendClickRef.current) {
-                suppressSendClickRef.current = false;
-                return;
-              }
-              doSend();
-            }}
-            onPointerDown={startSendCharge}
-            onPointerMove={moveSendCharge}
-            onPointerUp={releaseSendCharge}
-            onPointerCancel={cancelSendCharge}
-            onContextMenu={(e) => {
-              if (nsfwEnabled) e.preventDefault();
-            }}
-            title={nsfwEnabled ? (starUnlocked ? t('chat.sendNsfwTip') : t('chat.sendNsfwLockedTip')) : t('chat.sendTip')}
-            aria-label={nsfwEnabled ? (starUnlocked ? t('chat.sendNsfwTip') : t('chat.sendNsfwLockedTip')) : t('chat.sendTip')}
+            className="icon-btn composer-attach"
+            title={t('chat.attachTip')}
+            disabled={streaming}
+            onClick={() => fileRef.current?.click()}
           >
-            <span className="send-charge-ring" aria-hidden="true" />
-            <Icon name="send" size={15} />
+            <Icon name="image" size={18} />
           </button>
-        )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*,video/*"
+            multiple
+            hidden
+            disabled={streaming}
+            onChange={(e) => {
+              const files = e.target.files;
+              if (files) {
+                Array.from(files).forEach((f) => readFileAsDataUrl(f).then((url) => setAttachments((a) => [...a, { dataUrl: url, name: f.name }])));
+              }
+              e.target.value = '';
+            }}
+          />
+          <div className="composer-actions-right">
+            {streaming ? (
+              <button className="btn btn-primary btn-round" onClick={stopStreaming} title={t('chat.stopTip')}>
+                <Icon name="stop" size={15} />
+              </button>
+            ) : (
+              <button
+                data-opening-target="message-send"
+                data-manual-four-target="charged-send"
+                className={`btn btn-primary btn-round send-charge${sendChargeState !== 'idle' ? ` ${sendChargeState}` : ''}`}
+                disabled={!hasMessageContent || typing}
+                onClick={() => {
+                  if (suppressSendClickRef.current) {
+                    suppressSendClickRef.current = false;
+                    return;
+                  }
+                  doSend();
+                }}
+                onPointerDown={startSendCharge}
+                onPointerMove={moveSendCharge}
+                onPointerUp={releaseSendCharge}
+                onPointerCancel={cancelSendCharge}
+                onContextMenu={(e) => {
+                  if (nsfwEnabled) e.preventDefault();
+                }}
+                title={nsfwEnabled ? (starUnlocked ? t('chat.sendNsfwTip') : t('chat.sendNsfwLockedTip')) : t('chat.sendTip')}
+                aria-label={nsfwEnabled ? (starUnlocked ? t('chat.sendNsfwTip') : t('chat.sendNsfwLockedTip')) : t('chat.sendTip')}
+              >
+                <span className="send-charge-ring" aria-hidden="true" />
+                <Icon name="send" size={15} />
+              </button>
+            )}
+          </div>
+        </div>
       </div>
       <div className="composer-hint">
         <span>{t('chat.hintSend')}</span>

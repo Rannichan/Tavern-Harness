@@ -75,7 +75,7 @@ test('isNearBottom respects a custom threshold and short content', () => {
 });
 
 /** 最小 ResizeObserver / 滚动元素替身，用来验证贴底回调的同步修正逻辑。 */
-function resizeWithStickyObserver({ clientHeight, scrollHeight, scrollTop }, nextHeight) {
+function resizeWithStickyObserver({ clientHeight, scrollHeight, scrollTop }, nextHeight, isSuspended) {
   let top = scrollTop;
   let trigger = null;
   const original = globalThis.ResizeObserver;
@@ -97,7 +97,7 @@ function resizeWithStickyObserver({ clientHeight, scrollHeight, scrollTop }, nex
         top = Math.min(Math.max(0, value), scrollHeight - el.clientHeight);
       },
     };
-    keepStickyBottom(el);
+    keepStickyBottom(el, undefined, isSuspended);
     el.clientHeight = nextHeight;
     trigger?.([], {});
     return top;
@@ -118,6 +118,13 @@ test('keepStickyBottom leaves a reader who scrolled up alone', () => {
   assert.equal(
     resizeWithStickyObserver({ clientHeight: 400, scrollHeight: 1000, scrollTop: 120 }, 100),
     120,
+  );
+});
+
+test('keepStickyBottom stays put while composer typing suspends it', () => {
+  assert.equal(
+    resizeWithStickyObserver({ clientHeight: 400, scrollHeight: 1000, scrollTop: 600 }, 100, () => true),
+    600,
   );
 });
 
