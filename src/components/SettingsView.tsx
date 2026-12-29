@@ -380,45 +380,37 @@ export const SettingsView = memo(function SettingsView() {
 
         <div className="settings-tab-panel" data-active={tab === 'about' ? 'true' : 'false'} role="tabpanel">
           <div className="list-item about-card">
-            <div className="about-card-header">
-              <h3>{t('settings.aboutTitle')}</h3>
-              <p className="settings-reset-desc">{t('settings.aboutDesc', { version: APP_VERSION })}</p>
-              <p className="settings-reset-desc">
-                {t('settings.licenseDesc')}{' '}
-                <a href="https://github.com/Rannichan/Tavern-Harness/blob/main/LICENSE" target="_blank" rel="noreferrer">
-                  {t('settings.licenseAgpl')}
-                </a>
-              </p>
-            </div>
-            <div className="about-card-body">
-              <div className="about-card-actions">
-                <button
-                  className="btn btn-sm"
-                  onClick={() => setShowVersionHistory(true)}
-                >
-                  <Icon name="book" size={14} /> {t('settings.viewChangelog')}
-                  {hasUnseenVersion && <span className="unseen-dot" title={t('changelog.unseen')} />}
-                </button>
-                <button className="btn btn-sm" onClick={() => requestWelcomeReplay()}>
-                  <Icon name="star" size={14} /> {t('settings.welcomeReplayBtn')}
-                </button>
-              </div>
+            <h3>{t('settings.aboutTitle')}</h3>
+            <p className="settings-reset-desc">{t('settings.aboutDesc', { version: APP_VERSION })}</p>
+            <p className="settings-reset-desc">
+              {t('settings.licenseDesc')}{' '}
+              <a href="https://github.com/Rannichan/Tavern-Harness/blob/main/LICENSE" target="_blank" rel="noreferrer">
+                {t('settings.licenseAgpl')}
+              </a>
+            </p>
+            <div className="about-card-actions">
+              <button
+                className="btn btn-sm"
+                onClick={() => setShowVersionHistory(true)}
+              >
+                <Icon name="book" size={14} /> {t('settings.viewChangelog')}
+                {hasUnseenVersion && <span className="unseen-dot" title={t('changelog.unseen')} />}
+              </button>
+              <button className="btn btn-sm" onClick={() => requestWelcomeReplay()}>
+                <Icon name="star" size={14} /> {t('settings.welcomeReplayBtn')}
+              </button>
             </div>
           </div>
 
           <UpdateSettingsSection />
 
           <div className="list-item about-card settings-reset-section">
-            <div className="about-card-header">
-              <h3>{t('settings.resetTitle')}</h3>
-              <p className="settings-reset-desc">{t('settings.resetDesc')}</p>
-            </div>
-            <div className="about-card-body">
-              <div className="about-card-actions">
-                <button className="btn btn-sm btn-danger settings-reset-button" onClick={() => setShowResetConfirm(true)}>
-                  <Icon name="refresh" size={14} /> {t('settings.resetBtn')}
-                </button>
-              </div>
+            <h3>{t('settings.resetTitle')}</h3>
+            <p className="settings-reset-desc">{t('settings.resetDesc')}</p>
+            <div className="about-card-actions">
+              <button className="btn btn-sm btn-danger settings-reset-button" onClick={() => setShowResetConfirm(true)}>
+                <Icon name="refresh" size={14} /> {t('settings.resetBtn')}
+              </button>
             </div>
           </div>
         </div>
