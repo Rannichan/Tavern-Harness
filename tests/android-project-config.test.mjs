@@ -111,6 +111,25 @@ test('Android opts into edge-to-edge system bars while keeping safe-area padding
   assert.match(globalCss, /var\(--safe-area-inset-top,\s*env\(safe-area-inset-top\)\)/);
 });
 
+test('Android startup overlay keeps a crossfade when the system reduces motion', () => {
+  const globalCss = read('src/theme/global.css');
+  assert.match(
+    globalCss,
+    /\.startup-loading\.is-leaving\s*\{[\s\S]*?animation:\s*startupRevealOut\s+0\.36s/,
+    'the startup overlay must animate out',
+  );
+  const reducedMotion = globalCss.match(
+    /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.startup-loading\.is-leaving\s*\{([\s\S]*?)\}\s*\}/,
+  );
+  assert.ok(reducedMotion, 'the startup overlay needs an explicit reduced-motion rule');
+  assert.doesNotMatch(
+    reducedMotion[1],
+    /animation:\s*none|opacity:\s*0/,
+    'reduced motion must not remove the startup crossfade and cause an abrupt jump',
+  );
+  assert.match(reducedMotion[1], /animation-duration:\s*0\.2s/);
+});
+
 test('Android no longer depends on the legacy bootstrap error page', () => {
   assert.doesNotMatch(read('capacitor.config.ts'), /errorPath/);
   assert.equal(

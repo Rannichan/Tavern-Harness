@@ -541,8 +541,9 @@ html.wechat-android .model-option-name {
 }
 @media (prefers-reduced-motion: reduce) {
   .startup-loading.is-leaving {
-    animation: none;
-    opacity: 0;
+    /* 只缩短透明度淡出，不涉及位移/缩放。部分 Android 设备开启“移除动画”
+       后，如果这里直接禁用动画，启动加载页会瞬间消失，切换主页时出现跳变。 */
+    animation-duration: 0.2s;
   }
 }
 .init-error {
