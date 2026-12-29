@@ -1,7 +1,89 @@
 {
-  "latest": "1.1.4",
+  "latest": "1.1.5",
   "repo": "https://github.com/Rannichan/Tavern-Harness",
   "entries": [
+    {
+      "version": "1.1.5",
+      "date": "2026-12-29",
+      "breaking": false,
+      "compare": "v1.1.4...v1.1.5",
+      "groups": {
+        "zh-CN": [
+          {
+            "kind": "added",
+            "items": [
+              "`file_read` 工具现在可以直接读取图片：自动识别图片文件并作为图片内容附加到工具结果中，支持视觉输入的模型可以直接查看",
+              "HTML 弹窗（展示视图）支持提交图片：可发送 Blob/File 图片，经宿主校验后保存为消息附件并以原生图片内容发送给模型，群聊中会保留角色发言标记"
+            ]
+          },
+          {
+            "kind": "changed",
+            "items": [
+              "默认配色改为「现代蓝调」，会话气泡正文字体默认改为宋体并排在首位；内置 Noto Serif SC、开元楷体与朱雀仿宋备用字体，Android 与 Web 缺少系统字体时使用，桌面端仍优先使用系统字体",
+              "会话输入框最多自动增高到 6 行，并恢复毛玻璃悬浮样式；输入时消息位置保持稳定，输入框位于操作行上方，已添加的图片附件更紧凑且可移除，模型选择器弹出时带有动画",
+              "消息中的图片附件改用圆角方形缩略图展示，不再显示文件名",
+              "Android 端改用原生启动画面，按屏幕密度提供高清 Logo 并支持深色背景，等待内置 Node 服务就绪后直接进入应用，加载图标会淡入界面",
+              "Android 系统栏与手势区域改为边到边显示，兼容旧版 WebView，状态栏图标颜色跟随应用主题；移除旧的启动过渡页面"
+            ]
+          },
+          {
+            "kind": "fixed",
+            "items": [
+              "修复命令行 `--host=value` 参数解析错误",
+              "修复本地服务代理在响应已结束或连接已关闭时仍尝试返回 502 的问题",
+              "修复应用更新在下载超时或取消时未释放连接、未清理临时文件的问题，Windows 安装程序现在会等待安装完成并清理临时目录",
+              "修复桌面端打包后窗口图标缺失的问题",
+              "稳定角色、设置、统计等按需加载页面的挂载过程，并新增加载占位提示"
+            ]
+          },
+          {
+            "kind": "internal",
+            "items": [
+              "工具读取的图片只在当前回合保留（最近 4 张、总计 8MP 上限），回合结束后释放，原始请求日志中的图片数据会被脱敏",
+              "新增 CLI 参数、代理错误处理、按需加载视图与打包文件清单的回归测试",
+              "CI 启用 ESLint 并要求零警告，更新 DOMPurify 与 KaTeX，移除已废弃的 `@types/katex`"
+            ]
+          }
+        ],
+        "en": [
+          {
+            "kind": "added",
+            "items": [
+              "The `file_read` tool can now read images directly: image files are detected automatically and attached to the tool result as image content, so vision-capable models can view them",
+              "HTML popups (display views) can now submit images: Blob/File images are validated by the host, stored as message attachments, and sent to models as native image content, with group speaker labels preserved"
+            ]
+          },
+          {
+            "kind": "changed",
+            "items": [
+              "The default palette is now Modern, and the default chat bubble font is Songti (listed first); bundled Noto Serif SC, Kaiyuan Kai SC, and Zhuque Fangsong fallbacks are used on Android and the Web when system fonts are missing, while desktop still prefers system fonts",
+              "The chat composer now grows automatically up to six lines and has its frosted floating style restored; message positions stay stable while typing, the input sits above the action row, added image attachments are more compact and removable, and the model picker popover animates when opened",
+              "Image attachments in messages are shown as rounded square thumbnails without filenames",
+              "Android now uses a native splash screen with high-resolution logos per screen density and a dark background; it waits for the embedded Node service and then loads the app directly, with the loading spinner fading into the UI",
+              "Android system bars and gesture areas now draw edge to edge, including support for older WebViews; status bar icon colors follow the app theme, and the old startup fallback page was removed"
+            ]
+          },
+          {
+            "kind": "fixed",
+            "items": [
+              "Fixed `--host=value` argument parsing in the CLI",
+              "Fixed local service proxies trying to send a 502 response after the response had ended or the connection had closed",
+              "Fixed update downloads leaking connections and temporary files on timeout or cancellation; Windows installers are now awaited and the temporary directory is cleaned up",
+              "Fixed the missing desktop window icon in packaged builds",
+              "Stabilized mounting for lazily loaded views such as Characters, Settings, and Stats, and added a loading placeholder"
+            ]
+          },
+          {
+            "kind": "internal",
+            "items": [
+              "Images read by tools are kept only for the current turn (latest four images / 8MP total), released afterwards, and redacted from raw request logs",
+              "Added regression tests for CLI arguments, proxy error handling, lazily loaded views, and packaged file lists",
+              "Enabled ESLint in CI with zero warnings enforced, updated DOMPurify and KaTeX, and removed the obsolete `@types/katex`"
+            ]
+          }
+        ]
+      }
+    },
     {
       "version": "1.1.4",
       "date": "2026-12-27",
