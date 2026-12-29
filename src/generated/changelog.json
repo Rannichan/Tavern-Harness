@@ -1,7 +1,83 @@
 {
-  "latest": "1.1.6",
+  "latest": "1.1.7",
   "repo": "https://github.com/Rannichan/Tavern-Harness",
   "entries": [
+    {
+      "version": "1.1.7",
+      "date": "2026-12-30",
+      "breaking": false,
+      "compare": "v1.1.6...v1.1.7",
+      "groups": {
+        "zh-CN": [
+          {
+            "kind": "added",
+            "items": [
+              "设置 → 关于新增「储存空间」卡片：可查看应用数据与数据库的完整占用明细（原始日志、其他数据库数据、可回收的数据库空间、其他应用文件、更新安装包等），并支持一键回收可回收的数据库空间",
+              "支持清理原始请求与响应日志以释放空间：清理前会显示受影响的消息数量与预计释放的空间，聊天内容、角色、世界书与其他数据不会受到影响，且操作无法撤销",
+              "设置中新增聊天气泡正文字号选项（12–20 px，默认 14 px），仅影响气泡正文，界面其余文字保持不变"
+            ]
+          },
+          {
+            "kind": "changed",
+            "items": [
+              "角色工坊各标签页与设置页的卡片统一使用同一套淡入上移动画，优化首次打开工具表时的空白闪烁，并保持拖拽排序时的位置表现正常",
+              "调整设置中的供应商分组标题与添加按钮布局，界面更紧凑清晰",
+              "删除会话时，侧边栏对应条目会显示加载指示"
+            ]
+          },
+          {
+            "kind": "fixed",
+            "items": [
+              "修复部分 Android 设备（包括系统开启「移除动画」或动画缩放设为 0 的设备）启动加载页的淡出可能被跳过的问题；现在会逐帧完成透明度交叉淡出，并在主界面首次绘制后再移除系统启动页",
+              "修复 Android 安装包重复打包 Web 资源导致体积增大的问题",
+              "修复 Android 移动端顶部栏隐藏后状态栏无法保持沉浸式的问题",
+              "修复储存空间卡片加载时先闪烁占位内容的问题"
+            ]
+          },
+          {
+            "kind": "internal",
+            "items": [
+              "新增 Android 原生储存统计与更新安装包占用上报，桌面端同步展示应用数据占用；数据库支持回收空闲页",
+              "为储存占用统计、空间回收、原始日志清理、聊天气泡字号、Android Web 资源去重与启动过渡补充回归测试"
+            ]
+          }
+        ],
+        "en": [
+          {
+            "kind": "added",
+            "items": [
+              "Added a \"Storage space\" card under Settings → About: see a full breakdown of app data and database usage (raw logs, other database data, reclaimable database space, other app files, update installer, and more), with one-click reclaiming of free database space",
+              "You can now clear raw request and response logs to free space; before clearing, the app shows how many messages are affected and how much space will be freed, without touching chats, characters, lorebooks, or other data, and the action cannot be undone",
+              "Added a chat bubble text size option in Settings (12–20 px, default 14 px) that only affects bubble body text, leaving the rest of the interface unchanged"
+            ]
+          },
+          {
+            "kind": "changed",
+            "items": [
+              "Cards across the Character Workshop tabs and Settings pages now share the same fade-up entrance animation; the blank flash when first opening the Tools tab is gone, and drag-and-drop positioning keeps working correctly",
+              "Refined provider group headers and add buttons in Settings for a more compact, clear layout",
+              "The sidebar now shows a loading indicator on a session row while it is being deleted"
+            ]
+          },
+          {
+            "kind": "fixed",
+            "items": [
+              "Fixed the Android startup loading screen fade being skipped on some devices (including those with the system \"Remove animations\" setting or animation scale set to 0); the opacity crossfade now runs frame by frame, and the native splash screen is dismissed after the main UI paints for the first time",
+              "Fixed duplicate web assets being packaged into the Android APK, which made it larger",
+              "Fixed the Android status bar not staying immersive after the mobile top bar hides",
+              "Fixed the storage usage card flashing placeholder content while loading"
+            ]
+          },
+          {
+            "kind": "internal",
+            "items": [
+              "Added native Android storage statistics and update installer usage reporting, with matching app data usage on desktop; databases can now reclaim free pages",
+              "Added regression tests for storage usage, space reclaiming, raw log cleanup, chat bubble font size, Android web asset deduplication, and the startup transition"
+            ]
+          }
+        ]
+      }
+    },
     {
       "version": "1.1.6",
       "date": "2026-12-29",
