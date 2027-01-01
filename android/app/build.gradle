@@ -65,12 +65,23 @@ android {
         }
     }
     signingConfigs {
+        debug {
+            // 部分国产 ROM 的安装器（荣耀/华为、vivo 等）仍从 META-INF/*.RSA
+            // 读取证书；minSdk >= 24 时 AGP 默认只签 v2，会报“未包含任何证书”。
+            enableV1Signing true
+            enableV2Signing true
+        }
         if (hasReleaseSigning) {
             release {
                 storeFile rootProject.file(releaseStorePath)
                 storePassword releaseStorePassword
                 keyAlias releaseKeyAlias
                 keyPassword releaseKeyPassword
+                // 必须同时保留 v1（JAR）签名：仅 v2 的包在部分国产 ROM 上
+                // 会被安装器判定为“未包含任何证书”，无法安装。
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
             }
         }
     }

@@ -3,6 +3,28 @@
 > 本文件由 `scripts/changelog.mjs` 从 `changelog/v*.md` 生成，请勿手动编辑。
 > 版本对比链接见文末；源文件位于仓库 `changelog/` 目录。
 
+## [1.1.8] - 2027-01-01
+
+### 中文
+
+#### 修复
+
+- 修复 Android 安装包仅带 v2 签名、在荣耀与 vivo 等设备上安装时提示「该安装包未包含任何证书」而失败的问题；现在同时保留 v1（JAR）签名，小米等已正常安装的设备不受影响
+
+#### 内部
+
+- Android 调试包与正式包的发布校验现在会确认 APK 同时包含有效的 v1、v2 签名，避免以后再次只签 v2
+
+### English
+
+#### Fixed
+
+- Fixed Android APKs being signed with v2 only, which made Honor, vivo, and some other devices reject installation with a "package contains no certificate" error; builds now also keep the v1 (JAR) signature, with no impact on devices such as Xiaomi where the APK already installed
+
+#### Internal
+
+- Debug and release Android build checks now confirm that APKs carry valid v1 and v2 signatures, preventing a v2-only regression
+
 ## [1.1.7] - 2026-12-30
 
 ### 中文
@@ -1769,6 +1791,7 @@
 - Vite + React + Zustand + Dexie stack with browser-side local persistence
 
 <!-- 链接定义 -->
+[1.1.8]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.7...v1.1.8
 [1.1.7]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/Rannichan/Tavern-Harness/compare/v1.1.4...v1.1.5

@@ -91,6 +91,17 @@ jobs:
             exit 1
           }
 
+      - name: Verify debug APK signature includes v1 and v2
+        run: |
+          apksigner="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
+          # minSdk is 26, so apksigner would skip v1 by default; force it to
+          # verify the JAR signature as well.
+          output="$("$apksigner" verify --verbose --min-sdk-version 23 android/app/build/outputs/apk/debug/app-debug.apk 2>/dev/null)"
+          printf '%s\n' "$output"
+          # Keep the JAR signature so vendor installers can read the certificate.
+          grep -Fq 'Verified using v1 scheme (JAR signing): true' <<< "$output"
+          grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$output"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v6
         with:

@@ -92,7 +92,14 @@ jobs:
       - name: Verify release APK signature
         run: |
           apksigner="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
-          "$apksigner" verify --verbose --print-certs android/app/build/outputs/apk/release/app-release.apk
+          # minSdk is 26, so apksigner would skip v1 by default; force it to
+          # verify the JAR signature as well.
+          output="$("$apksigner" verify --verbose --min-sdk-version 23 --print-certs android/app/build/outputs/apk/release/app-release.apk 2>/dev/null)"
+          printf '%s\n' "$output"
+          # Some vendor installers (Honor, vivo, ...) read the certificate from
+          # META-INF/*.RSA; a v2-only APK is reported as having no certificate.
+          grep -Fq 'Verified using v1 scheme (JAR signing): true' <<< "$output"
+          grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$output"
 
       - name: Name release APK
         id: apk
