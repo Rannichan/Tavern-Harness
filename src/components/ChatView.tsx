@@ -1,4 +1,5 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type UIEvent } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useStore } from '../store/store';
 import { db, isTavernKeeper } from '../db/database';
 import { type ChatMessage, type ChatParticipant, type ChatSession, type ContextCompression, type ToolCallRecord, displayModelName } from '../types/models';
@@ -1231,6 +1232,7 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
   const sendMessage = useStore((s) => s.sendMessage);
   const addToast = useStore((s) => s.addToast);
   const streaming = useStore((s) => s.streaming.sessionId != null);
+  const isIosNative = Capacitor.getPlatform() === 'ios';
   const stopStreaming = useStore((s) => s.stopStreaming);
   const session = useStore((s) => s.sessions.find((x) => x.id === sessionId));
   const commandNpc = useStore((s) => session?.associatedId != null ? s.npcs.find((npc) => npc.id === session.associatedId) : undefined);
@@ -1615,6 +1617,14 @@ export function ChatInput({ sessionId }: { sessionId: number }) {
       )}
       {showModels && (
         <ModelPickerPanel onClose={() => setShowModels(false)} />
+      )}
+      {isIosNative && streaming && (
+        <div
+          role="status"
+          style={{ padding: '0 12px 6px', fontSize: 11, lineHeight: 1.45, color: 'var(--text-dim)', textAlign: 'center' }}
+        >
+          {t('chat.iosBackgroundHint')}
+        </div>
       )}
       <div className="composer-box">
         <div className="composer-input-wrap">
@@ -2078,13 +2088,17 @@ export function MessageMenu() {
         title={rawLog.title}
         onClose={() => setRawLogState(null)}
         onExport={async () => {
-          const raw = buildRawLog(rawLog.data);
-          const result = await saveTextFile(raw, 'text/plain', rawLog.filename);
-          if (result === 'canceled') {
-            addToast(t('toast.exportCanceled'));
-          } else {
-            addToast(t('toast.rawExported'));
-            setRawLogState(null);
+          try {
+            const raw = buildRawLog(rawLog.data);
+            const result = await saveTextFile(raw, 'text/plain', rawLog.filename);
+            if (result === 'canceled') {
+              addToast(t('toast.exportCanceled'));
+            } else {
+              addToast(t('toast.rawExported'));
+              setRawLogState(null);
+            }
+          } catch (error) {
+            addToast(t('toast.shareFailed', { msg: (error as Error).message }), 'error');
           }
         }}
       />

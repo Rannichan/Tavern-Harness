@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
+import { KeepAwake } from '@capacitor-community/keep-awake';
 import { Capacitor } from '@capacitor/core';
 import { useStore, type ActiveView } from './store/store';
 import { Sidebar } from './components/Sidebar';
@@ -237,6 +238,20 @@ export default function App() {
     };
     window.addEventListener('beforeunload', confirmLeave);
     return () => window.removeEventListener('beforeunload', confirmLeave);
+  }, [isStreaming]);
+
+  // iOS 没有 Android 前台服务那样的后台持续执行能力：切到后台后进程会被挂起。
+  // 生成期间阻止自动锁屏，尽量让用户留在前台完成这一回合；离开页面时恢复系统休眠。
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'ios' || !isStreaming) return;
+    void KeepAwake.keepAwake().catch((error) => {
+      console.warn('Failed to keep the screen awake while generating', error);
+    });
+    return () => {
+      void KeepAwake.allowSleep().catch((error) => {
+        console.warn('Failed to restore automatic screen lock', error);
+      });
+    };
   }, [isStreaming]);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? null;

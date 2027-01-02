@@ -8,7 +8,10 @@ android {
 }
 
 dependencies {
+    implementation project(':capacitor-community-keep-awake')
     implementation project(':capacitor-app')
+    implementation project(':capacitor-filesystem')
+    implementation project(':capacitor-share')
     implementation project(':capawesome-capacitor-nodejs')
 
 }

@@ -5,6 +5,7 @@ import { applySessionWorkspace } from '../core/tools/toolExecutor';
 import { deleteWorkspaceFile, listSessionWorkspaceFiles, openSessionWorkspace } from '../core/tools/generatedToolExecutor';
 import { useStore } from '../store/store';
 import { createDisplayInstanceId } from '../core/displaySubmission';
+import { saveUrlFileOnIos } from '../core/fileDownload';
 import { useBackHandler } from '../core/useBackHandler';
 
 // ============================================================
@@ -136,13 +137,20 @@ export function WorkspaceFileManagerModal({ sessionId, onClose }: { sessionId: n
     });
   };
 
-  const downloadFile = (node: Node) => {
+  const downloadFile = async (node: Node) => {
     if (!workspaceDir) return;
     const url = `/api-v2/preview/${encodeURIComponent(workspaceDir)}/${node.path.split('/').map(encodeURIComponent).join('/')}`;
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = node.name;
-    anchor.click();
+    try {
+      // iOS WKWebView 不会处理 <a download>：改为原生下载到缓存，再弹系统分享面板。
+      const nativeResult = await saveUrlFileOnIos(url, node.name);
+      if (nativeResult !== null) return;
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = node.name;
+      anchor.click();
+    } catch (error) {
+      addToast((error as Error).message, 'error');
+    }
   };
 
   const confirmDelete = async () => {
@@ -252,7 +260,7 @@ export function WorkspaceFileManagerModal({ sessionId, onClose }: { sessionId: n
                         aria-label={t('common.download')}
                         onClick={(event) => {
                           event.stopPropagation();
-                          downloadFile(n);
+                          void downloadFile(n);
                         }}
                       ><span aria-hidden="true">↓</span></button>
                       <button

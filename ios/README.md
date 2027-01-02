@@ -86,6 +86,7 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
 | shell / `run_shell_script` / 自定义 shell 工具 | **不可用**：iOS 真机不允许 App 创建子进程 |
 | skills CLI / `npx` 安装 Skill | **不可用** |
 | 系统文件管理器打开工作区（`workspace_open`） | **不可用** |
+| 导出 JSON / 原始日志 / 下载工作区文件 | 原生写入缓存后弹系统分享面板，可「存储到文件」或隔空投送 |
 | App 内「检查更新」 | iOS 上隐藏；后续接入 TestFlight / App Store 更新提示 |
 | Android 原生自更新 / 前台保活服务 | 不存在对应实现 |
 
@@ -96,9 +97,10 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
 ### 已知限制（持续补齐）
 
 - App 进入后台后进程会被挂起，Node 与 Agent 回合随之暂停；iOS 没有 Android 前台服务那样的
-  长期后台执行能力。恢复前台后需要重新确认本地服务状态。
-- 导出文件目前仍走 Web 的 `<a download>`；WKWebView 对下载/分享的支持需要真机验证，
-  后续应改为原生分享面板或下载 delegate。
+  长期后台执行能力。生成期间会用 `KeepAwake` 阻止自动锁屏，并在输入框上方提示保持前台；
+  如果 App 被系统终止，重新打开时会再次经过启动等待流程。
+- 导出统一经过 `saveTextFile` / `saveUrlFileOnIos`：写入 App 缓存目录后弹系统分享面板，
+  完成或取消后删除缓存副本；非 iOS 平台仍走浏览器下载或 File System Access API。
 - 存储统计没有 iOS 原生插件，界面会退回 Web 侧统计。
 - App Store 分发前需要确认 AGPL-3.0 与 Apple 分发条款的兼容性，以及 App Review 2.5.2
   对本地执行代码的限制。
