@@ -29,5 +29,8 @@ skills/
 !android/app/src/main/res/mipmap-*/ic_launcher*.png
 # 原生启动图使用高分辨率 logo（各密度按 288dp 画布生成）
 !android/app/src/main/res/drawable-*/splash_logo.png
+# iOS 应用图标与启动图同样由 public/tavern-harness-logo.png 生成，必须入库
+!ios/App/App/Assets.xcassets/AppIcon.appiconset/*.png
+!ios/App/App/Assets.xcassets/Splash.imageset/*.png
 # 个人笔记（notebook 目录）
 notebook/
