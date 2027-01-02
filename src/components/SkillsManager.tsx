@@ -273,10 +273,12 @@ function SkillFileChooserDialog({ busy, onCancel, onConfirm }: {
   const t = useT();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const isAndroid = Capacitor.getPlatform() === 'android';
+  // iOS WKWebView 对 webkitdirectory 的文件夹选择不可靠，和 Android 一样走 zip。
+  const platform = Capacitor.getPlatform();
+  const isMobilePlatform = platform === 'android' || platform === 'ios';
   const selectedZip = skillZipFromSelection(selectedFiles);
   const selectedFolder = selectedFiles[0]?.webkitRelativePath.split('/')[0] || null;
-  const selectedLabel = isAndroid
+  const selectedLabel = isMobilePlatform
     ? selectedZip?.name ?? selectedFiles[0]?.name ?? null
     : selectedFolder ?? selectedFiles[0]?.name ?? null;
   return (
@@ -294,9 +296,9 @@ function SkillFileChooserDialog({ busy, onCancel, onConfirm }: {
           disabled={busy}
           style={{ justifyContent: 'center', padding: '14px 12px' }}
         >
-          <Icon name={isAndroid ? 'file' : 'folder'} size={14} /> {selectedLabel ?? t(isAndroid ? 'workshop.skillChooseZip' : 'workshop.skillChooseFolder')}
+          <Icon name={isMobilePlatform ? 'file' : 'folder'} size={14} /> {selectedLabel ?? t(isMobilePlatform ? 'workshop.skillChooseZip' : 'workshop.skillChooseFolder')}
         </button>
-        <div className="gameplay-summary">{t(isAndroid ? 'workshop.skillChooseZipSummary' : 'workshop.skillChooseFolderSummary')}</div>
+        <div className="gameplay-summary">{t(isMobilePlatform ? 'workshop.skillChooseZipSummary' : 'workshop.skillChooseFolderSummary')}</div>
       </div>
       <div className="modal-foot">
         <button className="btn" onClick={onCancel}>{t('common.cancel')}</button>
@@ -308,7 +310,7 @@ function SkillFileChooserDialog({ busy, onCancel, onConfirm }: {
         ref={(element) => {
           inputRef.current = element;
           if (!element) return;
-          if (isAndroid) {
+          if (isMobilePlatform) {
             element.removeAttribute('webkitdirectory');
             element.removeAttribute('directory');
           } else {
@@ -316,12 +318,12 @@ function SkillFileChooserDialog({ busy, onCancel, onConfirm }: {
           }
         }}
         type="file"
-        multiple={!isAndroid}
-        accept={isAndroid ? '.zip,application/zip,application/x-zip-compressed' : undefined}
+        multiple={!isMobilePlatform}
+        accept={isMobilePlatform ? '.zip,application/zip,application/x-zip-compressed' : undefined}
         hidden
         onChange={(event) => {
           const files = Array.from(event.target.files ?? []);
-          setSelectedFiles(isAndroid ? files.slice(0, 1) : files);
+          setSelectedFiles(isMobilePlatform ? files.slice(0, 1) : files);
           event.target.value = '';
         }}
       />

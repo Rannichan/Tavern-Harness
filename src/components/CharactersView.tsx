@@ -1,4 +1,6 @@
 import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { isShellToolRecord } from '../core/tools/toolSupport';
 import {
   DndContext,
   closestCenter,
@@ -414,10 +416,17 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
     onSaved();
   };
 
+  // iOS 真机不支持子进程：角色编辑页不展示 shell 型工具，避免用户启用无效能力。
+  const isIosNative = Capacitor.getPlatform() === 'ios';
+  const visibleTools = useMemo(
+    () => (isIosNative ? tools.filter((tool) => !isShellToolRecord(tool)) : tools),
+    [isIosNative, tools],
+  );
+
   // 工具分组：自定义（含导入）与内置。内置角色的内置工具锁定。
   const toolGroups = [
-    { key: 'custom', labelKey: 'workshop.toolRecordGroupCustom', items: tools.filter((tool) => !tool.isBuiltIn) },
-    { key: 'builtin', labelKey: 'workshop.toolRecordGroupBuiltin', items: tools.filter((tool) => tool.isBuiltIn) },
+    { key: 'custom', labelKey: 'workshop.toolRecordGroupCustom', items: visibleTools.filter((tool) => !tool.isBuiltIn) },
+    { key: 'builtin', labelKey: 'workshop.toolRecordGroupBuiltin', items: visibleTools.filter((tool) => tool.isBuiltIn) },
   ];
 
   const toggleTool = (tool: string) => {
@@ -573,8 +582,8 @@ function CharacterEditorModal({ npc, isNew, onClose, onSaved }: { npc: NpcCharac
             </div>
             {/* 启用工具：从卡片移入编辑页，按「自定义工具 / 内置工具」分组 */}
             <div data-manual-two-target="tools" className="field" style={{ flexShrink: 0 }}>
-              <label>{t('workshop.enableTools', { a: enabledToolNames.filter((s) => tools.some((t) => t.name === s)).length, b: tools.length })}</label>
-              {tools.length === 0 ? (
+              <label>{t('workshop.enableTools', { a: enabledToolNames.filter((s) => visibleTools.some((t) => t.name === s)).length, b: visibleTools.length })}</label>
+              {visibleTools.length === 0 ? (
                 <div className="typo-label text-muted">{t('workshop.noTools')}</div>
               ) : (
                 <div className="tool-list-scroll">

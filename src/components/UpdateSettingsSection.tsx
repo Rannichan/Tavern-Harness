@@ -46,6 +46,9 @@ export const UpdateSettingsSection = () => {
   const [checking, setChecking] = useState(false);
   const autoCheckStarted = useRef(false);
   const checkInFlight = useRef(false);
+  // iOS 不允许应用自更新；v1 隐藏更新检查，避免展示 npm / APK 安装指令。
+  // 之后发布到 TestFlight / App Store 时再改成平台对应的更新提示。
+  const isIosNative = Capacitor.getPlatform() === 'ios';
 
   const runCheck = useCallback(async (silent = false) => {
     if (checkInFlight.current) return;
@@ -63,24 +66,27 @@ export const UpdateSettingsSection = () => {
   }, [addToast, t]);
 
   useEffect(() => {
-    if (autoCheckStarted.current) return;
+    if (isIosNative || autoCheckStarted.current) return;
     autoCheckStarted.current = true;
     void runCheck(true);
-  }, [runCheck]);
+  }, [isIosNative, runCheck]);
 
-  useEffect(() => subscribeUpdaterProgress((progress) => {
-    setState((previous) => {
-      if (previous.kind !== 'installing' || previous.info.installMethod !== 'desktop') return previous;
-      if (progress.phase === 'error') {
-        return { kind: 'error', message: progress.message || 'Update install failed', info: previous.info };
-      }
-      return {
-        ...previous,
-        phase: progress.phase,
-        ...(progress.percent == null ? {} : { percent: progress.percent }),
-      };
+  useEffect(() => {
+    if (isIosNative) return;
+    return subscribeUpdaterProgress((progress) => {
+      setState((previous) => {
+        if (previous.kind !== 'installing' || previous.info.installMethod !== 'desktop') return previous;
+        if (progress.phase === 'error') {
+          return { kind: 'error', message: progress.message || 'Update install failed', info: previous.info };
+        }
+        return {
+          ...previous,
+          phase: progress.phase,
+          ...(progress.percent == null ? {} : { percent: progress.percent }),
+        };
+      });
     });
-  }), []);
+  }, [isIosNative]);
 
   const copyCommand = async (command: string) => {
     const copied = await copyText(command);
@@ -134,6 +140,8 @@ export const UpdateSettingsSection = () => {
     if (phase === 'waiting') return t('settings.updateWaiting');
     return t('settings.updateInstalling');
   };
+
+  if (isIosNative) return null;
 
   return (
     <div className="list-item about-card settings-update-section">

@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { builtinTavernHandbookName, db, isBuiltinTavernHandbook } from '../../db/database';
 import {
   normalizeDisplaySubmissionAccess,
@@ -34,6 +35,7 @@ import {
   resolveContributedTool,
   skillGrantedCapabilities,
 } from '../skills/runtimeRegistry';
+import { isShellToolRecord } from './toolSupport';
 import {
   createSessionWorkspaceDir,
   executeGeneratedTool,
@@ -991,9 +993,13 @@ export async function getEnabledToolsForSession(
   if (enabled.size === 0) return [];
 
   const allTools = await db.tools.toArray();
+  const isIos = Capacitor.getPlatform() === 'ios';
   const result: ChatCompletionTool[] = [];
   for (const t of allTools) {
     if (!enabled.has(t.name)) continue;
+    // iOS 真机不允许 App 创建子进程：shell 型工具会在沙箱服务端被拒绝，
+    // 从模型可用工具列表中移除，避免模型反复调用一个必然失败的工具。
+    if (isIos && isShellToolRecord(t)) continue;
     const parsed = safeJsonParse(t.jsonContent) as ChatCompletionTool | null;
     if (parsed) result.push(parsed);
   }

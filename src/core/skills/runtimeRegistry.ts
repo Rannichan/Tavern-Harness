@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { db } from '../../db/database';
 import type {
   ChatCompletionTool,
@@ -88,8 +89,11 @@ export async function getLoadedSkillTools(loadedSkillNames: ReadonlySet<string>)
   if (enabledIds.length === 0) return [];
   const enabledIdSet = new Set(enabledIds);
   const bindings = (await db.skillTools.toArray()).filter((binding) => enabledIdSet.has(binding.skillId));
+  const isIos = Capacitor.getPlatform() === 'ios';
   return bindings
     .filter((binding) => binding.source === 'contributed')
+    // iOS 无法创建子进程，shell 型 Skill 工具不可用，不暴露给模型。
+    .filter((binding) => !isIos || safeJson<GeneratedToolExecution>(binding.executionJson)?.type !== 'shell')
     .map((binding) => safeJson<ChatCompletionTool>(binding.definitionJson))
     .filter((definition): definition is ChatCompletionTool => Boolean(definition?.function));
 }

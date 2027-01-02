@@ -180,8 +180,9 @@ export function applyTheme(mode: ThemeMode, palette: ThemePaletteId = 'modern'):
     'content',
     dark ? p.darkBg : p.lightBg,
   );
-  // 状态栏 / 手势条图标跟随应用主题，而不是只看系统深浅色。
-  if (Capacitor.getPlatform() === 'android') {
+  // 状态栏 / 手势条图标跟随应用主题，而不是只看系统深浅色（Android / iOS）。
+  const platform = Capacitor.getPlatform();
+  if (platform === 'android' || platform === 'ios') {
     void SystemBars
       .setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light })
       .catch(() => {
