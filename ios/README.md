@@ -25,6 +25,24 @@ npm run ios:sync   # vite build + 组装 dist/nodejs + cap sync ios + 清理重�
 npx cap open ios   # 在 Xcode 中打开工程
 ```
 
+命令行验证编译（不需要签名）：
+
+```bash
+# 模拟器：NodeMobile 只带 arm64 模拟器切片，因此工程已排除 x86_64
+xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath tmp/ios-derived \
+  CODE_SIGNING_ALLOWED=NO build
+
+# 真机架构
+xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+  -destination 'generic/platform=iOS' -derivedDataPath tmp/ios-derived \
+  CODE_SIGNING_ALLOWED=NO build
+```
+
+如果 `xcode-select -p` 仍指向 `/Library/Developer/CommandLineTools`，可以先执行
+`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`，或在命令前设置
+`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`。
+
 - `mobile-node/index.js` 是 Node 运行时入口，Android / iOS 共用；iOS 会向本地服务传入
   `platform: 'ios'`。
 - `dist/nodejs/web` 是 WebView 实际加载的前端；`ios/App/App/public` 下的同名副本会被
@@ -38,9 +56,11 @@ npx cap open ios   # 在 Xcode 中打开工程
 ## 首次真机运行
 
 1. `npm run ios:sync`
-2. `npx cap open ios`，在 Xcode 中选择 **App** target → Signing & Capabilities → 选择 Team。
-3. 如果 `com.rannichan.tavernharness` 已被占用或不属于你的 Team，改成自己的 Bundle ID。
-4. 选择 iPhone / iPad 真机并 Run。免费 Apple ID 的签名 7 天后失效；长期使用建议加入
+2. 在 Xcode → Settings → Accounts 登录 Apple ID（还没有证书时 Xcode 会为 Personal Team 自动生成）。
+3. `npx cap open ios`，在 Xcode 中选择 **App** target → Signing & Capabilities → 选择 Team。
+4. 如果 `com.rannichan.tavernharness` 已被占用或不属于你的 Team，改成自己的 Bundle ID。
+5. iPhone / iPad 上打开 **设置 → 隐私与安全性 → 开发者模式**，连接并信任这台 Mac。
+6. 选择 iPhone / iPad 真机并 Run。免费 Apple ID 的签名 7 天后失效；长期使用建议加入
    Apple Developer Program 后使用 TestFlight 或 Ad Hoc 分发。
 
 没有 Xcode 的机器无法完成编译、签名和安装；也可以增加 macOS CI workflow 做归档。
