@@ -49,12 +49,14 @@ export async function startSandboxServer(options = {}) {
   if (!SERVICE_TOKEN || !APPROVAL_TOKEN) {
     throw new Error('[command-service] missing COMMAND_SERVICE_TOKEN or COMMAND_APPROVAL_TOKEN');
   }
+  // Android 探针实测嵌入 Node 可以 spawn /system/bin 下的 toybox 命令，保留 shell；
+  // iOS 真机的 App 沙箱不允许创建子进程，nodejs-mobile 的 child_process 也不受支持，
+  // 因此必须在能力层关闭 shell（否则 /exec 会走到必然失败的 spawn）。
+  // workspace_open 依赖桌面文件管理器，Android / iOS 都不可用。
+  const isMobilePlatform = platform === 'android' || platform === 'ios';
   const capabilities = {
-    // Android 探针实测嵌入 Node 可以 spawn /system/bin 下的 toybox 命令；
-    // 保留 shell，调用方仍可通过 capabilities.shell=false 明确关闭。
-    // workspace_open 依赖桌面文件管理器，在 Android 上依然不可用。
-    shell: true,
-    workspaceOpen: platform !== 'android',
+    shell: platform !== 'ios',
+    workspaceOpen: !isMobilePlatform,
     ...(options.capabilities ?? {}),
   };
 

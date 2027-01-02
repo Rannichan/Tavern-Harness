@@ -60,8 +60,11 @@ export async function startPersistenceServer(options = {}) {
   if (!SERVICE_TOKEN) {
     throw new Error('[persistence-service] missing PERSISTENCE_SERVICE_TOKEN');
   }
+  // Android / iOS 的 Node 运行时随 App 进程生死：没有桌面端可用的 CLI / npx，
+  // 也没有多浏览器共享服务的场景。移动端统一按平台能力关闭对应功能。
+  const isMobilePlatform = platform === 'android' || platform === 'ios';
   const capabilities = {
-    skillsCli: platform !== 'android',
+    skillsCli: !isMobilePlatform,
     ...(options.capabilities ?? {}),
   };
 
@@ -144,10 +147,10 @@ export async function startPersistenceServer(options = {}) {
     if (lock) saveServiceState.run('write_lock', JSON.stringify(lock));
     else deleteServiceState.run('write_lock');
   }
-  // Android 的 Node 运行时随 App 进程生死，不存在桌面端多个浏览器窗口共享服务的情况。
-  // force-stop/崩溃不会执行 close()，所以上次进程留下的写锁必须在新进程启动时清理，
+  // Android / iOS 的 Node 运行时随 App 进程生死，不存在桌面端多个浏览器窗口共享服务的情况。
+  // 进程被系统终止或崩溃时不会执行 close()，所以上次进程留下的写锁必须在新进程启动时清理，
   // 否则用户每次重启都会被要求“接管”自己的数据。桌面端保留原有锁语义。
-  if (writeLock && platform === 'android') {
+  if (writeLock && isMobilePlatform) {
     setWriteLock(null);
   }
 

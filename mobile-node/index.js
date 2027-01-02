@@ -1,11 +1,16 @@
 'use strict';
 
 /**
- * Android 上的 Node 运行时入口（Capacitor Node.js 插件以 CommonJS 运行本文件）。
+ * Android / iOS 上的 Node 运行时入口（Capacitor Node.js 插件以 CommonJS 运行本文件）。
  *
- * 由 scripts/build-android-runtime.mjs 连同 server/ 与 web/ 一起装进
- * dist/nodejs，插件在启动时把它复制到 files/capawesome_nodejs/nodejs-project。
- * 持久数据必须写在 bridge.app.datadir() 下：项目目录会在 APK 更新时被覆盖。
+ * 由 scripts/build-mobile-runtime.mjs 连同 server/ 与 web/ 一起装进
+ * dist/nodejs，插件启动时把它复制到应用私有的 nodejs-project 目录。
+ * 持久数据必须写在 bridge.app.datadir() 下：项目目录会在 App 更新时被覆盖。
+ *
+ * 该入口只运行在 Capacitor 移动壳里。nodejs-mobile 在 iOS 上的
+ * process.platform 不一定是 'ios'（底层可能仍报 darwin），因此这里只区分
+ * Android 与其余移动平台，iOS 统一传 'ios' 给本地服务，用于关闭依赖
+ * 子进程/桌面文件管理器的能力。
  */
 
 const fs = require('node:fs');
@@ -13,6 +18,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { app, channel } = require('bridge');
 
+const platform = process.platform === 'android' ? 'android' : 'ios';
 const root = __dirname;
 const dataRoot = app.datadir();
 const stateDir = path.join(dataRoot, 'tavern-harness');
@@ -45,10 +51,10 @@ async function main() {
     strictPort: true,
     serveDir: path.join(root, 'web'),
     runtime: 'in-process',
-    platform: 'android',
+    platform,
     version: pkg.version,
   });
-  console.log(`[tavern-android] local service ready at ${started.url}`);
+  console.log(`[tavern-${platform}] local service ready at ${started.url}`);
   // 原生启动图通过 /health 探活；这里发个事件便于调试。
   try {
     channel.post('tavern:ready', { url: started.url });
@@ -59,7 +65,7 @@ async function main() {
 
 main().catch((error) => {
   const message = error && error.stack ? error.stack : String(error);
-  console.error(`[tavern-android] startup failed: ${message}`);
+  console.error(`[tavern-${platform}] startup failed: ${message}`);
   try {
     channel.post('tavern:startup-error', { message: String((error && error.message) || error) });
   } catch {

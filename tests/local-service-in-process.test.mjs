@@ -189,6 +189,50 @@ test('platform=android 时 in-process 仍可执行 shell（toybox），workspace
   }
 });
 
+test('platform=ios 时 in-process 关闭 shell / workspace_open / skills CLI，文件沙箱仍可用', async () => {
+  const dir = makeTempDir();
+  const restoreEnv = withEnv({
+    TAVERN_HARNESS_DATA_DIR: join(dir, 'data'),
+    TAVERN_HARNESS_RUNTIME_DIR: dir,
+    TAVERN_HARNESS_WORKSPACE: join(dir, 'workspace'),
+  });
+  let started;
+  try {
+    prepareDirs(dir);
+    started = await startLocalServer({ root, host: '127.0.0.1', port: 0, runtime: 'in-process', platform: 'ios' });
+    const base = started.url;
+
+    // iOS 真机不允许 App 创建子进程：shell 必须在能力层直接拒绝，而不是抛 spawn 错误。
+    let response = await post(base, 'api-v2/exec', { session: 'ios-test', script: 'echo ios-shell' });
+    assert.equal(response.status, 501);
+    let body = await response.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.code, 'shell_unavailable');
+
+    response = await post(base, 'api-v2/workspace_open', { session: 'ios-test' });
+    assert.equal(response.status, 501);
+    body = await response.json();
+    assert.equal(body.code, 'workspace_open_unavailable');
+
+    response = await post(base, 'api-v3/skills/install-cli', { clientId: 'ios-test', source: 'https://example.invalid/skill' });
+    assert.equal(response.status, 501);
+    body = await response.json();
+    assert.equal(body.code, 'skills_cli_unavailable');
+
+    // 文件沙箱不依赖 child_process，必须继续可用。
+    response = await post(base, 'api-v2/file_write', { session: 'ios-test', path: 'note.txt', content: 'ios still works' });
+    assert.equal(response.status, 200);
+    response = await post(base, 'api-v2/file_read', { session: 'ios-test', path: 'note.txt' });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).content, 'ios still works');
+    assert.equal(hasSpawnedChildren(), false);
+  } finally {
+    await started?.close();
+    restoreEnv();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('in-process close during startup cancels both services without leaking servers', async () => {
   const dir = makeTempDir();
   const restoreEnv = withEnv({
@@ -218,7 +262,7 @@ test('in-process close during startup cancels both services without leaking serv
   }
 });
 
-test('Android startup clears a write lock left by a force-stopped process; desktop semantics stay unchanged', async () => {
+test('Android / iOS startup clears a write lock left by a terminated app process; desktop semantics stay unchanged', async () => {
   const dir = makeTempDir();
   const restoreEnv = withEnv({
     TAVERN_HARNESS_DATA_DIR: join(dir, 'data'),
@@ -228,6 +272,7 @@ test('Android startup clears a write lock left by a force-stopped process; deskt
   let initial;
   let desktop;
   let android;
+  let ios;
   try {
     prepareDirs(dir);
     // Create the schema, then simulate a writer that vanished without close().
@@ -256,10 +301,25 @@ test('Android startup clears a write lock left by a force-stopped process; deskt
     response = await post(android.url, 'api-v3/lock/acquire', { clientId: 'new-app-process' });
     assert.equal(response.status, 200);
     assert.equal((await response.json()).lock.writable, true, 'the fresh Android app process can acquire its own lock');
+
+    await android.close();
+    android = null;
+    await writeStaleWriteLock(join(dir, 'data'), 'previous-ios-process');
+    ios = await startLocalServer({ root, host: '127.0.0.1', port: 0, runtime: 'in-process', platform: 'ios' });
+    response = await post(ios.url, 'api-v3/lock/status', { clientId: 'previous-ios-process' });
+    assert.equal(response.status, 200);
+    const iosStatus = await response.json();
+    assert.equal(iosStatus.lock.held, false, 'iOS starts without a stale lock after the app is terminated');
+    assert.equal(iosStatus.lock.writable, false);
+
+    response = await post(ios.url, 'api-v3/lock/acquire', { clientId: 'new-ios-app-process' });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).lock.writable, true, 'the fresh iOS app process can acquire its own lock');
   } finally {
     await initial?.close();
     await desktop?.close();
     await android?.close();
+    await ios?.close();
     restoreEnv();
     rmSync(dir, { recursive: true, force: true });
   }
